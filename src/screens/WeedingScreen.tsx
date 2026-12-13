@@ -1,21 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Info, Lock, Sparkles, Users, X } from 'lucide-react'
+import { ArrowLeft, FileText, Info, Sparkles, Users, X } from 'lucide-react'
 import type { CharacterId } from '../types'
 import { useGame } from '../store/GameContext'
-import { CHARACTERS, STARTER_CHARACTERS, getCharacter } from '../data/characters'
+import { STARTER_CHARACTERS, getCharacter } from '../data/characters'
+import CompanionSelector from '../components/CompanionSelector'
+import {
+  getCharacterVisualScale,
+  getEffectiveWeedingPartner,
+  hasDedicatedWeedingSprite,
+  readLifestyleCompanions,
+  resolveCharacterSprite,
+  writeLifestyleCompanions,
+} from '../utils/companionAssets'
 import { sfx } from '../utils/sfx'
 import {
-  DAILY_CHAR_IMG,
   MAX_DAILY_ROUNDS,
   TOTAL_TUFTS,
-  WEEDING_CHAR_IMG,
   createFormalJob,
   generateTufts,
   getCollectibleDef,
   readWeedingStore,
   settleFormalJob,
   writeWeedingStore,
-  type CollectibleId,
   type GrassOpType,
   type SettlementResult,
   type WeedingJob,
@@ -145,20 +151,24 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
   const [showCompanionPicker, setShowCompanionPicker] = useState(false)
   const [showTutorial, setShowTutorial] = useState(() => !readWeedingStore(profileId).tutorialSeen)
   const [companionBubble, setCompanionBubble] = useState<string | null>(null)
-  const [companionBounce, setCompanionBounce] = useState(false)
+  const [companionReaction, setCompanionReaction] = useState<'idle' | 'tug' | 'cheer'>('idle')
+  const [leisurePulling, setLeisurePulling] = useState(false)
   const [armorToast, setArmorToast] = useState<string | null>(null)
   const [breezeActive, setBreezeActive] = useState(false)
   const [discoveryToast, setDiscoveryToast] = useState<{ text: string; isNew?: boolean } | null>(null)
   const [fxList, setFxList] = useState<FloatingFx[]>([])
   const [poppingIds, setPoppingIds] = useState<Set<string>>(new Set())
+  const [fadedSoilIds, setFadedSoilIds] = useState<Set<string>>(new Set())
+  const [lifestyleTick, setLifestyleTick] = useState(0)
 
   // Multi-tap / hold tracking
   const [clusterTaps, setClusterTaps] = useState<Record<string, number>>({})
   const [holdingId, setHoldingId] = useState<string | null>(null)
   const [holdProgress, setHoldProgress] = useState(0)
 
-  // Settlement modal state
+  // Settlement modal state (lastSettlement kept if user closes receipt so they can re-view without re-crediting)
   const [settlement, setSettlement] = useState<SettlementResult | null>(null)
+  const [lastSettlement, setLastSettlement] = useState<SettlementResult | null>(null)
   const [leisureDone, setLeisureDone] = useState(false)
   const [receiptCoins, setReceiptCoins] = useState(0)
   const [skipAnim, setSkipAnim] = useState(false)
@@ -170,19 +180,30 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
   const swipeStart = useRef<{ id: string; x: number; y: number } | null>(null)
   const bubbleTimer = useRef<number | undefined>(undefined)
   const discoveryTimer = useRef<number | undefined>(undefined)
+  const leisurePullTimer = useRef<number | undefined>(undefined)
   const eventTriggeredRef = useRef(false)
   const settlingJobIdRef = useRef<string | null>(null)
   const quoteIdxRef = useRef(0)
 
-  // Companion selection (independent from battle activeCharacter!)
-  const companionId: CharacterId =
-    store.companionId && unlockedChars.includes(store.companionId)
-      ? store.companionId
-      : save.activeCharacter && unlockedChars.includes(save.activeCharacter)
-        ? save.activeCharacter
-        : 'chiikawa'
+  // Companion selection (independent from battle activeCharacter; supports following daily companion!)
+  const { id: companionId, followingDaily: weedingFollowingDaily } = useMemo(
+    () =>
+      getEffectiveWeedingPartner(
+        profileId,
+        save.activeCharacter ?? 'chiikawa',
+        unlockedChars,
+        store.companionId,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profileId, save.activeCharacter, unlockedChars, store.companionId, lifestyleTick],
+  )
   const companionChar = getCharacter(companionId)
   const companionQuotes = COMPANION_QUOTES[companionId] ?? COMPANION_QUOTES.chiikawa
+  // Formal weeding ALWAYS uses weeding/ sprites (with safe daily/ fallback for rakko & furuhonya).
+  // Leisure walk uses daily/ normally, and switches to weeding/ briefly while actively pulling grass!
+  const companionScene = mode === 'formal' || leisurePulling ? 'weeding' : 'daily'
+  const companionSpriteUrl = resolveCharacterSprite(companionId, companionScene)
+  const companionScale = getCharacterVisualScale(companionId, companionScene)
 
   const tufts = mode === 'formal' ? (formalJob?.tufts ?? []) : leisureTufts
   const pulledCount = tufts.filter((t) => t.pulled).length
@@ -198,12 +219,22 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
     })
   }
 
-  const sayCompanion = (text: string, ms = 2400) => {
+  const sayCompanion = (text: string, ms = 2400, reaction: 'tug' | 'cheer' = 'cheer') => {
     window.clearTimeout(bubbleTimer.current)
     setCompanionBubble(text)
-    setCompanionBounce(true)
-    window.setTimeout(() => setCompanionBounce(false), 320)
+    setCompanionReaction(reaction)
+    window.setTimeout(() => setCompanionReaction('idle'), 340)
     bubbleTimer.current = window.setTimeout(() => setCompanionBubble(null), ms)
+  }
+
+  const triggerPullReaction = (kind: 'tug' | 'cheer' = 'tug') => {
+    setCompanionReaction(kind)
+    window.setTimeout(() => setCompanionReaction('idle'), 320)
+    if (mode === 'leisure') {
+      setLeisurePulling(true)
+      window.clearTimeout(leisurePullTimer.current)
+      leisurePullTimer.current = window.setTimeout(() => setLeisurePulling(false), 1800)
+    }
   }
 
   // Greet once on entering grassland
@@ -277,7 +308,7 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
     if (tuft.pulled || settlement || leisureDone) return
     dismissTutorial()
 
-    // Popping visual animation
+    // Popping visual animation + gentle soil fade after 3.2s (purely visual)
     setPoppingIds((prev) => new Set(prev).add(tuft.id))
     window.setTimeout(() => {
       setPoppingIds((prev) => {
@@ -286,6 +317,10 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
         return next
       })
     }, 350)
+    window.setTimeout(() => {
+      setFadedSoilIds((prev) => new Set(prev).add(tuft.id))
+    }, 3200)
+    triggerPullReaction(tuft.opType === 'deep' ? 'tug' : Math.random() < 0.5 ? 'tug' : 'cheer')
 
     // Sound effects
     const isFormal = mode === 'formal'
@@ -349,6 +384,7 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
             window.setTimeout(() => {
               setFormalJob(null)
               setSettlement(res)
+              setLastSettlement(res)
               settlingJobIdRef.current = null
             }, 340)
           }
@@ -482,8 +518,10 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
     setFormalJob(job)
     setMode('formal')
     setSettlement(null)
+    setLastSettlement(null)
     setLeisureDone(false)
     setClusterTaps({})
+    setFadedSoilIds(new Set())
     eventTriggeredRef.current = false
   }
 
@@ -492,8 +530,10 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
     setMode('leisure')
     setLeisureTufts(generateTufts(false))
     setSettlement(null)
+    setLastSettlement(null)
     setLeisureDone(false)
     setClusterTaps({})
+    setFadedSoilIds(new Set())
     eventTriggeredRef.current = false
     sayCompanion('今天也辛苦了！在草原上慢慢走走吧 🌿', 2600)
   }
@@ -513,14 +553,16 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
     setMode('formal')
     setLeisureDone(false)
     setClusterTaps({})
+    setFadedSoilIds(new Set())
   }
 
-  const selectCompanion = (id: CharacterId) => {
-    if (!unlockedChars.includes(id)) return
-    sfx.click()
-    updateStore((prev) => ({ ...prev, companionId: id }))
-    setShowCompanionPicker(false)
-    const q = (COMPANION_QUOTES[id] ?? COMPANION_QUOTES.chiikawa).general[0]
+  const handleSelectWeedingCompanion = (id: CharacterId | null) => {
+    const prev = readLifestyleCompanions(profileId)
+    writeLifestyleCompanions(profileId, { ...prev, weedingPartnerId: id })
+    updateStore((s) => ({ ...s, companionId: id }))
+    setLifestyleTick((t) => t + 1)
+    const resolvedId = id ?? getEffectiveWeedingPartner(profileId, save.activeCharacter ?? 'chiikawa', unlockedChars, null).id
+    const q = (COMPANION_QUOTES[resolvedId] ?? COMPANION_QUOTES.chiikawa).general[0]
     sayCompanion(q, 2200)
   }
 
@@ -670,7 +712,7 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
           )}
         </div>
 
-        {/* ==================== COMPANION STANDING ON MEADOW CLEARING ==================== */}
+        {/* ==================== COMPANION GROUNDED ON MEADOW CLEARING ==================== */}
         <button
           type="button"
           onClick={() => {
@@ -680,20 +722,40 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
             sayCompanion(q, 2400)
           }}
           aria-label={`與${companionChar.name}互動`}
-          className="absolute left-[82%] top-[34%] z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center focus:outline-none"
+          className="absolute left-[80%] top-[36%] z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B4E3D]"
         >
+          {/* Speech bubble anchored snugly right above the companion's head */}
           {companionBubble && (
-            <div className="speech-bubble fade-in pointer-events-none absolute -top-11 right-0 z-30 w-max max-w-[168px] px-2.5 py-1 text-center text-[11px] font-black leading-snug shadow-md">
+            <div className="speech-bubble fade-in pointer-events-none absolute bottom-[calc(100%-6px)] right-1 z-30 w-max max-w-[168px] px-2.5 py-1 text-center text-[11px] font-black leading-snug shadow-md">
               {companionBubble}
             </div>
           )}
-          <img
-            src={WEEDING_CHAR_IMG[companionId]}
-            alt={companionChar.name}
-            draggable={false}
-            className={`sticker-outline h-24 w-24 object-contain ${companionBounce ? 'hero-cheer' : ''}`}
-          />
-          <div className="ground-shadow -mt-3 h-3 w-16" />
+          <div
+            className={`relative h-[118px] w-[118px] overflow-visible ${
+              companionReaction === 'cheer'
+                ? 'hero-cheer'
+                : companionReaction === 'tug'
+                  ? 'companion-tug'
+                  : 'ground-breathe'
+            }`}
+            style={{ transform: `scale(${companionScale})` }}
+          >
+            <img
+              key={`${companionId}-${companionScene}`}
+              src={companionSpriteUrl}
+              alt={companionChar.name}
+              draggable={false}
+              className="sticker-outline relative z-10 h-full w-full object-contain"
+            />
+            {/* Snug subtle shadow directly at character base (extra light when weeding sprite already has ground grass) */}
+            <div
+              className={`ground-shadow absolute bottom-[2px] left-1/2 -translate-x-1/2 h-2 w-14 ${
+                companionScene === 'weeding' && hasDedicatedWeedingSprite(companionId)
+                  ? 'opacity-20'
+                  : 'opacity-35'
+              }`}
+            />
+          </div>
         </button>
 
         {/* ==================== 12 NATURALLY SCATTERED INTERACTIVE GRASS TUFTS ==================== */}
@@ -712,12 +774,14 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
                 className="absolute -translate-x-1/2 -translate-y-1/2"
               >
                 {tuft.pulled && !isPopping ? (
-                  /* Pulled soil mark */
+                  /* Pulled soil mark — shrunk ~30% and gently fades into grass after a few seconds */
                   <img
                     src="/assets/weeding/grass_pulled_soil.png"
                     alt=""
                     draggable={false}
-                    className="pointer-events-none h-8 w-14 object-contain opacity-90"
+                    className={`pointer-events-none h-5 w-10 object-contain transition-opacity duration-1000 ${
+                      fadedSoilIds.has(tuft.id) ? 'opacity-25' : 'opacity-75'
+                    }`}
                     style={{ transform: `scale(${tuft.scale})` }}
                   />
                 ) : (
@@ -834,30 +898,46 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
         </div>
 
         {/* ==================== BOTTOM WOODEN BASKET & STATUS ==================== */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-2 px-4 pb-3 safe-b">
-          <div className="relative flex items-end gap-2.5">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-2 px-3.5 pb-4 safe-b">
+          <div className="relative flex items-end gap-2">
             <img
               src="/assets/weeding/weeding_basket.png"
               alt="除草收集籃"
               draggable={false}
-              className="h-20 w-20 object-contain drop-shadow-md"
+              className="h-[74px] w-[74px] shrink-0 object-contain drop-shadow-md"
             />
             {mode === 'formal' ? (
-              <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                <span className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9]/95 px-2.5 py-0.5 text-[11px] font-black text-[#4A3728] shadow-sm">
-                  已收 {pulledCount}/{TOTAL_TUFTS}
-                </span>
-                <span className="rounded-full border-2 border-[#D8A93A] bg-[#FFF4CC]/95 px-2.5 py-0.5 text-[11px] font-black text-[#8F5312] shadow-sm">
-                  預計 +{pendingTotalCoins}
-                </span>
-                {roundCollectiblesCount > 0 && (
-                  <span className="rounded-full border-2 border-[#D9849F] bg-[#FFF0F5]/95 px-2.5 py-0.5 text-[11px] font-black text-[#A83858] shadow-sm">
-                    收藏 ×{roundCollectiblesCount}
-                  </span>
+              <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                {lastSettlement && !settlement ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.click()
+                      setSkipAnim(true)
+                      setSettlement(lastSettlement)
+                    }}
+                    className="pointer-events-auto inline-flex items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF4CC] px-3 py-1 text-xs font-black text-[#6B4E3D] shadow-md active:translate-y-0.5"
+                  >
+                    <FileText size={13} /> 查看工資單
+                  </button>
+                ) : (
+                  <>
+                    <span className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9] px-2.5 py-0.5 text-[11px] font-black text-[#4A3728] shadow-sm">
+                      已收 {pulledCount}/{TOTAL_TUFTS}
+                    </span>
+                    <span className="rounded-full border-2 border-[#D8A93A] bg-[#FFF4CC] px-2.5 py-0.5 text-[11px] font-black text-[#8F5312] shadow-sm">
+                      預計 +{pendingTotalCoins}
+                    </span>
+                    {roundCollectiblesCount > 0 && (
+                      <span className="rounded-full border-2 border-[#D9849F] bg-[#FFF0F5] px-2.5 py-0.5 text-[11px] font-black text-[#A83858] shadow-sm">
+                        收藏 ×{roundCollectiblesCount}
+                      </span>
+                    )}
+                  </>
                 )}
               </div>
             ) : (
-              <div className="mb-2 rounded-full border-2 border-[#5D9460] bg-[#FFFDF6]/95 px-3 py-1 text-[11px] font-black text-[#2F6834] shadow-sm">
+              <div className="mb-1.5 rounded-full border-2 border-[#5D9460] bg-[#FFFDF6] px-3 py-1 text-[11px] font-black text-[#2F6834] shadow-sm">
                 不用趕時間，慢慢享受草原吧。
               </div>
             )}
@@ -865,209 +945,193 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
         </div>
       </div>
 
-      {/* ==================== COMPANION PICKER DRAWER ==================== */}
+      {/* ==================== SHARED COMPANION SELECTOR DRAWER ==================== */}
       {showCompanionPicker && (
-        <div
-          className="fade-in absolute inset-0 z-40 flex items-end bg-black/45 backdrop-blur-[1px]"
-          onClick={() => setShowCompanionPicker(false)}
-        >
-          <div
-            className="drawer-up flex max-h-[70%] w-full flex-col rounded-t-3xl border-t-2 border-[#6B4E3D] bg-[#FFFDF6] text-[#4A3728] shadow-2xl safe-b"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-[#E8D5C4] px-4 py-3">
-              <div>
-                <h3 className="text-sm font-black text-[#4A3728]">🐾 選擇除草陪伴夥伴</h3>
-                <p className="text-[10px] font-bold text-[#8C7A6B]">只切換草原陪伴角色，不影響戰鬥出戰陣容</p>
-              </div>
-              <button
-                onClick={() => setShowCompanionPicker(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-[#D8BFA8] bg-[#FFF5E8]"
-              >
-                <X size={15} />
-              </button>
-            </div>
-            <div className="scroll-y grid grid-cols-2 gap-2.5 p-4">
-              {CHARACTERS.map((c) => {
-                const unlocked = unlockedChars.includes(c.id)
-                const active = companionId === c.id
-                return (
-                  <button
-                    key={c.id}
-                    disabled={!unlocked}
-                    onClick={() => selectCompanion(c.id)}
-                    className={`flex items-center gap-2.5 rounded-2xl border-2 p-2 text-left transition ${
-                      active
-                        ? 'border-[#5D9460] bg-[#EDF9EC] ring-2 ring-[#A5D6A7]'
-                        : unlocked
-                          ? 'border-[#E8D5C4] bg-white active:scale-95'
-                          : 'border-dashed border-[#DFC7AE] bg-[#F7F1E8] opacity-70'
-                    }`}
-                  >
-                    <div className="relative h-12 w-12 shrink-0">
-                      <img
-                        src={DAILY_CHAR_IMG[c.id]}
-                        alt={c.name}
-                        className={`h-full w-full object-contain ${unlocked ? '' : 'opacity-55'}`}
-                      />
-                      {!unlocked && (
-                        <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-[#5C4D44] p-0.5 text-white">
-                          <Lock size={9} />
-                        </span>
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-black text-[#4A3728]">{c.name}</div>
-                      <div className="text-[10px] font-bold text-[#8C7A6B]">
-                        {!unlocked ? `需 ${c.price.toLocaleString()} 招募` : active ? '陪伴中 ✓' : '點擊陪伴'}
-                      </div>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        </div>
+        <CompanionSelector
+          mode="weeding"
+          weedingCurrentId={companionId}
+          weedingFollowingDaily={weedingFollowingDaily}
+          onSelectWeeding={handleSelectWeedingCompanion}
+          onClose={() => setShowCompanionPicker(false)}
+        />
       )}
 
-      {/* ==================== FORMAL WORK RECEIPT SETTLEMENT MODAL ==================== */}
+      {/* ==================== FORMAL WORK RECEIPT SETTLEMENT MODAL (3-Zone Clean Layout) ==================== */}
       {settlement && (
         <div
-          className="fade-in absolute inset-0 z-40 flex items-center justify-center bg-[#FFFDF6]/35 p-4 backdrop-blur-[3px]"
+          className="fade-in absolute inset-0 z-40 flex flex-col justify-center bg-[#FFFDF6]/28 p-4 backdrop-blur-[2px] safe-b"
           onClick={() => setSkipAnim(true)}
         >
           <div
-            className="voucher-slide-in relative flex max-h-[92%] w-full max-w-[348px] flex-col overflow-hidden"
+            className="voucher-slide-in mx-auto flex max-h-[92%] w-full max-w-[356px] flex-col gap-3"
             onClick={(e) => {
               e.stopPropagation()
               setSkipAnim(true)
             }}
           >
-            {/* Official Hand-drawn Receipt Paper Container */}
-            <div
-              className="scroll-y relative rounded-3xl px-7 pb-6 pt-8 text-[#4A3728]"
-              style={{
-                backgroundImage: 'url(/assets/weeding/work_receipt.png)',
-                backgroundSize: '100% 100%',
-                backgroundRepeat: 'no-repeat',
-                filter: 'drop-shadow(0 10px 24px rgba(74,55,40,0.22))',
-              }}
-            >
-              {/* Official Work Complete Stamp */}
-              <img
-                src="/assets/weeding/work_complete_stamp.png"
-                alt="工作完成"
-                className={`${skipAnim ? '' : 'stamp-slam'} pointer-events-none absolute right-5 top-5 h-20 w-20 object-contain`}
-                style={skipAnim ? { transform: 'rotate(-10deg)' } : { animationDelay: '0.62s' }}
-              />
-
-              <div className="pr-14">
-                <div className="text-[10px] font-black tracking-[0.2em] text-[#9A7E6B]">除草草原・今日工資</div>
-                <h3 className="mt-0.5 text-xl font-black text-[#4A3728]">工作完成！</h3>
+            {/* Zone 1: Centered Completion Header above the receipt */}
+            <div className="relative flex shrink-0 items-center justify-center">
+              <div className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9] px-5 py-1.5 text-base font-black text-[#4A3728] shadow-md">
+                <Sparkles size={15} className="text-[#D89A1A]" />
+                <span>今日工作完成！</span>
+                <Sparkles size={15} className="text-[#D89A1A]" />
               </div>
+              <button
+                type="button"
+                aria-label="暫時關閉工資單"
+                onClick={() => {
+                  sfx.click()
+                  setSettlement(null)
+                }}
+                className="absolute right-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#6B4E3D] bg-[#FFFDF6] text-[#5C4D44] shadow-sm"
+              >
+                <X size={15} />
+              </button>
+            </div>
 
-              <div className="my-2.5 border-t border-dashed border-[#CBB092]" />
+            {/* Zone 2: Clean Cream Hand-Drawn Receipt Paper (auto-height, scrollable on small phones, zero overlap!) */}
+            <div className="reward-voucher scroll-y min-h-0 flex-1 p-2">
+              <div className="relative rounded-[1.1rem] border-[1.5px] border-dashed border-[#D6BA9E] px-4 pb-4 pt-3.5 text-[#4A3728]">
+                {/* Scaled-down Official Completion Stamp tucked cleanly at top-right */}
+                <img
+                  src="/assets/weeding/work_complete_stamp.png"
+                  alt="工作完成"
+                  className={`${skipAnim ? '' : 'stamp-slam'} pointer-events-none absolute right-2.5 top-2.5 h-16 w-16 object-contain`}
+                  style={skipAnim ? { transform: 'rotate(-10deg)' } : { animationDelay: '0.55s' }}
+                />
 
-              <div className="space-y-1.5 text-xs">
-                <div className="flex justify-between font-bold text-[#7A6352]">
-                  <span>普通雜草</span>
-                  <span className="font-black text-[#4A3728]">× {settlement.weedCount} 叢</span>
+                {/* Paper Title (padded right so stamp never overlaps!) */}
+                <div className="pr-16">
+                  <div className="text-[10px] font-black tracking-[0.2em] text-[#9A7E6B]">除草草原・今日工資</div>
+                  <h3 className="mt-0.5 text-lg font-black text-[#4A3728]">除草工資單</h3>
                 </div>
-                <div className="flex justify-between font-bold text-[#7A6352]">
-                  <span>稀有四葉草</span>
-                  <span className="font-black text-[#B4690E]">× {settlement.cloverCount} 株</span>
-                </div>
-                <div className="flex justify-between font-bold text-[#7A6352]">
-                  <span>意外小驚喜</span>
-                  <span className="font-black text-[#B84A63]">× {settlement.surpriseCount} 次</span>
-                </div>
-              </div>
 
-              <div className="my-2.5 border-t border-dashed border-[#CBB092]" />
+                <div className="my-2.5 border-t border-dashed border-[#D6BA9E]" />
 
-              <div className="space-y-1 text-xs">
-                <div className="flex justify-between font-bold text-[#7A6352]">
-                  <span>基本工資</span>
-                  <span className="font-black text-[#4A3728]">+{settlement.baseTotal}</span>
-                </div>
-                <div className="flex justify-between font-bold text-[#2F6834]">
-                  <span>除草檢定加成（+{bonusPct}%）</span>
-                  <span className="font-black">+{settlement.bonusCoins}</span>
-                </div>
-                <div className="flex items-baseline justify-between pt-1">
-                  <span className="text-sm font-black text-[#4A3728]">實領報酬</span>
-                  <span className="text-2xl font-black tabular-nums text-[#B45E14]">👝 +{receiptCoins}</span>
-                </div>
-              </div>
-
-              {/* Newly Discovered Collectibles in this round */}
-              {settlement.foundCollectibles.length > 0 && (
-                <div className="mt-3 rounded-2xl border border-[#DFC7AE] bg-[#FFFDF7]/85 p-2.5">
-                  <div className="mb-1.5 text-[11px] font-black text-[#6B4E3D]">本次新增收藏品</div>
-                  <div className="flex flex-wrap gap-2">
-                    {settlement.foundCollectibles.map((fc, idx) => {
-                      const def = getCollectibleDef(fc.id)
-                      return (
-                        <div key={`${fc.id}-${idx}`} className="flex items-center gap-1.5 rounded-xl border border-[#E8D5C4] bg-white px-2 py-1">
-                          <img src={def.img} alt={def.name} className="h-6 w-6 object-contain" />
-                          <span className="text-[10px] font-black text-[#4A3728]">{def.name}</span>
-                          {fc.isNew && <span className="rounded-full bg-[#DF6589] px-1 text-[8px] font-black text-white">NEW</span>}
-                        </div>
-                      )
-                    })}
+                {/* Aligned Wage Breakdown */}
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between font-bold text-[#7A6352]">
+                    <span>普通雜草</span>
+                    <span className="font-black text-[#4A3728]">× {settlement.weedCount} 叢</span>
+                  </div>
+                  <div className="flex items-center justify-between font-bold text-[#7A6352]">
+                    <span>稀有四葉草</span>
+                    <span className="font-black text-[#B4690E]">× {settlement.cloverCount} 株</span>
+                  </div>
+                  <div className="flex items-center justify-between font-bold text-[#7A6352]">
+                    <span>意外小驚喜</span>
+                    <span className="font-black text-[#B84A63]">× {settlement.surpriseCount} 次</span>
                   </div>
                 </div>
-              )}
 
-              {/* Context-aware Action Buttons */}
-              <div className="mt-4 space-y-2">
-                {MAX_DAILY_ROUNDS - store.dailyCompleted > 0 ? (
-                  <button
-                    onClick={startNewFormalJob}
-                    className="btn-3d btn-grass w-full !rounded-2xl !border-2 !border-b-4 !border-[#4C7A4F] py-2.5 text-sm"
-                  >
-                    再接一份工作（今日剩餘 {MAX_DAILY_ROUNDS - store.dailyCompleted} 次）
-                  </button>
-                ) : (
-                  <button
-                    onClick={enterLeisureWalk}
-                    className="btn-3d btn-grass w-full !rounded-2xl !border-2 !border-b-4 !border-[#4C7A4F] py-2.5 text-sm"
-                  >
-                    🌿 悠閒散步（不限次數）
-                  </button>
-                )}
-                <div className="grid grid-cols-2 gap-2">
-                  {onGoRoom ? (
-                    <button
-                      onClick={() => {
-                        sfx.click()
-                        onGoRoom()
-                      }}
-                      className="btn-3d btn-pink !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2 text-xs"
-                    >
-                      回我的小屋
-                    </button>
+                <div className="my-2.5 border-t border-dashed border-[#D6BA9E]" />
+
+                <div className="space-y-1 text-xs">
+                  <div className="flex items-center justify-between font-bold text-[#7A6352]">
+                    <span>基本工資</span>
+                    <span className="font-black text-[#4A3728]">+{settlement.baseTotal}</span>
+                  </div>
+                  <div className="flex items-center justify-between font-bold text-[#2F6834]">
+                    <span>除草檢定加成（+{bonusPct}%）</span>
+                    <span className="font-black">+{settlement.bonusCoins}</span>
+                  </div>
+                  <div className="mt-1 flex items-baseline justify-between rounded-xl border border-[#E8C882] bg-[#FFF4CC]/75 px-3 py-2">
+                    <span className="text-sm font-black text-[#6B4E3D]">實領報酬</span>
+                    <span className="text-2xl font-black tabular-nums text-[#B45E14]">👝 +{receiptCoins}</span>
+                  </div>
+                </div>
+
+                <div className="my-2.5 border-t border-dashed border-[#D6BA9E]" />
+
+                {/* Merged Collectibles Section: 草原的小小發現 */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-black text-[#4A3728]">🌿 草原的小小發現</span>
+                    {settlement.foundCollectibles.length > 0 && (
+                      <span className="text-[10px] font-bold text-[#9A7E6B]">已收錄至小屋收藏圖鑑</span>
+                    )}
+                  </div>
+
+                  {settlement.foundCollectibles.length > 0 ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      {settlement.foundCollectibles.map((fc) => {
+                        const def = getCollectibleDef(fc.id)
+                        return (
+                          <div
+                            key={fc.id}
+                            className="relative flex items-center gap-2 rounded-xl border border-[#E8D5C4] bg-white px-2.5 py-1.5"
+                          >
+                            {fc.isNew && (
+                              <span className="absolute -right-1 -top-1.5 rounded-full bg-[#DF6589] px-1.5 py-0.5 text-[8px] font-black leading-none text-white shadow-sm">
+                                NEW
+                              </span>
+                            )}
+                            <img src={def.img} alt={def.name} className="h-8 w-8 shrink-0 object-contain" />
+                            <div className="min-w-0 flex-1 leading-tight">
+                              <div className="truncate text-[11px] font-black text-[#4A3728]">{def.name}</div>
+                              <div className="text-[10px] font-black text-[#B45E14]">×{fc.count}</div>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
                   ) : (
-                    <button
-                      onClick={() => {
-                        sfx.click()
-                        onGoMap()
-                      }}
-                      className="btn-3d btn-pink !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2 text-xs"
-                    >
-                      前往委託板
-                    </button>
+                    <p className="rounded-xl bg-[#FFF8EC] px-3 py-2 text-center text-[11px] font-bold text-[#8C7A6B]">
+                      這次把草原整理得亮晶晶，下次說不定會遇見幸運小物喔！
+                    </p>
                   )}
+                </div>
+              </div>
+            </div>
+
+            {/* Zone 3: Dedicated Action Buttons OUTSIDE the paper card (never overflows!) */}
+            <div className="shrink-0 space-y-2">
+              {MAX_DAILY_ROUNDS - store.dailyCompleted > 0 ? (
+                <button
+                  onClick={startNewFormalJob}
+                  className="btn-3d btn-grass w-full !rounded-2xl !border-2 !border-b-4 !border-[#4C7A4F] py-2.5 text-sm shadow-md"
+                >
+                  再接一份工作（今日剩餘 {MAX_DAILY_ROUNDS - store.dailyCompleted} 次）
+                </button>
+              ) : (
+                <button
+                  onClick={enterLeisureWalk}
+                  className="btn-3d btn-grass w-full !rounded-2xl !border-2 !border-b-4 !border-[#4C7A4F] py-2.5 text-sm shadow-md"
+                >
+                  🌿 悠閒散步（不限次數・無工資與收藏）
+                </button>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                {onGoRoom ? (
                   <button
                     onClick={() => {
                       sfx.click()
-                      onBack()
+                      onGoRoom()
                     }}
-                    className="btn-3d btn-butter !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2 text-xs"
+                    className="btn-3d btn-pink !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2.5 text-xs shadow-md"
                   >
-                    返回生活村
+                    回我的小屋
                   </button>
-                </div>
+                ) : (
+                  <button
+                    onClick={() => {
+                      sfx.click()
+                      onGoMap()
+                    }}
+                    className="btn-3d btn-pink !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2.5 text-xs shadow-md"
+                  >
+                    前往委託板
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    sfx.click()
+                    onBack()
+                  }}
+                  className="btn-3d btn-butter !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2.5 text-xs shadow-md"
+                >
+                  返回生活村
+                </button>
               </div>
             </div>
           </div>

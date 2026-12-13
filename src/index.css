@@ -501,8 +501,21 @@ input { font-family: inherit; }
 }
 .sleep-breathe { animation: sleep-breathe 3.6s ease-in-out infinite; transform-origin: center bottom; }
 
+@keyframes ground-breathe {
+  0%, 100% { transform: scaleX(1) scaleY(1); }
+  50% { transform: scaleX(1.02) scaleY(0.98); }
+}
+.ground-breathe { animation: ground-breathe 2.8s ease-in-out infinite; transform-origin: center bottom; }
+
+@keyframes companion-tug {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  30% { transform: rotate(-5deg) scale(1.04, 0.96); }
+  65% { transform: rotate(4deg) scale(0.98, 1.03); }
+}
+.companion-tug { animation: companion-tug .32s ease-out; transform-origin: center bottom; }
+
 @media (prefers-reduced-motion: reduce) {
-  .grass-sway, .grass-sway-breeze, .soft-float, .petal-drift, .sleep-breathe { animation: none !important; }
+  .grass-sway, .grass-sway-breeze, .soft-float, .petal-drift, .sleep-breathe, .ground-breathe { animation: none !important; }
 }
 
 

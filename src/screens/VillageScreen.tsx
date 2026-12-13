@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Settings } from 'lucide-react'
+import { ChevronDown, Settings } from 'lucide-react'
 import { useGame } from '../store/GameContext'
 import { getRankTitle, todayStr } from '../utils/storage'
-import { getCharacter } from '../data/characters'
-import AvatarBadge from '../components/AvatarBadge'
+import { STARTER_CHARACTERS } from '../data/characters'
 import FoodSpringModal, { rollFoodSpring, type SpringEvent } from '../components/FoodSpringModal'
+import CompanionSelector from '../components/CompanionSelector'
+import { DAILY_CHAR_IMG, getEffectiveDailyPartner } from '../utils/companionAssets'
 import { getWeedingVillageBadge } from '../utils/weedingStore'
 import { sfx } from '../utils/sfx'
 
@@ -26,13 +27,15 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
   const g = useGame()
   const { save, profileId } = g
   const [notice, setNotice] = useState<LandmarkNotice | null>(null)
+  const [showPartners, setShowPartners] = useState(false)
   const [springEvent, setSpringEvent] = useState<SpringEvent | null>(null)
   const springKey = `engquest_food_spring_${profileId}`
   const [springClaimed, setSpringClaimed] = useState(() => localStorage.getItem(springKey) === todayStr())
 
   const totalUnlocked = Object.keys(save.unlocked).length
   const rank = getRankTitle(totalUnlocked)
-  const activeChar = getCharacter(save.activeCharacter ?? save.profile?.avatar)
+  const unlockedChars = save.unlockedCharacters ?? STARTER_CHARACTERS
+  const dailyPartnerId = getEffectiveDailyPartner(profileId, save.activeCharacter ?? 'chiikawa', unlockedChars)
   const weedingBadge = getWeedingVillageBadge(profileId)
 
   const tap = (fn: () => void) => {
@@ -73,14 +76,22 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
 
       {/* Top HUD overlaid cleanly on the blue sky area */}
       <div className="relative z-20 flex items-center justify-between gap-2 px-3 pt-3">
-        {/* Left: active partner avatar + nickname + rank */}
-        <div className="flex min-w-0 items-center gap-2 rounded-full border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 py-1 pl-1 pr-3 shadow-md">
-          <AvatarBadge id={activeChar.id} size={34} />
+        {/* Left: clickable daily partner avatar + nickname + rank -> opens Global CompanionSelector */}
+        <button
+          type="button"
+          onClick={() => tap(() => setShowPartners(true))}
+          aria-label="管理我的夥伴"
+          className="flex min-w-0 items-center gap-2 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6]/95 py-1 pl-1.5 pr-2.5 text-left shadow-md transition active:translate-y-0.5 active:border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B4E3D]"
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#DFC7AE] bg-[#FFF8E9] p-0.5">
+            <img src={DAILY_CHAR_IMG[dailyPartnerId]} alt="" className="h-full w-full object-contain" />
+          </span>
           <div className="min-w-0 leading-tight">
             <div className="truncate text-xs font-black text-[#4A3728]">{save.profile?.nickname ?? '除草新人'}</div>
             <div className="truncate text-[10px] font-bold text-[#9A6619]">{rank.title}</div>
           </div>
-        </div>
+          <ChevronDown size={14} className="shrink-0 text-[#8C7A6B]" />
+        </button>
 
         {/* Right: coins pill + hand-drawn Settings gear button */}
         <div className="flex shrink-0 items-center gap-1.5">
@@ -155,6 +166,7 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
       </div>
 
       {springEvent && <FoodSpringModal event={springEvent} onClose={() => setSpringEvent(null)} />}
+      {showPartners && <CompanionSelector mode="village" onClose={() => setShowPartners(false)} />}
 
       {/* Cute Coming-Soon Modal Card */}
       {notice && (

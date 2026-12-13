@@ -1,9 +1,14 @@
+import { useState } from 'react'
+import { Users } from 'lucide-react'
 import { useGame, ITEM_INFO, WEAPON_INFO } from '../store/GameContext'
 import type { ItemKey, WeaponId } from '../types'
 import WeaponSvg from '../components/WeaponSvg'
+import CompanionSelector from '../components/CompanionSelector'
+import { sfx } from '../utils/sfx'
 
 export default function ShopScreen() {
   const g = useGame()
+  const [showPartners, setShowPartners] = useState(false)
   const ownedWeapons = g.save.weapons ?? ['wood']
   const equipped = g.save.equippedWeapon ?? 'wood'
 
@@ -12,9 +17,21 @@ export default function ShopScreen() {
       {/* 頂部鎧甲小攤販招牌 */}
       <div className="card-paper mb-4 overflow-hidden">
         <img src="/assets/scenes/armor_shop.png" alt="鎧甲小攤販" className="h-32 w-full bg-white object-cover" />
-        <div className="flex items-center justify-between px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
           <h2 className="text-lg font-black text-ink">鎧甲小攤販</h2>
-          <span className="rounded-full bg-[#FFE082] px-3 py-1 text-xs font-black text-[#5C4520]">👝 {g.save.coins} 報酬</span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                sfx.click()
+                setShowPartners(true)
+              }}
+              className="inline-flex items-center gap-1 rounded-full border border-[#6B4E3D]/60 bg-[#FFF8E9] px-2.5 py-1 text-[11px] font-black text-[#4A3728] active:scale-95"
+            >
+              <Users size={12} /> 夥伴招募
+            </button>
+            <span className="rounded-full bg-[#FFE082] px-3 py-1 text-xs font-black text-[#5C4520]">👝 {g.save.coins} 報酬</span>
+          </div>
         </div>
       </div>
 
@@ -108,6 +125,7 @@ export default function ShopScreen() {
         })}
       </div>
       <p className="mt-4 text-center text-xs font-bold text-ink2">戰鬥中點擊底部補給列即可使用，討伐裝備穿戴後自動生效。</p>
+      {showPartners && <CompanionSelector mode="shop" onClose={() => setShowPartners(false)} />}
     </div>
   )
 }

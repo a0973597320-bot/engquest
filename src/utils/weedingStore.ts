@@ -1,5 +1,6 @@
 import type { CharacterId } from '../types'
 import { todayStr } from './storage'
+export { DAILY_CHAR_IMG, WEEDING_CHAR_IMG, SLEEP_CHAR_IMG } from './companionAssets'
 
 export const TOTAL_TUFTS = 12
 export const MAX_DAILY_ROUNDS = 2
@@ -114,42 +115,6 @@ const COLLECTIBLE_MAP = new Map<CollectibleId, CollectibleDef>(
 
 export function getCollectibleDef(id: CollectibleId): CollectibleDef {
   return COLLECTIBLE_MAP.get(id) ?? GRASSLAND_COLLECTIBLES[0]
-}
-
-/** Daily character sprite paths (room daytime, casual interactions) */
-export const DAILY_CHAR_IMG: Record<CharacterId, string> = {
-  chiikawa: '/assets/characters/daily/chiikawa_daily.png',
-  hachiware: '/assets/characters/daily/hachiware_daily.png',
-  usagi: '/assets/characters/daily/usagi_daily.png',
-  momonga: '/assets/characters/daily/momonga_daily.png',
-  rakko: '/assets/characters/daily/rakko_daily.png',
-  shisa: '/assets/characters/daily/shisa_daily.png',
-  kurimanju: '/assets/characters/daily/kurimanju_daily.png',
-  furuhonya: '/assets/characters/daily/furuhonya_daily.png',
-}
-
-/** Weeding pose sprite paths (rakko & furuhonya safely fall back to daily sprites) */
-export const WEEDING_CHAR_IMG: Record<CharacterId, string> = {
-  chiikawa: '/assets/characters/weeding/chiikawa_weeding.png',
-  hachiware: '/assets/characters/weeding/hachiware_weeding.png',
-  usagi: '/assets/characters/weeding/usagi_weeding.png',
-  momonga: '/assets/characters/weeding/momonga_weeding.png',
-  kurimanju: '/assets/characters/weeding/kurimanju_weeding.png',
-  shisa: '/assets/characters/weeding/shisa_weeding.png',
-  rakko: DAILY_CHAR_IMG.rakko,
-  furuhonya: DAILY_CHAR_IMG.furuhonya,
-}
-
-/** Sleeping pose sprite paths for room night mode (rakko & furuhonya safely fall back to daily sprites) */
-export const SLEEP_CHAR_IMG: Record<CharacterId, string> = {
-  chiikawa: '/assets/characters/sleep/chiikawa_sleep.png',
-  hachiware: '/assets/characters/sleep/hachiware_sleep.png',
-  usagi: '/assets/characters/sleep/usagi_sleep.png',
-  momonga: '/assets/characters/sleep/momonga_sleep.png',
-  kurimanju: '/assets/characters/sleep/kurimanju_sleep.png',
-  shisa: '/assets/characters/sleep/shisa_sleep.png',
-  rakko: DAILY_CHAR_IMG.rakko,
-  furuhonya: DAILY_CHAR_IMG.furuhonya,
 }
 
 /** Non-overlapping natural meadow anchor positions (% of 9:16 scene container).
@@ -314,7 +279,14 @@ export function writeWeedingStore(profileId: string, store: WeedingStore) {
   }
 }
 
+export interface MergedCollectibleDiscovery {
+  id: CollectibleId
+  count: number
+  isNew: boolean
+}
+
 export interface SettlementResult {
+  jobId: string
   newlySettled: boolean
   weedCount: number
   cloverCount: number
@@ -322,14 +294,15 @@ export interface SettlementResult {
   baseTotal: number
   bonusCoins: number
   grandTotal: number
-  foundCollectibles: Array<{ id: CollectibleId; isNew: boolean }>
+  foundCollectibles: MergedCollectibleDiscovery[]
   nextStore: WeedingStore
 }
 
 /**
  * Idempotent formal job settlement.
  * Guarantees each job ID can only be credited ONCE, preserves cross-day quota fairness,
- * and merges discovered collectibles into persistent storage.
+ * merges duplicate collectibles by item ID for clean display (with single NEW badge),
+ * and persists exact counts into storage.
  */
 export function settleFormalJob(
   profileId: string,
@@ -346,6 +319,7 @@ export function settleFormalJob(
 
   if (latest.settledJobIds.includes(job.id)) {
     return {
+      jobId: job.id,
       newlySettled: false,
       weedCount,
       cloverCount,
@@ -360,15 +334,14 @@ export function settleFormalJob(
 
   const today = todayStr()
   const nextCollectibles: Partial<Record<CollectibleId, CollectibleRecord>> = { ...latest.collectibles }
-  const foundCollectibles: Array<{ id: CollectibleId; isNew: boolean }> = []
-  const seenInRound = new Set<CollectibleId>()
+  const mergedMap = new Map<CollectibleId, MergedCollectibleDiscovery>()
 
   for (const t of job.tufts) {
     if (!t.collectibleId) continue
     const def = getCollectibleDef(t.collectibleId)
+    const existedBeforeRound = !!latest.collectibles[t.collectibleId]
     const prev = nextCollectibles[t.collectibleId]
-    const isNew = !prev && !seenInRound.has(t.collectibleId)
-    seenInRound.add(t.collectibleId)
+
     nextCollectibles[t.collectibleId] = {
       id: def.id,
       name: def.name,
@@ -378,7 +351,17 @@ export function settleFormalJob(
       count: (prev?.count ?? 0) + 1,
       source: '除草草原・正式打工',
     }
-    foundCollectibles.push({ id: def.id, isNew })
+
+    const existingMerged = mergedMap.get(t.collectibleId)
+    if (existingMerged) {
+      existingMerged.count += 1
+    } else {
+      mergedMap.set(t.collectibleId, {
+        id: t.collectibleId,
+        count: 1,
+        isNew: !existedBeforeRound,
+      })
+    }
   }
 
   // Only consume today's quota if this job started today (cross-day unfinished job belongs to startDate)
@@ -397,6 +380,7 @@ export function settleFormalJob(
   writeWeedingStore(profileId, nextStore)
 
   return {
+    jobId: job.id,
     newlySettled: true,
     weedCount,
     cloverCount,
@@ -404,7 +388,7 @@ export function settleFormalJob(
     baseTotal,
     bonusCoins,
     grandTotal,
-    foundCollectibles,
+    foundCollectibles: [...mergedMap.values()],
     nextStore,
   }
 }

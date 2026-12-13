@@ -7,6 +7,7 @@ import { todayStr } from '../utils/storage'
 import AvatarBadge from '../components/AvatarBadge'
 import { sfx } from '../utils/sfx'
 import { DAILY_CHAR_IMG, GRASSLAND_COLLECTIBLES, SLEEP_CHAR_IMG, readWeedingStore, type CollectibleDef } from '../utils/weedingStore'
+import { getCharacterVisualScale, hasDedicatedSleepSprite } from '../utils/companionAssets'
 
 type RoomThemeId = 'wood' | 'sky' | 'pink' | 'pudding'
 type DrawerTab = 'theme' | 'visitors' | 'collection' | null
@@ -154,9 +155,12 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
   }
 
   const tapPartner = (id: CharacterId) => {
-    if (timeOfDay === 'day') triggerBounce(id)
-    if (timeOfDay === 'night') {
+    const isSleeping = timeOfDay === 'night' && hasDedicatedSleepSprite(id)
+    if (!isSleeping) triggerBounce(id)
+    if (isSleeping) {
       showBubble(id, '💤 呼呼…（安心地翻了個身）', 2200)
+    } else if (timeOfDay === 'night') {
+      showBubble(id, id === 'rakko' ? '夜深了，你也早點休息吧。' : '（在柔和燈光下靜靜翻著書 ♡）', 2200)
     } else {
       const pool = ROOM_QUOTES[id] ?? ROOM_QUOTES.chiikawa
       const idx = quoteCursor.current[id] ?? 0
@@ -184,7 +188,13 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
     sfx.heal()
     activeVisitors.forEach((id) => {
       if (next === 'day') triggerBounce(id)
-      showBubble(id, next === 'night' ? '💤 晚安…今天辛苦了！' : '☀️ 早安！今天也一起加油！', 2200)
+      const msg =
+        next === 'night'
+          ? hasDedicatedSleepSprite(id)
+            ? '💤 晚安…今天辛苦了！'
+            : '🌙 晚安，夜裡也很寧靜呢。'
+          : '☀️ 早安！今天也一起加油！'
+      showBubble(id, msg, 2200)
     })
   }
 
@@ -334,76 +344,90 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
       </div>
 
       {/* Room Floor / Cushion Area: 1-2 Visiting Companions (Daily in Day / Sleep in Night) */}
-      <div className={`relative z-10 flex flex-1 items-end justify-center transition-all duration-500 ${timeOfDay === 'night' ? 'pb-4' : 'pb-6'}`}>
-        <div
-          className={`flex w-full max-w-[340px] items-end px-4 ${
-            activeVisitors.length === 1 ? 'justify-center' : 'justify-around'
-          }`}
-        >
-          {activeVisitors.map((cid, idx) => {
-            const ch = getCharacter(cid)
-            const bubble = bubbles[cid]
-            const isNight = timeOfDay === 'night'
-            const statusText = isNight
-              ? idx % 2 === 0 ? '💤 Zzz…' : '💤 呼呼…'
+      <div className="relative z-10 flex-1">
+        {activeVisitors.map((cid, idx) => {
+          const ch = getCharacter(cid)
+          const bubble = bubbles[cid]
+          const isNight = timeOfDay === 'night'
+          const hasSleepArt = hasDedicatedSleepSprite(cid)
+          const isSleeping = isNight && hasSleepArt
+          const statusText = isSleeping
+            ? idx % 2 === 0
+              ? '💤 Zzz…'
+              : '💤 呼呼…'
+            : isNight
+              ? '🌙 靜靜休息'
               : IDLE_STATUSES[(idx * 2 + 1) % IDLE_STATUSES.length]
-            const isBouncing = !isNight && (bouncing[cid] ?? 0) > 0
-            return (
-              <button
-                key={cid}
-                type="button"
-                onClick={() => tapPartner(cid)}
-                className="relative flex flex-col items-center focus:outline-none"
-                aria-label={`與${ch.name}互動`}
-              >
-                {/* Speech Bubble or Gentle Idle / Sleep Status */}
-                {bubble ? (
-                  <div className="speech-bubble fade-in pointer-events-none absolute -top-14 left-1/2 z-30 w-max max-w-[168px] -translate-x-1/2 px-3 py-1.5 text-center text-[11px] font-black leading-snug shadow-lg">
-                    {bubble}
-                  </div>
-                ) : (
-                  <div
-                    className={`pointer-events-none mb-1 rounded-full border px-2.5 py-0.5 text-[10px] font-black shadow-sm transition-colors duration-500 ${
-                      isNight
-                        ? 'border-amber-200/40 bg-[#261E46]/80 text-amber-100'
-                        : 'border-[#6B4E3D]/35 bg-[#FFFDF6]/90 text-[#6B5344]'
-                    }`}
-                  >
-                    {statusText}
-                  </div>
-                )}
+          const isBouncing = !isSleeping && (bouncing[cid] ?? 0) > 0
+          const scale = getCharacterVisualScale(cid, isSleeping ? 'sleep' : 'daily')
 
-                {/* Cross-fading Daily (Day) & Sleep (Night) Sprites */}
-                <div
-                  className={`relative h-28 w-28 ${
-                    isNight ? 'sleep-breathe translate-y-1' : isBouncing ? 'hero-cheer' : 'soft-float'
-                  }`}
-                  style={!isNight ? { animationDelay: `${idx * 0.6}s` } : undefined}
-                >
-                  <img
-                    src={DAILY_CHAR_IMG[cid]}
-                    alt={ch.name}
-                    draggable={false}
-                    className={`sticker-outline absolute inset-0 h-full w-full object-contain transition-opacity duration-500 ${
-                      isNight ? 'opacity-0' : 'opacity-100'
-                    }`}
-                  />
-                  <img
-                    src={SLEEP_CHAR_IMG[cid]}
-                    alt={`${ch.name}睡覺中`}
-                    draggable={false}
-                    className={`sticker-outline absolute inset-0 h-full w-full object-contain transition-opacity duration-500 ${
-                      isNight ? 'opacity-100' : 'opacity-0'
-                    }`}
-                  />
+          // Natural room rug / cushion coordinates (not pinned to the very bottom!)
+          const posStyle =
+            activeVisitors.length === 1
+              ? { left: '50%', bottom: isSleeping ? '11%' : '15%' }
+              : idx === 0
+                ? { left: '29%', bottom: isSleeping ? '12%' : '16%' }
+                : { left: '72%', bottom: isSleeping ? '10%' : '14%' }
+
+          return (
+            <button
+              key={cid}
+              type="button"
+              onClick={() => tapPartner(cid)}
+              style={posStyle}
+              className="absolute -translate-x-1/2 flex flex-col items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B4E3D] rounded-2xl"
+              aria-label={`與${ch.name}互動`}
+            >
+              {/* Speech Bubble anchored snug above character head */}
+              {bubble ? (
+                <div className="speech-bubble fade-in pointer-events-none absolute bottom-[calc(100%+2px)] left-1/2 z-30 w-max max-w-[168px] -translate-x-1/2 px-3 py-1.5 text-center text-[11px] font-black leading-snug shadow-lg">
+                  {bubble}
                 </div>
+              ) : (
+                <div
+                  className={`pointer-events-none mb-0.5 rounded-full border px-2 py-0.5 text-[10px] font-black shadow-sm transition-colors duration-500 ${
+                    isNight
+                      ? 'border-amber-200/40 bg-[#261E46]/80 text-amber-100'
+                      : 'border-[#6B4E3D]/35 bg-[#FFFDF6]/90 text-[#6B5344]'
+                  }`}
+                >
+                  {statusText}
+                </div>
+              )}
 
-                {/* Soft Elliptical Ground Shadow snug beneath feet / cushion */}
-                <div className={`ground-shadow h-3.5 transition-all duration-500 ${isNight ? '-mt-2.5 w-24 opacity-85' : '-mt-2 w-20'}`} />
-              </button>
-            )
-          })}
-        </div>
+              {/* Cross-fading Daily (Day) & Sleep (Night) Sprites — grounded breathing, no constant floating */}
+              <div
+                className={`relative h-[116px] w-[116px] ${
+                  isSleeping ? 'sleep-breathe' : isBouncing ? 'hero-cheer' : 'ground-breathe'
+                }`}
+                style={{ transform: `scale(${scale})` }}
+              >
+                <img
+                  src={DAILY_CHAR_IMG[cid]}
+                  alt={ch.name}
+                  draggable={false}
+                  className={`sticker-outline absolute inset-0 h-full w-full object-contain transition-opacity duration-500 ${
+                    isSleeping ? 'opacity-0' : 'opacity-100'
+                  }`}
+                />
+                <img
+                  src={SLEEP_CHAR_IMG[cid]}
+                  alt={isSleeping ? `${ch.name}睡覺中` : ch.name}
+                  draggable={false}
+                  className={`sticker-outline absolute inset-0 h-full w-full object-contain transition-opacity duration-500 ${
+                    isSleeping ? 'opacity-100' : 'opacity-0'
+                  }`}
+                />
+                {/* Snug subtle ground shadow right at character base */}
+                <div
+                  className={`ground-shadow absolute bottom-[1px] left-1/2 -translate-x-1/2 h-2.5 transition-all duration-500 ${
+                    isSleeping ? 'w-20 opacity-45' : 'w-16 opacity-35'
+                  }`}
+                />
+              </div>
+            </button>
+          )
+        })}
       </div>
 
       {/* Bottom 4 Hand-Drawn Circular Function Buttons */}
