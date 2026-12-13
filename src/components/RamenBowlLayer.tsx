@@ -3,65 +3,87 @@ import type { BowlCounts } from '../utils/ramenStore'
 interface Props {
   bowl: BowlCounts
   highlight?: boolean
+  /** Pixel width when rendering standalone (e.g., drag ghost); ignored when fillContainer is true */
   size?: number
+  /** When true, omits ramen_bowl_empty.png so layers sit directly inside the painted POV bowl */
+  hideBaseBowl?: boolean
+  /** When true, fills parent box (width: 100%, height: 100%) using percentage coordinates */
+  fillContainer?: boolean
 }
 
-const SPROUT_OFFSETS = [
-  { x: 0, y: 0, rot: 0, sc: 0.92 },
-  { x: -7, y: -5, rot: -7, sc: 0.94 },
-  { x: 7, y: -6, rot: 6, sc: 0.94 },
-  { x: 0, y: -11, rot: 2, sc: 0.9 },
+const SPROUT_POS = [
+  { x: 50, y: 50, rot: 0, sc: 0.9 },
+  { x: 40, y: 42, rot: -9, sc: 0.92 },
+  { x: 60, y: 40, rot: 8, sc: 0.92 },
+  { x: 50, y: 31, rot: 2, sc: 0.88 },
 ]
 
-const GREENS_OFFSETS = [
-  { x: -16, y: 2, rot: -10 },
-  { x: 16, y: 1, rot: 10 },
-  { x: 0, y: 6, rot: 0 },
+const GREENS_POS = [
+  { x: 26, y: 50, rot: -14 },
+  { x: 74, y: 48, rot: 14 },
+  { x: 50, y: 60, rot: 0 },
 ]
 
-const CHASHU_OFFSETS = [
-  { x: -15, y: -6, rot: -18 },
-  { x: 15, y: -6, rot: 16 },
-  { x: -5, y: -12, rot: -6 },
-  { x: 9, y: -11, rot: 8 },
+const CHASHU_POS = [
+  { x: 27, y: 44, rot: -18 },
+  { x: 73, y: 44, rot: 16 },
+  { x: 42, y: 34, rot: -7 },
+  { x: 59, y: 34, rot: 9 },
 ]
 
-const GARLIC_OFFSETS = [
-  { x: 0, y: 5, rot: 0 },
-  { x: -10, y: 2, rot: -12 },
-  { x: 10, y: 3, rot: 10 },
+const GARLIC_POS = [
+  { x: 50, y: 64, rot: 0 },
+  { x: 38, y: 58, rot: -12 },
+  { x: 62, y: 58, rot: 10 },
 ]
 
 /**
  * True layer-by-layer ramen bowl assembler using independent transparent PNG layers.
- * Reflects the player's actual ingredient counts — never swaps to static finished bowl art.
+ * - Workstation mode (hideBaseBowl=true, fillContainer=true): renders broth, noodles & toppings
+ *   directly inside the painted bowl opening of ramen_kitchen_pov.png (no duplicate empty bowl).
+ * - Standalone / drag-ghost mode (hideBaseBowl=false): composites ramen_bowl_empty.png + actual layers.
  */
-export default function RamenBowlLayer({ bowl, highlight = false, size = 152 }: Props) {
+export default function RamenBowlLayer({
+  bowl,
+  highlight = false,
+  size = 152,
+  hideBaseBowl = false,
+  fillContainer = false,
+}: Props) {
   const sproutsCount = Math.min(bowl.sprouts, 4)
   const greensCount = Math.min(bowl.greens, 3)
   const chashuCount = Math.min(bowl.chashu, 4)
   const garlicCount = Math.min(bowl.garlic, 3)
 
+  // When hideBaseBowl=true, the parent box IS the bowl opening ellipse (100% x 100%).
+  // When hideBaseBowl=false, the opening sits inside ramen_bowl_empty.png at left:12%, top:16%, w:76%, h:42%.
+  const innerRimStyle = hideBaseBowl
+    ? { left: '0%', top: '0%', width: '100%', height: '100%' }
+    : { left: '12%', top: '16%', width: '76%', height: '42%' }
+
+  const toppingsBoxStyle = hideBaseBowl
+    ? { left: '2%', top: '-14%', width: '96%', height: '112%' }
+    : { left: '14%', top: '8%', width: '72%', height: '50%' }
+
   return (
     <div
-      style={{ width: size, height: Math.round(size * 0.86) }}
+      style={fillContainer ? { width: '100%', height: '100%' } : { width: size, height: Math.round(size * 0.86) }}
       className={`relative select-none transition-transform duration-150 ${
-        highlight ? 'scale-105 drop-shadow-[0_0_12px_rgba(255,213,79,0.95)]' : ''
+        highlight ? 'scale-[1.03] drop-shadow-[0_0_12px_rgba(255,213,79,0.95)]' : ''
       }`}
     >
-      {/* 1. Base Empty Bowl */}
-      <img
-        src="/assets/ramen/ramen_bowl_empty.png"
-        alt="空拉麵碗"
-        draggable={false}
-        className="pointer-events-none absolute inset-0 h-full w-full object-contain"
-      />
+      {/* 1. Base Empty Bowl (only when rendering standalone/drag-ghost, never duplicated on POV background) */}
+      {!hideBaseBowl && (
+        <img
+          src="/assets/ramen/ramen_bowl_empty.png"
+          alt="空拉麵碗"
+          draggable={false}
+          className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+        />
+      )}
 
       {/* 2. Inner Bowl Perspective Ellipse Mask (Broth + Noodles clipped neatly inside rim) */}
-      <div
-        className="pointer-events-none absolute overflow-hidden rounded-[50%]"
-        style={{ left: '12%', top: '16%', width: '76%', height: '42%' }}
-      >
+      <div className="pointer-events-none absolute overflow-hidden rounded-[50%]" style={innerRimStyle}>
         {bowl.broth > 0 && (
           <img
             src="/assets/ramen/ramen_broth.png"
@@ -80,14 +102,11 @@ export default function RamenBowlLayer({ bowl, highlight = false, size = 152 }: 
         )}
       </div>
 
-      {/* 3. Toppings Layered Inside Bowl Rim with Bounded Natural Offsets */}
-      <div
-        className="pointer-events-none absolute"
-        style={{ left: '14%', top: '8%', width: '72%', height: '50%' }}
-      >
+      {/* 3. Toppings Layered Inside Bowl Rim with Natural Bounded Offsets */}
+      <div className="pointer-events-none absolute" style={toppingsBoxStyle}>
         {/* Greens (青菜) */}
         {Array.from({ length: greensCount }, (_, i) => {
-          const o = GREENS_OFFSETS[i % GREENS_OFFSETS.length]
+          const p = GREENS_POS[i % GREENS_POS.length]
           return (
             <img
               key={`gr-${i}`}
@@ -95,16 +114,18 @@ export default function RamenBowlLayer({ bowl, highlight = false, size = 152 }: 
               alt=""
               draggable={false}
               style={{
-                transform: `translate(calc(-50% + ${o.x}px), calc(-50% + ${o.y}px)) rotate(${o.rot}deg)`,
+                left: `${p.x}%`,
+                top: `${p.y}%`,
+                transform: `translate(-50%, -50%) rotate(${p.rot}deg)`,
               }}
-              className="fade-in absolute left-1/2 top-[56%] h-[58%] w-[58%] object-contain"
+              className="fade-in absolute h-[56%] w-[44%] object-contain drop-shadow-[0_2px_2px_rgba(60,30,10,0.2)]"
             />
           )
         })}
 
         {/* Sprouts (豆芽菜) */}
         {Array.from({ length: sproutsCount }, (_, i) => {
-          const o = SPROUT_OFFSETS[i % SPROUT_OFFSETS.length]
+          const p = SPROUT_POS[i % SPROUT_POS.length]
           return (
             <img
               key={`sp-${i}`}
@@ -112,16 +133,18 @@ export default function RamenBowlLayer({ bowl, highlight = false, size = 152 }: 
               alt=""
               draggable={false}
               style={{
-                transform: `translate(calc(-50% + ${o.x}px), calc(-50% + ${o.y}px)) rotate(${o.rot}deg) scale(${o.sc})`,
+                left: `${p.x}%`,
+                top: `${p.y}%`,
+                transform: `translate(-50%, -50%) rotate(${p.rot}deg) scale(${p.sc})`,
               }}
-              className="fade-in absolute left-1/2 top-[52%] h-[68%] w-[72%] object-contain"
+              className="fade-in absolute h-[66%] w-[60%] object-contain drop-shadow-[0_2px_2px_rgba(60,30,10,0.18)]"
             />
           )
         })}
 
-        {/* Chashu Slices (ramen_chashu_slice.png — 1 slice per drag!) */}
+        {/* Chashu Slices (叉燒 — strictly 1 slice per drag) */}
         {Array.from({ length: chashuCount }, (_, i) => {
-          const o = CHASHU_OFFSETS[i % CHASHU_OFFSETS.length]
+          const p = CHASHU_POS[i % CHASHU_POS.length]
           return (
             <img
               key={`ch-${i}`}
@@ -129,16 +152,18 @@ export default function RamenBowlLayer({ bowl, highlight = false, size = 152 }: 
               alt=""
               draggable={false}
               style={{
-                transform: `translate(calc(-50% + ${o.x}px), calc(-50% + ${o.y}px)) rotate(${o.rot}deg)`,
+                left: `${p.x}%`,
+                top: `${p.y}%`,
+                transform: `translate(-50%, -50%) rotate(${p.rot}deg)`,
               }}
-              className="fade-in absolute left-1/2 top-[50%] h-[54%] w-[54%] object-contain drop-shadow-sm"
+              className="fade-in absolute h-[52%] w-[40%] object-contain drop-shadow-[0_2px_3px_rgba(60,30,10,0.28)]"
             />
           )
         })}
 
         {/* Garlic (蒜末) */}
         {Array.from({ length: garlicCount }, (_, i) => {
-          const o = GARLIC_OFFSETS[i % GARLIC_OFFSETS.length]
+          const p = GARLIC_POS[i % GARLIC_POS.length]
           return (
             <img
               key={`ga-${i}`}
@@ -146,9 +171,11 @@ export default function RamenBowlLayer({ bowl, highlight = false, size = 152 }: 
               alt=""
               draggable={false}
               style={{
-                transform: `translate(calc(-50% + ${o.x}px), calc(-50% + ${o.y}px)) rotate(${o.rot}deg)`,
+                left: `${p.x}%`,
+                top: `${p.y}%`,
+                transform: `translate(-50%, -50%) rotate(${p.rot}deg)`,
               }}
-              className="fade-in absolute left-1/2 top-[56%] h-[42%] w-[42%] object-contain drop-shadow-sm"
+              className="fade-in absolute h-[38%] w-[34%] object-contain drop-shadow-[0_1px_2px_rgba(60,30,10,0.2)]"
             />
           )
         })}

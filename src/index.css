@@ -632,3 +632,17 @@ input { font-family: inherit; }
   filter: drop-shadow(0 0 1.5px #FFFFFF) drop-shadow(0 3px 5px rgba(120, 90, 60, .22));
 }
 
+
+/* Subtle scale-only breathing for dining characters (keeps 100% opaque colors, respects reduced motion) */
+@keyframes ramen-breathe {
+  0%, 100% { transform: scaleY(1) scaleX(1); }
+  50% { transform: scaleY(1.018) scaleX(0.992); }
+}
+.ramen-breathe {
+  animation: ramen-breathe 3.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ramen-breathe {
+    animation: none;
+  }
+}

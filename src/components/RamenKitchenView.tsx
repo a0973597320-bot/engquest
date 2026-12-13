@@ -5,6 +5,7 @@ import { getCharacter } from '../data/characters'
 import { DAILY_CHAR_IMG } from '../utils/companionAssets'
 import { sfx } from '../utils/sfx'
 import RamenBowlLayer from './RamenBowlLayer'
+import RamenSceneStage from './RamenSceneStage'
 import {
   BOWLS_PER_SHIFT,
   INGREDIENT_META,
@@ -16,9 +17,7 @@ import {
   emptyBowl,
   readRamenStore,
   settleRamenRound,
-  startOrResumeFormalRound,
   writeRamenStore,
-  type BowlCounts,
   type IngredientKey,
   type RamenRoundSettlement,
   type RamenStore,
@@ -37,20 +36,21 @@ interface DragState {
   over: DropZoneId
 }
 
-const TRAY_TOOLS: Array<{
-  id: Exclude<DragToolId, 'serve_bowl'>
+/** Exact measured 5-slot bounds inside ramen_kitchen_pov.png (941x1672) */
+const INGREDIENT_SLOTS: Array<{
+  id: 'raw_noodles' | 'chashu' | 'sprouts' | 'garlic' | 'greens'
   label: string
-  trayImg: string
+  img: string
   ghostImg: string
+  leftPct: number
+  widthPct: number
   target: 'pot' | 'bowl'
 }> = [
-  { id: 'raw_noodles', label: '生麵', trayImg: '/assets/ramen/tray_noodles.png', ghostImg: '/assets/ramen/ramen_noodles.png', target: 'pot' },
-  { id: 'strainer', label: '濾麵杓', trayImg: '/assets/ramen/noodle_strainer.png', ghostImg: '/assets/ramen/noodle_strainer.png', target: 'bowl' },
-  { id: 'ladle', label: '湯底', trayImg: '/assets/ramen/soup_ladle.png', ghostImg: '/assets/ramen/soup_ladle.png', target: 'bowl' },
-  { id: 'chashu', label: '叉燒', trayImg: '/assets/ramen/tray_chashu.png', ghostImg: '/assets/ramen/ramen_chashu_slice.png', target: 'bowl' },
-  { id: 'sprouts', label: '豆芽菜', trayImg: '/assets/ramen/tray_sprouts.png', ghostImg: '/assets/ramen/ramen_sprouts.png', target: 'bowl' },
-  { id: 'garlic', label: '蒜末', trayImg: '/assets/ramen/tray_garlic.png', ghostImg: '/assets/ramen/ramen_garlic.png', target: 'bowl' },
-  { id: 'greens', label: '青菜', trayImg: '/assets/ramen/tray_greens.png', ghostImg: '/assets/ramen/ramen_greens.png', target: 'bowl' },
+  { id: 'raw_noodles', label: '生麵', img: '/assets/ramen/ramen_noodles.png', ghostImg: '/assets/ramen/ramen_noodles.png', leftPct: 2.5, widthPct: 18.6, target: 'pot' },
+  { id: 'chashu', label: '叉燒', img: '/assets/ramen/ramen_chashu_slice.png', ghostImg: '/assets/ramen/ramen_chashu_slice.png', leftPct: 21.8, widthPct: 18.4, target: 'bowl' },
+  { id: 'sprouts', label: '豆芽', img: '/assets/ramen/ramen_sprouts.png', ghostImg: '/assets/ramen/ramen_sprouts.png', leftPct: 40.8, widthPct: 18.5, target: 'bowl' },
+  { id: 'garlic', label: '蒜末', img: '/assets/ramen/ramen_garlic.png', ghostImg: '/assets/ramen/ramen_garlic.png', leftPct: 60.0, widthPct: 18.5, target: 'bowl' },
+  { id: 'greens', label: '青菜', img: '/assets/ramen/ramen_greens.png', ghostImg: '/assets/ramen/ramen_greens.png', leftPct: 79.3, widthPct: 18.5, target: 'bowl' },
 ]
 
 interface Props {
@@ -61,9 +61,20 @@ interface Props {
   onBackVillage: () => void
 }
 
-function hitRect(rect: DOMRect | undefined, x: number, y: number, pad = 12): boolean {
+function hitRect(rect: DOMRect | undefined, x: number, y: number, pad = 10): boolean {
   if (!rect) return false
   return x >= rect.left - pad && x <= rect.right + pad && y >= rect.top - pad && y <= rect.bottom + pad
+}
+
+function hitEllipse(rect: DOMRect | undefined, x: number, y: number, pad = 10): boolean {
+  if (!rect || rect.width <= 0 || rect.height <= 0) return false
+  const cx = rect.left + rect.width / 2
+  const cy = rect.top + rect.height / 2
+  const rx = rect.width / 2 + pad
+  const ry = rect.height / 2 + pad
+  const dx = (x - cx) / rx
+  const dy = (y - cy) / ry
+  return dx * dx + dy * dy <= 1
 }
 
 export default function RamenKitchenView({
@@ -84,6 +95,7 @@ export default function RamenKitchenView({
   const [shisaPose, setShisaPose] = useState<keyof typeof SHISA_POSE_IMG>('welcome')
   const [settlement, setSettlement] = useState<RamenRoundSettlement | null>(null)
   const [practiceDone, setPracticeDone] = useState(false)
+  const [bowlPulse, setBowlPulse] = useState(false)
 
   const potRef = useRef<HTMLDivElement | null>(null)
   const bowlRef = useRef<HTMLDivElement | null>(null)
@@ -93,10 +105,16 @@ export default function RamenKitchenView({
 
   const currentOrder = round.orders[round.currentIndex] ?? round.orders[0]
   const customer = getCharacter(currentOrder.customerId)
-  const completedCount = round.orders.filter((o) => o.completed).length
   const remainingShifts = Math.max(0, MAX_DAILY_RAMEN_SHIFTS - store.dailyWorkUsed)
+  const isBowlReady = checkBowlDiff(round.bowl, currentOrder.target).length === 0
+  const hasAnythingInBowl =
+    round.bowl.noodles > 0 ||
+    round.bowl.broth > 0 ||
+    round.bowl.chashu > 0 ||
+    round.bowl.sprouts > 0 ||
+    round.bowl.garlic > 0 ||
+    round.bowl.greens > 0
 
-  // Persist formal round progress immediately on every state change (resume on refresh/exit!)
   const persistRound = (nextRound: RamenWorkRound) => {
     setRound(nextRound)
     if (workMode === 'formal') {
@@ -107,7 +125,6 @@ export default function RamenKitchenView({
     }
   }
 
-  // Resume boiling timer if user refreshed mid-boil
   useEffect(() => {
     if (round.potState === 'boiling') {
       window.clearTimeout(boilTimer.current)
@@ -122,18 +139,22 @@ export default function RamenKitchenView({
           return next
         })
         sfx.heal()
-        setFeedback({ ok: true, text: '麵煮好了！把「濾麵杓」拖到空碗撈麵吧！' })
+        setFeedback({ ok: true, text: '麵煮好了！拖「濾麵杓」進碗裡撈麵吧！' })
       }, 1150)
     }
     return () => window.clearTimeout(boilTimer.current)
   }, [round.potState, profileId, workMode])
 
-  // Clean up transient drag state on window blur
   useEffect(() => {
-    const onBlur = () => setDrag(null)
-    window.addEventListener('blur', onBlur)
-    return () => window.removeEventListener('blur', onBlur)
+    const clearDrag = () => setDrag(null)
+    window.addEventListener('blur', clearDrag)
+    return () => window.removeEventListener('blur', clearDrag)
   }, [])
+
+  const triggerBowlPulse = () => {
+    setBowlPulse(true)
+    window.setTimeout(() => setBowlPulse(false), 180)
+  }
 
   const applyToolToZone = (tool: DragToolId, zone: DropZoneId) => {
     if (settlement || practiceDone || !zone) return
@@ -145,11 +166,14 @@ export default function RamenKitchenView({
 
     if (tool === 'raw_noodles') {
       if (zone !== 'pot') {
-        setFeedback({ ok: false, text: '生麵要先拖到左邊「煮麵鍋」裡煮喔！' })
+        setFeedback({ ok: false, text: '生麵要先拖到左邊滾水鍋裡煮喔！' })
         return
       }
       if (round.potState !== 'empty') {
-        setFeedback({ ok: false, text: round.potState === 'boiling' ? '麵正在煮喔，稍微等一下！' : '鍋裡已有煮好的麵，請用濾麵杓撈進碗裡！' })
+        setFeedback({
+          ok: false,
+          text: round.potState === 'boiling' ? '麵正在煮喔，稍微等一下！' : '麵已經煮好了，請用濾麵杓撈進碗裡！',
+        })
         return
       }
       sfx.weedPop()
@@ -161,11 +185,11 @@ export default function RamenKitchenView({
 
     if (tool === 'strainer') {
       if (zone !== 'bowl') {
-        setFeedback({ ok: false, text: '請把濾麵杓拖到中間的拉麵碗裡撈麵！' })
+        setFeedback({ ok: false, text: '請把濾麵杓拖到中央拉麵碗撈麵！' })
         return
       }
       if (round.potState === 'empty') {
-        setFeedback({ ok: false, text: '鍋子還是空的，請先把「生麵」拖進煮麵鍋！' })
+        setFeedback({ ok: false, text: '鍋裡還沒放生麵喔！先從最左格拖生麵進鍋！' })
         return
       }
       if (round.potState === 'boiling') {
@@ -178,7 +202,8 @@ export default function RamenKitchenView({
       }
       sfx.weedTug()
       setShisaPose('plating')
-      setFeedback({ ok: true, text: '撈麵成功！接著加入湯底與配料吧！' })
+      triggerBowlPulse()
+      setFeedback({ ok: true, text: '撈麵完成！接著加湯底與配料吧！' })
       persistRound({
         ...round,
         potState: 'empty',
@@ -188,9 +213,8 @@ export default function RamenKitchenView({
       return
     }
 
-    // All remaining tools drop into the Bowl
     if (zone !== 'bowl') {
-      setFeedback({ ok: false, text: '請把食材拖放到中間的拉麵碗裡喔！' })
+      setFeedback({ ok: false, text: '請把食材拖放到中央拉麵碗裡喔！' })
       return
     }
 
@@ -209,6 +233,7 @@ export default function RamenKitchenView({
     }
     sfx.click()
     setShisaPose('plating')
+    triggerBowlPulse()
     setFeedback(null)
     persistRound({
       ...round,
@@ -247,11 +272,10 @@ export default function RamenKitchenView({
     if (diffs.length > 0) {
       sfx.hurt()
       setShisaPose('welcome')
-      setFeedback({ ok: false, text: `還差一點：${diffs.slice(0, 2).join('、')}（可撤銷或重做本碗）` })
+      setFeedback({ ok: false, text: `還差一點：${diffs.slice(0, 2).join('、')}（可撤銷或重做）` })
       return
     }
 
-    // Exact match! Lock this bowl and advance or settle
     sfx.collectibleChime()
     setShisaPose('serving')
     const nextOrders = round.orders.map((o, i) => (i === round.currentIndex ? { ...o, completed: true } : o))
@@ -292,11 +316,11 @@ export default function RamenKitchenView({
     window.setTimeout(() => setShisaPose('welcome'), 900)
   }
 
-  // ---- Pointer Events Drag Engine (mobile touch + desktop mouse) ----
+  // ---- Pointer Events Drag Engine (strict hit-testing on pot ellipse, bowl ellipse, wooden tray rect) ----
   const detectDropZone = (x: number, y: number): DropZoneId => {
-    if (hitRect(serveRef.current?.getBoundingClientRect(), x, y, 14)) return 'serve'
-    if (hitRect(bowlRef.current?.getBoundingClientRect(), x, y, 14)) return 'bowl'
-    if (hitRect(potRef.current?.getBoundingClientRect(), x, y, 14)) return 'pot'
+    if (hitRect(serveRef.current?.getBoundingClientRect(), x, y, 10)) return 'serve'
+    if (hitEllipse(bowlRef.current?.getBoundingClientRect(), x, y, 10)) return 'bowl'
+    if (hitEllipse(potRef.current?.getBoundingClientRect(), x, y, 10)) return 'pot'
     return null
   }
 
@@ -308,472 +332,543 @@ export default function RamenKitchenView({
     } catch {
       /* ignore */
     }
-    setDrag({
-      tool,
-      ghostImg,
-      label,
-      x: e.clientX,
-      y: e.clientY,
-      over: detectDropZone(e.clientX, e.clientY),
-    })
+    const over = detectDropZone(e.clientX, e.clientY)
+    setDrag({ tool, ghostImg, label, x: e.clientX, y: e.clientY, over })
   }
 
   const moveDrag = (e: React.PointerEvent) => {
     if (!drag) return
     e.preventDefault()
-    setDrag((cur) => (cur ? { ...cur, x: e.clientX, y: e.clientY, over: detectDropZone(e.clientX, e.clientY) } : null))
+    const over = detectDropZone(e.clientX, e.clientY)
+    setDrag((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY, over } : null))
   }
 
   const endDrag = (e: React.PointerEvent) => {
     if (!drag) return
     e.preventDefault()
     try {
-      if ((e.currentTarget as HTMLElement).hasPointerCapture(e.pointerId)) {
-        ;(e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId)
-      }
+      ;(e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId)
     } catch {
       /* ignore */
     }
-    const zone = detectDropZone(e.clientX, e.clientY)
-    const activeTool = drag.tool
+    const over = detectDropZone(e.clientX, e.clientY)
+    const finished = drag
     setDrag(null)
-    if (zone) {
+    if (over) {
+      applyToolToZone(finished.tool, over)
       setSelectedTool(null)
-      applyToolToZone(activeTool, zone)
-    } else if (activeTool !== 'serve_bowl') {
-      // Tap without dragging selects tool for accessible tap-to-place mode
-      setSelectedTool((prev) => (prev === activeTool ? null : activeTool))
+    } else if (finished.tool !== 'serve_bowl') {
+      // Tap-to-select fallback when user taps without dragging onto a target
+      setSelectedTool((prev) => (prev === finished.tool ? null : (finished.tool as Exclude<DragToolId, 'serve_bowl'>)))
     }
   }
 
   const cancelDrag = () => setDrag(null)
 
-  const startAnotherFormal = () => {
-    const res = startOrResumeFormalRound(profileId)
-    if (!res.ok || !res.round) return
-    sfx.click()
-    setStore(res.store)
-    setRound(res.round)
-    setSettlement(null)
-    setFeedback(null)
-    setShisaPose('welcome')
-  }
-
-  const startPracticeAgain = () => {
-    sfx.click()
-    setRound(createWorkRound())
-    setPracticeDone(false)
-    setSettlement(null)
-    setFeedback(null)
-    setShisaPose('welcome')
-    if (workMode !== 'practice') onSwitchMode('practice')
-  }
-
-  const recipeKeys: IngredientKey[] = ['noodles', 'broth', 'chashu', 'sprouts', 'garlic', 'greens']
+  const orderKeys: IngredientKey[] = ['noodles', 'broth', 'chashu', 'sprouts', 'garlic', 'greens']
+  const draggingServeBowl = drag?.tool === 'serve_bowl'
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#2C1E16] select-none">
-      {/* Full-bleed Kitchen Background */}
-      <img
-        src="/assets/scenes/ramen_kitchen.png"
-        alt="拉麵店廚房"
-        draggable={false}
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
-      />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/45" />
-
-      {/* ==================== TOP BAR + ORDER TICKET (safe-t) ==================== */}
-      <div className="safe-t relative z-20 shrink-0 space-y-1.5 px-3">
-        <div className="flex items-center justify-between gap-2">
+    <div className="relative flex h-full w-full flex-col overflow-hidden select-none bg-[#2D1C14]">
+      {/* Top Safe-Area HUD + Compact Opaque Cream Order Card (overlaid on upper kitchen wall/noren) */}
+      <div className="safe-t pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-col gap-1.5 px-2.5">
+        {/* Top bar */}
+        <div className="pointer-events-auto flex items-center justify-between gap-1.5">
           <button
             type="button"
             onClick={() => {
               sfx.click()
               onBackInterior()
             }}
-            className="inline-flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF8E9] px-3 py-1 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5"
+            className="flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] px-3 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5"
           >
-            <ArrowLeft size={15} /> 返回店內
+            <ArrowLeft size={14} /> 店內
           </button>
 
-          <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9] px-3 py-1 text-[11px] font-black text-[#4A3728] shadow-md">
-            {workMode === 'formal' ? `正式打工（第 ${round.currentIndex + 1}/${BOWLS_PER_SHIFT} 碗）` : `自由練習（第 ${round.currentIndex + 1}/${BOWLS_PER_SHIFT} 碗・無工資）`}
+          <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9] px-3 py-1 text-[11px] font-black text-[#5C3A21] shadow-md">
+            {workMode === 'formal'
+              ? `正式打工 (${store.dailyWorkUsed}/${MAX_DAILY_RAMEN_SHIFTS})・第 ${round.currentIndex + 1}/${BOWLS_PER_SHIFT} 碗`
+              : `自由練習・第 ${round.currentIndex + 1}/${BOWLS_PER_SHIFT} 碗`}
           </div>
 
-          <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-1 text-xs font-black text-[#6B4E3D] shadow-md">
-            👝 {workMode === 'formal' ? `+${completedCount * WAGE_PER_BOWL}` : '0'}
+          <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-1 text-[11px] font-black text-[#6B4E3D] shadow-md">
+            👝 {save.coins.toLocaleString()}
           </div>
         </div>
 
-        {/* Order Ticket Strip */}
-        <div className="rounded-2xl border-2 border-[#7A5C48] bg-[#FFFDF6]/96 px-3 py-2 text-[#4A3728] shadow-md">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#DFC7AE] bg-[#FFF8E9] p-0.5">
-                <img src={DAILY_CHAR_IMG[currentOrder.customerId]} alt={customer.name} className="h-full w-full object-contain" />
-              </span>
-              <div className="leading-tight">
-                <div className="text-xs font-black">{customer.name}的訂單：{currentOrder.name}</div>
-                <div className="text-[10px] font-bold text-[#8C7A6B]">
-                  {workMode === 'formal' ? `今日剩餘正式次數：${remainingShifts}/${MAX_DAILY_RAMEN_SHIFTS}` : '自由練習模式・不消耗正式次數'}
+        {/* Opaque Cream Order Slip + Small Shisa Guide */}
+        <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border-2 border-[#6B4E3D] bg-[#FFFDF6] px-2.5 py-2 shadow-lg">
+          {/* Compact Shisa guide (decorative NPC only, never a serve drop target) */}
+          <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#E6D5C3] bg-[#FFF6E5] p-0.5">
+            <img
+              src={SHISA_POSE_IMG[shisaPose]}
+              alt="獅薩指導"
+              draggable={false}
+              className="pointer-events-none h-full w-full object-contain"
+            />
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-1">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <img
+                  src={DAILY_CHAR_IMG[currentOrder.customerId]}
+                  alt={customer.name}
+                  className="h-5 w-5 shrink-0 object-contain"
+                />
+                <span className="truncate text-xs font-black text-[#4A3728]">
+                  {customer.name}：{currentOrder.name}
+                </span>
+              </div>
+              <img
+                src="/assets/ramen/ramen_ticket.png"
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none h-5 w-5 shrink-0 object-contain opacity-90"
+              />
+            </div>
+
+            {/* 6 live ingredient requirement chips */}
+            <div className="mt-1 flex flex-wrap gap-1">
+              {orderKeys.map((k) => {
+                const cur = round.bowl[k]
+                const need = currentOrder.target[k]
+                const exact = cur === need
+                const over = cur > need
+                const pillCls = over
+                  ? 'border-[#E08A73] bg-[#FDECE7] text-[#B33A1A]'
+                  : exact
+                    ? 'border-[#86C28F] bg-[#E8F6E8] text-[#266331]'
+                    : 'border-[#E2D0BC] bg-[#FFF8EC] text-[#5C4D44]'
+                return (
+                  <span
+                    key={k}
+                    className={`rounded-md border px-1.5 py-0.5 text-[10px] font-black leading-none ${pillCls}`}
+                  >
+                    {INGREDIENT_META[k].label} {cur}/{need}
+                  </span>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Floating Feedback Toast (does not shift workstation layout) */}
+        {feedback && (
+          <div
+            className={`mx-auto max-w-[92%] rounded-full border-2 px-3 py-1 text-center text-[11px] font-black shadow-md ${
+              feedback.ok
+                ? 'border-[#6B4E3D] bg-[#FFFDF6] text-[#2F6B3B]'
+                : 'border-[#C65336] bg-[#FFF2EE] text-[#A83217]'
+            }`}
+          >
+            {feedback.text}
+          </div>
+        )}
+      </div>
+
+      {/* Main POV Red Counter Workstation (takes all height above bottom 3-button bar) */}
+      <div className="relative min-h-0 flex-1">
+        <RamenSceneStage
+          src="/assets/scenes/ramen_kitchen_pov.png"
+          alt="拉麵店「郎」第一人稱料理工作檯"
+          align="bottom"
+          maxWidthCss="min(100%, calc((100dvh - 58px) * 0.78))"
+        >
+          {/* 1. BOILING POT MOUTH (front-left painted pot: x=6..38%, y=35..48%) */}
+          <div
+            ref={potRef}
+            onClick={() => {
+              if (selectedTool) {
+                applyToolToZone(selectedTool, 'pot')
+                setSelectedTool(null)
+              }
+            }}
+            style={{ left: '6.5%', top: '35.5%', width: '32%', height: '12.5%' }}
+            className={`absolute z-10 flex items-center justify-center rounded-[50%] transition ${
+              drag?.over === 'pot'
+                ? 'bg-[#FFE082]/45 ring-4 ring-[#FFE082] shadow-[0_0_16px_rgba(255,224,130,0.95)]'
+                : selectedTool === 'raw_noodles'
+                  ? 'ring-3 ring-[#FFE082]/90'
+                  : ''
+            }`}
+          >
+            {/* Show noodles & boiling bubbles/steam inside the existing painted pot (NEVER draw a second pot!) */}
+            {round.potState !== 'empty' && (
+              <div className="pointer-events-none relative flex h-full w-full items-center justify-center overflow-hidden rounded-[50%]">
+                <img
+                  src="/assets/ramen/ramen_noodles.png"
+                  alt="煮麵中"
+                  draggable={false}
+                  className={`h-[78%] w-[78%] object-contain ${
+                    round.potState === 'boiling' ? 'opacity-90 motion-safe:animate-pulse' : 'opacity-100'
+                  }`}
+                />
+                {/* Steam wisps */}
+                <div className="absolute inset-x-0 top-0 flex justify-center gap-1.5 opacity-80">
+                  <span className="h-3.5 w-1 rounded-full bg-white/90 blur-[1px] motion-safe:animate-bounce" />
+                  <span className="h-4 w-1 rounded-full bg-white/85 blur-[1px] motion-safe:animate-pulse" />
+                  <span className="h-3.5 w-1 rounded-full bg-white/90 blur-[1px] motion-safe:animate-bounce" />
                 </div>
               </div>
-            </div>
-            <img src="/assets/ramen/ramen_ticket.png" alt="" className="h-8 w-8 shrink-0 object-contain opacity-90" />
-          </div>
+            )}
 
-          {/* Live Target vs Current Ingredient Chips */}
-          <div className="mt-1.5 flex flex-wrap gap-1">
-            {recipeKeys.map((k) => {
-              const need = currentOrder.target[k]
-              const cur = round.bowl[k]
-              const ok = cur === need
-              const over = cur > need
-              return (
-                <span
-                  key={k}
-                  className={`rounded-full border px-2 py-0.5 text-[10px] font-black ${
-                    over
-                      ? 'border-rose-400 bg-rose-100 text-rose-700'
-                      : ok
-                        ? 'border-[#5D9460] bg-[#E4F4E5] text-[#255C2A]'
-                        : 'border-[#DFC7AE] bg-[#FFF8EC] text-[#6B5344]'
-                  }`}
-                >
-                  {INGREDIENT_META[k].label} {cur}/{need}
-                </span>
-              )
-            })}
-          </div>
-        </div>
-
-        {/* Feedback / Hint Toast */}
-        <div className="min-h-[22px] text-center">
-          {feedback ? (
-            <span
-              className={`fade-in inline-block rounded-full border px-3 py-0.5 text-[11px] font-black shadow-sm ${
-                feedback.ok
-                  ? 'border-[#5D9460] bg-[#E8F6E9] text-[#255C2A]'
-                  : 'border-rose-400 bg-[#FFF0F4] text-rose-700'
-              }`}
-            >
-              {feedback.text}
-            </span>
-          ) : selectedTool ? (
-            <span className="inline-block rounded-full border border-amber-400 bg-[#FFF4CC] px-3 py-0.5 text-[11px] font-black text-[#7A4B11]">
-              已選「{TRAY_TOOLS.find((t) => t.id === selectedTool)?.label}」— 點擊鍋子或拉麵碗放入！
-            </span>
-          ) : (
-            <span className="inline-block rounded-full bg-black/45 px-3 py-0.5 text-[10px] font-bold text-[#FFF8E9]">
-              拖曳食材到鍋子或碗裡組裝（也可點選食材再點目標）
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* ==================== MIDDLE KITCHEN WORKSPACE (Pot + Bowl + Shisa/Serve) ==================== */}
-      <div className="relative z-10 flex min-h-0 flex-1 items-center justify-between gap-1 px-2.5 py-1">
-        {/* Left: Boiling Pot Drop Zone */}
-        <div
-          ref={potRef}
-          onClick={() => {
-            if (selectedTool) {
-              applyToolToZone(selectedTool, 'pot')
-              setSelectedTool(null)
-            }
-          }}
-          className={`relative flex h-36 w-[30%] flex-col items-center justify-center rounded-2xl border-2 border-dashed p-1.5 transition ${
-            drag?.over === 'pot' || selectedTool === 'raw_noodles'
-              ? 'border-[#FFD54F] bg-amber-300/25 scale-105'
-              : 'border-white/35 bg-black/25'
-          }`}
-        >
-          {round.potState === 'empty' ? (
-            <div className="flex flex-col items-center text-center">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-[#9E9E9E] bg-[#455A64]/80 shadow-inner">
-                <span className="text-[10px] font-black text-sky-100">滾水鍋</span>
-              </div>
-              <span className="mt-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-black text-[#FFF8E9]">
-                拖生麵來煮
-              </span>
-            </div>
-          ) : (
-            <div className="relative flex flex-col items-center">
-              <img
-                src="/assets/ramen/ramen_boil_pot.png"
-                alt="煮麵鍋"
-                draggable={false}
-                className={`h-24 w-24 object-contain ${round.potState === 'boiling' ? 'animate-pulse' : ''}`}
-              />
+            {/* Pot status badge at lower rim */}
+            {round.potState !== 'empty' && (
               <span
-                className={`mt-0.5 rounded-full px-2 py-0.5 text-[10px] font-black shadow ${
-                  round.potState === 'cooked' ? 'bg-[#FFE082] text-[#5C4520]' : 'bg-black/60 text-white'
+                className={`pointer-events-none absolute -bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#6B4E3D] px-2 py-0.5 text-[10px] font-black shadow ${
+                  round.potState === 'cooked' ? 'bg-[#DDF5DF] text-[#245E2D]' : 'bg-[#FFF3CC] text-[#7A4B16]'
                 }`}
               >
-                {round.potState === 'boiling' ? '煮麵中…' : '煮好了！用濾麵杓撈'}
+                {round.potState === 'boiling' ? '滾水煮麵中…' : '煮好了！用濾麵杓'}
               </span>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
 
-        {/* Center: Ramen Bowl Drop Zone & Draggable Finished Bowl */}
-        <div
-          ref={bowlRef}
-          onClick={() => {
-            if (selectedTool) {
-              applyToolToZone(selectedTool, 'bowl')
-              setSelectedTool(null)
-            }
-          }}
-          onPointerDown={(e) => {
-            if (selectedTool) return
-            if (round.bowl.noodles > 0 || round.bowl.broth > 0) {
-              startDrag(e, 'serve_bowl', '/assets/ramen/ramen_bowl_regular.png', '端去出餐')
-            }
-          }}
-          onPointerMove={moveDrag}
-          onPointerUp={endDrag}
-          onPointerCancel={cancelDrag}
-          onLostPointerCapture={cancelDrag}
-          style={{ touchAction: 'none' }}
-          className="relative flex flex-1 flex-col items-center justify-center py-1"
-        >
-          <RamenBowlLayer
-            bowl={round.bowl}
-            size={146}
-            highlight={drag?.over === 'bowl' || (!!selectedTool && selectedTool !== 'raw_noodles')}
-          />
-          <span className="mt-1 rounded-full bg-black/50 px-2.5 py-0.5 text-[10px] font-bold text-[#FFF8E9]">
-            組裝好可拖去右邊出餐
-          </span>
-        </div>
+          {/* 2. WOODEN SERVING TRAY (top-right painted tray: x=61..97.5%, y=37.5..52%) */}
+          <div
+            ref={serveRef}
+            onClick={() => {
+              if (isBowlReady) handleServe()
+            }}
+            style={{ left: '60.5%', top: '37.5%', width: '37%', height: '14.5%' }}
+            className={`absolute z-10 flex flex-col items-center justify-center rounded-2xl transition ${
+              drag?.over === 'serve'
+                ? 'bg-[#FFE082]/45 ring-4 ring-[#FFE082] shadow-[0_0_18px_rgba(255,224,130,0.95)]'
+                : isBowlReady
+                  ? 'ring-2 ring-[#FFE082]/90 bg-[#FFE082]/15'
+                  : ''
+            }`}
+          >
+            <span
+              className={`pointer-events-none rounded-full border border-[#6B4E3D] px-2 py-0.5 text-[10px] font-black shadow-sm ${
+                drag?.over === 'serve' || isBowlReady
+                  ? 'bg-[#FFE082] text-[#4A3728]'
+                  : 'bg-[#FFFDF6]/85 text-[#6B4E3D]'
+              }`}
+            >
+              {drag?.over === 'serve' ? '放開出餐！' : isBowlReady ? '拖碗放這裡出餐' : '出餐托盤'}
+            </span>
+          </div>
 
-        {/* Right: Shisa NPC + Serve Counter Drop Zone */}
-        <div
-          ref={serveRef}
-          onClick={handleServe}
-          className={`relative flex h-36 w-[30%] flex-col items-center justify-end rounded-2xl border-2 border-dashed pb-1.5 transition ${
-            drag?.over === 'serve'
-              ? 'border-[#A5D6A7] bg-emerald-400/25 scale-105'
-              : 'border-white/30 bg-black/20'
-          }`}
-        >
-          <img
-            src={SHISA_POSE_IMG[shisaPose]}
-            alt="獅薩"
-            draggable={false}
-            className="sticker-outline h-24 w-24 object-contain"
-          />
-          <span className="rounded-full border border-[#6B4E3D] bg-[#FFF8E9] px-2 py-0.5 text-[10px] font-black text-[#4A3728] shadow">
-            出餐區 🍜
-          </span>
-        </div>
-      </div>
+          {/* 3. CENTER PAINTED RAMEN BOWL (opening: x=26.5..74%, y=51.8..67.5%) */}
+          <div
+            ref={bowlRef}
+            onClick={() => {
+              if (selectedTool) {
+                applyToolToZone(selectedTool, 'bowl')
+                setSelectedTool(null)
+              }
+            }}
+            onPointerDown={(e) => {
+              if (!hasAnythingInBowl || selectedTool) return
+              startDrag(e, 'serve_bowl', '/assets/ramen/ramen_bowl_regular.png', '出餐拉麵')
+            }}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={cancelDrag}
+            onLostPointerCapture={cancelDrag}
+            style={{
+              left: '26.5%',
+              top: '51.8%',
+              width: '47.5%',
+              height: '15.7%',
+              touchAction: hasAnythingInBowl ? 'none' : 'auto',
+            }}
+            className={`absolute z-20 rounded-[50%] transition-transform duration-150 ${
+              bowlPulse ? 'scale-[1.03]' : ''
+            } ${
+              drag?.over === 'bowl'
+                ? 'ring-4 ring-[#FFE082] shadow-[0_0_16px_rgba(255,224,130,0.95)]'
+                : selectedTool && selectedTool !== 'raw_noodles'
+                  ? 'ring-3 ring-[#FFE082]/90'
+                  : ''
+            } ${hasAnythingInBowl ? 'cursor-grab active:cursor-grabbing' : ''}`}
+          >
+            {/* Render broth, noodles & custom toppings directly inside painted bowl (hidden while dragging serve bowl so no duplicate!) */}
+            {!draggingServeBowl && <RamenBowlLayer bowl={round.bowl} hideBaseBowl fillContainer />}
+          </div>
 
-      {/* ==================== BOTTOM INGREDIENT TRAY + ACTIONS (safe-b) ==================== */}
-      <div className="safe-b relative z-20 shrink-0 rounded-t-3xl border-t-2 border-[#6B4E3D] bg-[#FFFDF6]/96 px-3 pt-2.5 shadow-2xl">
-        {/* 7 Draggable Ingredient & Tool Tiles (touch-action: none ONLY here!) */}
-        <div className="grid grid-cols-4 gap-1.5">
-          {TRAY_TOOLS.map((t) => {
-            const isSel = selectedTool === t.id
-            const glowReady = t.id === 'strainer' && round.potState === 'cooked'
+          {/* 4. TWO DRAGGABLE TOOLS ON OPEN RED COUNTER (non-overlapping, >=44px touch targets) */}
+          {/* 4a. Noodle Strainer (濾麵杓) below left pot */}
+          <button
+            type="button"
+            aria-label="拖曳濾麵杓撈麵"
+            onPointerDown={(e) => startDrag(e, 'strainer', '/assets/ramen/noodle_strainer.png', '濾麵杓')}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={cancelDrag}
+            onLostPointerCapture={cancelDrag}
+            style={{ left: '2.5%', top: '55.5%', width: '21%', height: '14%', touchAction: 'none' }}
+            className={`absolute z-20 flex min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-2xl transition ${
+              selectedTool === 'strainer'
+                ? 'bg-[#FFE082]/45 ring-2 ring-[#FFE082]'
+                : round.potState === 'cooked'
+                  ? 'bg-[#FFE082]/25 ring-2 ring-[#FFE082] motion-safe:animate-pulse'
+                  : ''
+            }`}
+          >
+            <img
+              src="/assets/ramen/noodle_strainer.png"
+              alt="濾麵杓"
+              draggable={false}
+              className="pointer-events-none h-[72%] w-[82%] object-contain drop-shadow-[0_3px_4px_rgba(60,20,10,0.4)]"
+            />
+            <span className="pointer-events-none -mt-0.5 rounded-full border border-[#6B4E3D] bg-[#FFFDF6]/95 px-1.5 py-0.5 text-[10px] font-black leading-none text-[#4A3728] shadow-sm">
+              濾麵杓
+            </span>
+          </button>
+
+          {/* 4b. Soup Ladle (湯杓) below right wooden tray */}
+          <button
+            type="button"
+            aria-label="拖曳湯杓加湯底"
+            onPointerDown={(e) => startDrag(e, 'ladle', '/assets/ramen/soup_ladle.png', '湯底')}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={cancelDrag}
+            onLostPointerCapture={cancelDrag}
+            style={{ left: '76.5%', top: '55.5%', width: '21%', height: '14%', touchAction: 'none' }}
+            className={`absolute z-20 flex min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-2xl transition ${
+              selectedTool === 'ladle'
+                ? 'bg-[#FFE082]/45 ring-2 ring-[#FFE082]'
+                : round.bowl.noodles > 0 && round.bowl.broth < currentOrder.target.broth
+                  ? 'bg-[#FFE082]/25 ring-2 ring-[#FFE082]'
+                  : ''
+            }`}
+          >
+            <img
+              src="/assets/ramen/soup_ladle.png"
+              alt="湯杓"
+              draggable={false}
+              className="pointer-events-none h-[72%] w-[82%] object-contain drop-shadow-[0_3px_4px_rgba(60,20,10,0.4)]"
+            />
+            <span className="pointer-events-none -mt-0.5 rounded-full border border-[#6B4E3D] bg-[#FFFDF6]/95 px-1.5 py-0.5 text-[10px] font-black leading-none text-[#4A3728] shadow-sm">
+              湯底
+            </span>
+          </button>
+
+          {/* 5. FIVE EMBEDDED INGREDIENT SLOTS (aligned directly inside the 5 metal trays of ramen_kitchen_pov.png) */}
+          {INGREDIENT_SLOTS.map((slot) => {
+            const isSelected = selectedTool === slot.id
             return (
-              <div
-                key={t.id}
-                role="button"
-                tabIndex={0}
-                onPointerDown={(e) => startDrag(e, t.id, t.ghostImg, t.label)}
+              <button
+                key={slot.id}
+                type="button"
+                aria-label={`拖曳${slot.label}`}
+                onPointerDown={(e) => startDrag(e, slot.id, slot.ghostImg, slot.label)}
                 onPointerMove={moveDrag}
                 onPointerUp={endDrag}
                 onPointerCancel={cancelDrag}
                 onLostPointerCapture={cancelDrag}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    applyToolToZone(t.id, t.target)
-                  }
+                style={{
+                  left: `${slot.leftPct}%`,
+                  top: '75.5%',
+                  width: `${slot.widthPct}%`,
+                  height: '15.2%',
+                  touchAction: 'none',
                 }}
-                style={{ touchAction: 'none', WebkitTouchCallout: 'none' }}
-                className={`flex min-h-[58px] cursor-grab flex-col items-center justify-center rounded-xl border-2 px-1 py-1 text-center transition active:scale-95 ${
-                  isSel
-                    ? 'border-[#D9849F] bg-[#FFF0F5] ring-2 ring-[#F8BBD0]'
-                    : glowReady
-                      ? 'border-[#5D9460] bg-[#E8F6E9] ring-2 ring-[#A5D6A7]'
-                      : 'border-[#DFC7AE] bg-[#FFF9EE]'
+                className={`absolute z-20 flex min-h-[44px] min-w-[44px] flex-col items-center justify-center overflow-hidden rounded-xl transition ${
+                  isSelected ? 'ring-3 ring-[#FFE082] bg-[#FFE082]/25' : ''
                 }`}
               >
-                <div className="relative flex h-8 w-10 items-center justify-center">
-                  {t.id === 'ladle' && (
+                {/* Embedded stock visuals clipped neatly inside metal container */}
+                <div className="pointer-events-none relative flex h-[74%] w-[86%] items-center justify-center overflow-hidden">
+                  {slot.id === 'chashu' ? (
+                    <>
+                      <img
+                        src={slot.img}
+                        alt=""
+                        draggable={false}
+                        className="absolute left-[18%] top-[24%] h-[68%] w-[68%] -rotate-12 object-contain drop-shadow-sm"
+                      />
+                      <img
+                        src={slot.img}
+                        alt=""
+                        draggable={false}
+                        className="absolute left-[26%] top-[34%] h-[68%] w-[68%] rotate-6 object-contain drop-shadow-sm"
+                      />
+                    </>
+                  ) : (
                     <img
-                      src="/assets/ramen/ramen_broth.png"
-                      alt=""
+                      src={slot.img}
+                      alt={slot.label}
                       draggable={false}
-                      className="pointer-events-none absolute h-6 w-6 rounded-full object-cover opacity-85"
+                      className="h-[88%] w-[88%] object-contain drop-shadow-[0_2px_2px_rgba(60,30,10,0.3)]"
                     />
                   )}
-                  <img
-                    src={t.trayImg}
-                    alt={t.label}
-                    draggable={false}
-                    className="pointer-events-none relative h-8 w-10 object-contain"
-                  />
                 </div>
-                <span className="mt-0.5 text-[10px] font-black leading-none text-[#4A3728]">{t.label}</span>
-              </div>
+
+                {/* Compact label pill at bottom of metal slot */}
+                <span className="pointer-events-none rounded-full border border-[#6B4E3D] bg-[#FFFDF6]/95 px-1.5 py-[1px] text-[10px] font-black leading-tight text-[#4A3728] shadow-sm">
+                  {slot.label}
+                </span>
+              </button>
             )
           })}
+        </RamenSceneStage>
+      </div>
 
-          {/* Primary Alternative Serve Button (>= 44px) right in the 8th slot */}
-          <button
-            type="button"
-            onClick={handleServe}
-            className="btn-3d btn-grass flex min-h-[58px] flex-col items-center justify-center !rounded-xl !border-2 !border-b-[3px] !border-[#4C7A4F] px-1 py-1 text-[#255C2A]"
-          >
-            <Send size={17} />
-            <span className="mt-0.5 text-[11px] font-black leading-none">出餐！</span>
-          </button>
-        </div>
-
-        {/* Undo & Reset Row (>= 44px height) */}
-        <div className="mt-2 grid grid-cols-2 gap-2">
+      {/* Bottom Compact Action Controls Bar (Undo / Reset / Accessible Serve) */}
+      <div className="safe-b relative z-30 shrink-0 border-t-2 border-[#6B4E3D] bg-[#FFFDF6] px-2.5 pt-2 pb-1.5 shadow-2xl">
+        <div className="grid grid-cols-3 gap-2">
           <button
             type="button"
             disabled={round.history.length === 0}
             onClick={handleUndo}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border-2 border-[#DFC7AE] bg-[#FFF8EC] text-xs font-black text-[#5C4D44] disabled:opacity-40 active:scale-95"
+            className={`flex min-h-[44px] items-center justify-center gap-1 rounded-2xl border-2 border-b-4 border-[#6B4E3D] text-xs font-black transition ${
+              round.history.length > 0
+                ? 'bg-white text-[#4A3728] active:translate-y-0.5 active:border-b-2'
+                : 'cursor-not-allowed border-[#D8C9BA] bg-[#F4EFEA] text-[#A99A8D]'
+            }`}
           >
-            <Undo2 size={14} /> 撤銷上一步
+            <Undo2 size={14} /> 撤銷
           </button>
+
           <button
             type="button"
             onClick={handleResetBowl}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border-2 border-[#DFC7AE] bg-[#FFF8EC] text-xs font-black text-[#5C4D44] active:scale-95"
+            className="flex min-h-[44px] items-center justify-center gap-1 rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#FFF4E0] text-xs font-black text-[#4A3728] active:translate-y-0.5 active:border-b-2"
           >
-            <RotateCcw size={14} /> 重做本碗
+            <RotateCcw size={14} /> 重做
+          </button>
+
+          <button
+            type="button"
+            onClick={handleServe}
+            className={`flex min-h-[44px] items-center justify-center gap-1 rounded-2xl border-2 border-b-4 border-[#6B4E3D] text-xs font-black transition active:translate-y-0.5 active:border-b-2 ${
+              isBowlReady ? 'bg-[#BFE8C2] text-[#1F5627]' : 'bg-[#FFE082] text-[#4A3728]'
+            }`}
+          >
+            <Send size={14} /> 完成・出餐
           </button>
         </div>
       </div>
 
-      {/* ==================== FLOATING DRAG GHOST (pointer-events-none) ==================== */}
+      {/* Floating Drag Ghost Layer (pointer-events-none, follows pointer cleanly) */}
       {drag && (
         <div
-          style={{ left: drag.x, top: drag.y }}
-          className="pointer-events-none fixed z-[110] -translate-x-1/2 -translate-y-1/2"
+          style={{
+            left: drag.x,
+            top: drag.y,
+            transform: 'translate(-50%, -62%)',
+          }}
+          className="pointer-events-none fixed z-[100] flex flex-col items-center"
         >
-          <img src={drag.ghostImg} alt="" className="h-16 w-16 object-contain drop-shadow-xl" />
+          {drag.tool === 'serve_bowl' ? (
+            <div className="drop-shadow-[0_10px_18px_rgba(0,0,0,0.45)]">
+              <RamenBowlLayer bowl={round.bowl} size={132} />
+            </div>
+          ) : (
+            <img
+              src={drag.ghostImg}
+              alt=""
+              className="h-16 w-16 object-contain drop-shadow-[0_8px_12px_rgba(0,0,0,0.4)]"
+            />
+          )}
+          <span className="mt-0.5 rounded-full border border-[#6B4E3D] bg-[#FFFDF6] px-2 py-0.5 text-[10px] font-black text-[#4A3728] shadow">
+            {drag.label}
+          </span>
         </div>
       )}
 
-      {/* ==================== FORMAL SHIFT SETTLEMENT MODAL ==================== */}
+      {/* Formal Shift Wage Settlement Modal (idempotent, never double-credits) */}
       {settlement && (
-        <div className="fade-in safe-t safe-b fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]">
-          <div className="voucher-slide-in flex max-h-[90dvh] w-full max-w-[348px] flex-col gap-3">
-            <div className="reward-voucher scroll-y p-2">
-              <div className="rounded-[1.1rem] border-[1.5px] border-dashed border-[#D6BA9E] px-4 py-4 text-center text-[#4A3728]">
-                <img src={SHISA_POSE_IMG.serving} alt="獅薩歡呼" className="mx-auto h-20 w-20 object-contain" />
-                <div className="mt-1 text-[10px] font-black tracking-[0.2em] text-[#9A7E6B]">拉麵店「郎」・打工結算</div>
-                <h3 className="mt-0.5 text-xl font-black">三碗出餐完成！</h3>
+        <div className="fade-in fixed inset-0 z-[110] flex items-center justify-center bg-black/55 p-5 backdrop-blur-[1px]">
+          <div className="voucher-slide-in w-full max-w-[325px] rounded-3xl border-2 border-[#6B4E3D] bg-[#FFFDF6] p-4 text-center shadow-2xl">
+            <img
+              src={SHISA_POSE_IMG.serving}
+              alt="獅薩"
+              className="mx-auto h-20 w-20 object-contain"
+            />
+            <div className="mt-1 text-base font-black text-[#4A3728]">拉麵店「郎」・工資結算單</div>
+            <div className="text-xs font-bold text-[#7C5A40]">辛苦了！今天的 3 碗拉麵全部美味上桌！</div>
 
-                <div className="my-2.5 border-t border-dashed border-[#D6BA9E]" />
-
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex justify-between font-bold text-[#7A6352]">
-                    <span>完成碗數</span>
-                    <span className="font-black text-[#4A3728]">{settlement.completedBowls} / {BOWLS_PER_SHIFT} 碗</span>
-                  </div>
-                  <div className="flex justify-between font-bold text-[#7A6352]">
-                    <span>基本工資（每碗 20）</span>
-                    <span className="font-black text-[#4A3728]">+{settlement.baseWage}</span>
-                  </div>
-                  <div className="flex justify-between font-bold text-[#2F6834]">
-                    <span>三碗全完成獎勵</span>
-                    <span className="font-black">+{settlement.bonusWage}</span>
-                  </div>
-                  <div className="mt-1 flex items-baseline justify-between rounded-xl border border-[#E8C882] bg-[#FFF4CC]/80 px-3 py-2">
-                    <span className="text-sm font-black text-[#6B4E3D]">實領報酬</span>
-                    <span className="text-2xl font-black text-[#B45E14]">👝 +{settlement.totalWage}</span>
-                  </div>
-                  <div className="pt-1 text-[11px] font-bold text-[#8C7A6B]">
-                    今日剩餘正式打工次數：{Math.max(0, MAX_DAILY_RAMEN_SHIFTS - store.dailyWorkUsed)} / {MAX_DAILY_RAMEN_SHIFTS}
-                  </div>
-                </div>
+            <div className="mt-3 space-y-1.5 rounded-2xl border-2 border-dashed border-[#D8BFA5] bg-[#FFF8EC] p-3 text-xs font-bold text-[#4A3728]">
+              <div className="flex justify-between">
+                <span>完成碗數</span>
+                <span>
+                  {settlement.completedBowls} 碗 × {WAGE_PER_BOWL}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>基礎工資</span>
+                <span>+{settlement.baseWage} 報酬</span>
+              </div>
+              <div className="flex justify-between">
+                <span>滿班獎金</span>
+                <span>+{settlement.bonusWage} 報酬</span>
+              </div>
+              <div className="my-1 border-t border-dashed border-[#D8BFA5]" />
+              <div className="flex justify-between text-sm font-black text-[#B85A16]">
+                <span>本次實領工資</span>
+                <span>+{settlement.totalWage} 報酬</span>
               </div>
             </div>
 
-            <div className="space-y-2">
-              {MAX_DAILY_RAMEN_SHIFTS - store.dailyWorkUsed > 0 ? (
+            <div className="mt-2 text-[11px] font-bold text-[#8C7A6B]">
+              {settlement.newlySettled ? '已存入共用報酬錢包！' : '此班次已結算入帳（不重複發放）'}
+              ・今日剩餘正式次數 {remainingShifts}/{MAX_DAILY_RAMEN_SHIFTS}
+            </div>
+
+            <div className="mt-3.5 grid grid-cols-2 gap-2">
+              {remainingShifts > 0 ? (
                 <button
                   type="button"
-                  onClick={startAnotherFormal}
-                  className="btn-3d btn-grass min-h-[44px] w-full !rounded-2xl !border-2 !border-b-4 !border-[#4C7A4F] py-2.5 text-sm"
+                  onClick={() => onSwitchMode('formal')}
+                  className="min-h-[44px] rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#FFE082] text-xs font-black text-[#4A3728] active:translate-y-0.5 active:border-b-2"
                 >
-                  再接一份打工（剩餘 {MAX_DAILY_RAMEN_SHIFTS - store.dailyWorkUsed} 次）
+                  再做一輪正式
                 </button>
               ) : (
                 <button
                   type="button"
-                  onClick={startPracticeAgain}
-                  className="btn-3d btn-grass min-h-[44px] w-full !rounded-2xl !border-2 !border-b-4 !border-[#4C7A4F] py-2.5 text-sm"
+                  onClick={() => onSwitchMode('practice')}
+                  className="min-h-[44px] rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#FFE082] text-xs font-black text-[#4A3728] active:translate-y-0.5 active:border-b-2"
                 >
-                  🍜 自由練習（不限次數・無工資）
+                  進入自由練習
                 </button>
               )}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    sfx.click()
-                    onBackInterior()
-                  }}
-                  className="btn-3d btn-pink min-h-[44px] !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2 text-xs"
-                >
-                  返回店內
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    sfx.click()
-                    onBackVillage()
-                  }}
-                  className="btn-3d btn-butter min-h-[44px] !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2 text-xs"
-                >
-                  返回生活村
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={onBackVillage}
+                className="min-h-[44px] rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#F8D7E2] text-xs font-black text-[#4A3728] active:translate-y-0.5 active:border-b-2"
+              >
+                回生活村
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ==================== FREE PRACTICE COMPLETE MODAL ==================== */}
+      {/* Free Practice Completion Modal (0 wage, 0 quota) */}
       {practiceDone && (
-        <div className="fade-in safe-t safe-b fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-5 backdrop-blur-[2px]">
-          <div className="voucher-slide-in reward-voucher w-full max-w-[320px] p-2">
-            <div className="rounded-[1.1rem] border-[1.5px] border-dashed border-[#D6BA9E] px-5 py-5 text-center text-[#4A3728]">
-              <img src={SHISA_POSE_IMG.serving} alt="獅薩" className="mx-auto h-20 w-20 object-contain" />
-              <h3 className="mt-1 text-lg font-black">自由練習完成！</h3>
-              <p className="mt-1 text-xs font-bold text-[#7A6352]">
-                手感越來越熟練了呢！（自由練習模式不發放正式工資）
-              </p>
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={startPracticeAgain}
-                  className="btn-3d btn-grass min-h-[44px] !rounded-2xl !border-2 !border-b-4 !border-[#4C7A4F] py-2 text-xs"
-                >
-                  再練習一輪
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    sfx.click()
-                    onBackInterior()
-                  }}
-                  className="btn-3d btn-butter min-h-[44px] !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2 text-xs"
-                >
-                  返回店內
-                </button>
-              </div>
+        <div className="fade-in fixed inset-0 z-[110] flex items-center justify-center bg-black/55 p-5 backdrop-blur-[1px]">
+          <div className="voucher-slide-in w-full max-w-[310px] rounded-3xl border-2 border-[#6B4E3D] bg-[#FFFDF6] p-4 text-center shadow-2xl">
+            <img
+              src={SHISA_POSE_IMG.serving}
+              alt="獅薩"
+              className="mx-auto h-20 w-20 object-contain"
+            />
+            <div className="mt-1 text-base font-black text-[#4A3728]">自由練習完成！</div>
+            <div className="mt-1 text-xs font-bold text-[#7C5A40]">
+              3 碗練習訂單全部出餐成功！（自由練習不消耗正式次數，也不發放工資）
+            </div>
+            <div className="mt-3.5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => onSwitchMode('practice')}
+                className="min-h-[44px] rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#FFE082] text-xs font-black text-[#4A3728] active:translate-y-0.5 active:border-b-2"
+              >
+                再練一輪
+              </button>
+              <button
+                type="button"
+                onClick={onBackInterior}
+                className="min-h-[44px] rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-white text-xs font-black text-[#4A3728] active:translate-y-0.5 active:border-b-2"
+              >
+                返回店內
+              </button>
             </div>
           </div>
         </div>
