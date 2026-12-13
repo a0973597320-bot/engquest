@@ -1,0 +1,860 @@
+import { useMemo, useRef, useState } from 'react'
+import { ArrowLeft, BookOpen, Check, Receipt, Sparkles, UtensilsCrossed, X } from 'lucide-react'
+import { useGame } from '../store/GameContext'
+import { CHARACTERS, getCharacter, STARTER_CHARACTERS } from '../data/characters'
+import type { CharacterId } from '../types'
+import { DAILY_CHAR_IMG } from '../utils/companionAssets'
+import { sfx } from '../utils/sfx'
+import RamenKitchenView from '../components/RamenKitchenView'
+import {
+  DINING_QUOTES,
+  MAX_DAILY_RAMEN_SHIFTS,
+  RAMEN_DINING_CHAR_IMG,
+  RAMEN_MENU,
+  SHISA_POSE_IMG,
+  TOPPING_LABELS,
+  calcDiningUnitPrice,
+  createWorkRound,
+  readRamenStore,
+  recordDiningPayment,
+  startOrResumeFormalRound,
+  type DiningReceipt,
+  type RamenSizeId,
+  type RamenStore,
+  type RamenWorkRound,
+  type ToppingLevel,
+} from '../utils/ramenStore'
+
+interface Props {
+  onBack: () => void
+}
+
+type ViewMode = 'entrance' | 'dining' | 'kitchen'
+type DiningStep = 'order' | 'eating'
+
+const TOPPING_OPTIONS: ToppingLevel[] = ['none', 'normal', 'extra']
+
+function formatTopping(label: string, level: ToppingLevel): string {
+  if (level === 'none') return `${label}不要`
+  if (level === 'extra') return `${label}加量`
+  return `${label}普通`
+}
+
+function makeTxId(): string {
+  return `ramen_tx_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+}
+
+export default function RamenScreen({ onBack }: Props) {
+  const g = useGame()
+  const { save, profileId } = g
+
+  const unlockedChars = useMemo(
+    () => (save.unlockedCharacters?.length ? save.unlockedCharacters : STARTER_CHARACTERS),
+    [save.unlockedCharacters],
+  )
+
+  const [store, setStore] = useState<RamenStore>(() => readRamenStore(profileId))
+  const [view, setView] = useState<ViewMode>('entrance')
+
+  // Kitchen state
+  const [workMode, setWorkMode] = useState<'formal' | 'practice'>('formal')
+  const [kitchenRound, setKitchenRound] = useState<RamenWorkRound | null>(null)
+
+  // Entrance modals
+  const [showCodex, setShowCodex] = useState(false)
+  const [showLastSlip, setShowLastSlip] = useState(false)
+
+  // Dining state
+  const [diningStep, setDiningStep] = useState<DiningStep>('order')
+  const [selectedDiners, setSelectedDiners] = useState<CharacterId[]>(() => {
+    const first = unlockedChars.includes(save.activeCharacter ?? 'chiikawa')
+      ? (save.activeCharacter ?? 'chiikawa')
+      : unlockedChars[0] ?? 'chiikawa'
+    return [first]
+  })
+  const [sizeId, setSizeId] = useState<RamenSizeId>('regular')
+  const [garlic, setGarlic] = useState<ToppingLevel>('normal')
+  const [veggies, setVeggies] = useState<ToppingLevel>('normal')
+  const [chashu, setChashu] = useState<ToppingLevel>('normal')
+  const [pendingTxId, setPendingTxId] = useState<string | null>(null)
+  const [activeReceipt, setActiveReceipt] = useState<DiningReceipt | null>(() => readRamenStore(profileId).lastDiningReceipt)
+  const [quoteSeed, setQuoteSeed] = useState(0)
+  const payingRef = useRef(false)
+
+  const refreshStore = () => setStore(readRamenStore(profileId))
+
+  const remainingShifts = Math.max(0, MAX_DAILY_RAMEN_SHIFTS - store.dailyWorkUsed)
+  const tastedCount = Object.keys(store.tastedSizes).length
+  const unitPrice = calcDiningUnitPrice(sizeId, garlic, veggies, chashu)
+  const totalPrice = unitPrice * selectedDiners.length
+  const canAfford = save.coins >= totalPrice
+  const selectedMenu = RAMEN_MENU.find((m) => m.id === sizeId) ?? RAMEN_MENU[1]
+
+  const enterKitchen = (mode: 'formal' | 'practice') => {
+    sfx.click()
+    if (mode === 'formal') {
+      const res = startOrResumeFormalRound(profileId)
+      setStore(res.store)
+      if (res.ok && res.round) {
+        setWorkMode('formal')
+        setKitchenRound(res.round)
+        setView('kitchen')
+        return
+      }
+      // Daily formal quota full -> open free practice
+      setWorkMode('practice')
+      setKitchenRound(createWorkRound())
+      setView('kitchen')
+      return
+    }
+    setWorkMode('practice')
+    setKitchenRound(createWorkRound())
+    setView('kitchen')
+  }
+
+  const toggleDiner = (id: CharacterId) => {
+    sfx.click()
+    setSelectedDiners((prev) => {
+      if (prev.includes(id)) {
+        if (prev.length === 1) return prev // keep at least 1 diner
+        return prev.filter((c) => c !== id)
+      }
+      if (prev.length >= 2) {
+        return [prev[1], id]
+      }
+      return [...prev, id]
+    })
+  }
+
+  const openCheckout = () => {
+    sfx.click()
+    setPendingTxId(makeTxId())
+  }
+
+  const confirmPayment = () => {
+    if (!pendingTxId || payingRef.current) return
+    if (!canAfford || selectedDiners.length === 0) {
+      sfx.hurt()
+      return
+    }
+    const latest = readRamenStore(profileId)
+    if (latest.paidTxIds.includes(pendingTxId)) {
+      setPendingTxId(null)
+      return
+    }
+    payingRef.current = true
+    const spent = g.spendCoins(totalPrice)
+    if (!spent) {
+      payingRef.current = false
+      sfx.hurt()
+      return
+    }
+    const receipt: DiningReceipt = {
+      txId: pendingTxId,
+      date: new Date().toISOString().slice(0, 10),
+      diners: [...selectedDiners],
+      sizeId,
+      garlic,
+      veggies,
+      chashu,
+      unitPrice,
+      totalPrice,
+    }
+    const res = recordDiningPayment(profileId, receipt)
+    setStore(res.store)
+    setActiveReceipt(receipt)
+    setQuoteSeed((n) => n + 1)
+    setPendingTxId(null)
+    setDiningStep('eating')
+    sfx.coin()
+    payingRef.current = false
+  }
+
+  // Kitchen view
+  if (view === 'kitchen' && kitchenRound) {
+    return (
+      <RamenKitchenView
+        key={`${workMode}_${kitchenRound.id}`}
+        workMode={workMode}
+        initialRound={kitchenRound}
+        onSwitchMode={(nextMode) => enterKitchen(nextMode)}
+        onBackInterior={() => {
+          refreshStore()
+          setView('entrance')
+        }}
+        onBackVillage={() => {
+          refreshStore()
+          onBack()
+        }}
+      />
+    )
+  }
+
+  // Dining view
+  if (view === 'dining') {
+    const receiptMenu = activeReceipt
+      ? RAMEN_MENU.find((m) => m.id === activeReceipt.sizeId) ?? RAMEN_MENU[1]
+      : RAMEN_MENU[1]
+
+    return (
+      <div className="relative flex h-full w-full flex-col overflow-hidden select-none bg-[#2D1C14]">
+        {/* Full-bleed dining room scene */}
+        <img
+          src="/assets/scenes/ramen_dining.png"
+          alt="拉麵店「郎」用餐區"
+          draggable={false}
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+        />
+
+        {/* Soft readability scrim only in order mode so dining scene stays vibrant when eating */}
+        {diningStep === 'order' && (
+          <div className="pointer-events-none absolute inset-0 bg-[#1F140E]/45 backdrop-blur-[1px]" />
+        )}
+
+        {/* Top HUD (Safe Area protected, >=44px touch targets) */}
+        <div className="safe-t relative z-20 flex shrink-0 items-center justify-between gap-2 px-3 pb-2">
+          <button
+            type="button"
+            onClick={() => {
+              sfx.click()
+              refreshStore()
+              setView('entrance')
+            }}
+            className="flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] px-3.5 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5"
+          >
+            <ArrowLeft size={15} /> 店內
+          </button>
+
+          <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9]/95 px-3.5 py-1.5 text-xs font-black text-[#5C3A21] shadow-md">
+            🍜 來吃拉麵
+          </div>
+
+          <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-3 py-1.5 text-xs font-black text-[#6B4E3D] shadow-md">
+            👝 {save.coins.toLocaleString()}
+          </div>
+        </div>
+
+        {/* Step A: Eating scene (paid receipt view) */}
+        {diningStep === 'eating' && activeReceipt ? (
+          <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-between">
+            {/* Upper/middle dining counter stage — align character sprites (which include red counter bar & bowl) */}
+            <div className="relative flex flex-1 items-end justify-center px-2 pb-2">
+              <div
+                className={`flex w-full items-end justify-center ${
+                  activeReceipt.diners.length === 2 ? 'gap-1' : ''
+                }`}
+                style={{ marginBottom: '2%' }}
+              >
+                {activeReceipt.diners.map((cid, idx) => {
+                  const char = getCharacter(cid)
+                  const quotes = DINING_QUOTES[cid]
+                  const quote = quotes[(quoteSeed + idx) % quotes.length]
+                  return (
+                    <div
+                      key={cid}
+                      className={`flex flex-col items-center ${
+                        activeReceipt.diners.length === 2 ? 'w-[49%] max-w-[195px]' : 'w-[68%] max-w-[250px]'
+                      }`}
+                    >
+                      {/* Speech bubble */}
+                      <div className="relative mb-1.5 max-w-[180px] rounded-2xl border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 px-2.5 py-1.5 text-center shadow-md">
+                        <div className="text-[10px] font-black text-[#9A5B25]">{char.name}</div>
+                        <div className="text-[11px] font-bold leading-snug text-[#4A3728]">{quote}</div>
+                      </div>
+                      {/* Dedicated dining sprite — already contains fixed bowl & red counter bar; DO NOT draw duplicate bowl */}
+                      <img
+                        src={RAMEN_DINING_CHAR_IMG[cid]}
+                        alt={`${char.name}吃拉麵`}
+                        draggable={false}
+                        className="pointer-events-none h-auto w-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.35)]"
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Bottom paid order info ticket + controls (separate from illustration) */}
+            <div className="safe-b relative z-20 shrink-0 px-3 pb-2">
+              <div className="rounded-3xl border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 p-3 shadow-xl">
+                <div className="flex items-start gap-2.5">
+                  <img
+                    src="/assets/ramen/ramen_ticket.png"
+                    alt=""
+                    className="h-10 w-10 shrink-0 object-contain"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs font-black text-[#4A3728]">
+                        已點餐：{receiptMenu.name} × {activeReceipt.diners.length} 碗
+                      </span>
+                      <span className="shrink-0 rounded-full bg-[#E8F6E8] px-2 py-0.5 text-[10px] font-black text-[#2F6B3B]">
+                        已付款 {activeReceipt.totalPrice} 報酬
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] font-bold text-[#7C5A40]">
+                      客製備註：{formatTopping('大蒜', activeReceipt.garlic)} ・ {formatTopping('蔬菜', activeReceipt.veggies)} ・ {formatTopping('叉燒', activeReceipt.chashu)}
+                    </div>
+                    <div className="mt-0.5 text-[10px] font-bold text-[#9A8574]">
+                      首次品嘗已收錄至拉麵餐點圖鑑（療癒聚餐不影響戰鬥數值）
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-2.5 grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.click()
+                      setDiningStep('order')
+                    }}
+                    className="min-h-[44px] rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#FFE082] px-2 text-xs font-black text-[#4A3728] active:translate-y-0.5 active:border-b-2"
+                  >
+                    再點一輪
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.click()
+                      refreshStore()
+                      setView('entrance')
+                    }}
+                    className="min-h-[44px] rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#FFFDF6] px-2 text-xs font-black text-[#4A3728] active:translate-y-0.5 active:border-b-2"
+                  >
+                    返回店內
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.click()
+                      onBack()
+                    }}
+                    className="min-h-[44px] rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#F8D7E2] px-2 text-xs font-black text-[#4A3728] active:translate-y-0.5 active:border-b-2"
+                  >
+                    回生活村
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Step B: Order builder */
+          <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+            <div className="scroll-y min-h-0 flex-1 space-y-3 px-3 pb-3">
+              {/* 1. Choose 1-2 unlocked companions */}
+              <div className="rounded-3xl border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 p-3 shadow-lg">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-black text-[#4A3728]">1. 選擇同行夥伴（1～2 位，每位一碗）</span>
+                  <span className="rounded-full bg-[#FFE8B6] px-2 py-0.5 text-[10px] font-black text-[#7A4B16]">
+                    已選 {selectedDiners.length}/2
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {CHARACTERS.map((c) => {
+                    const owned = unlockedChars.includes(c.id)
+                    const picked = selectedDiners.includes(c.id)
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        disabled={!owned}
+                        onClick={() => toggleDiner(c.id)}
+                        className={`relative flex min-h-[72px] flex-col items-center justify-center rounded-2xl border-2 p-1.5 transition ${
+                          !owned
+                            ? 'border-[#E2D5C8] bg-[#F5EFE6]/70 opacity-55'
+                            : picked
+                              ? 'border-[#D96B27] bg-[#FFF1D6] shadow-sm'
+                              : 'border-[#DFC7AE] bg-white active:scale-95'
+                        }`}
+                      >
+                        {picked && (
+                          <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#D96B27] text-white">
+                            <Check size={10} strokeWidth={3} />
+                          </span>
+                        )}
+                        <img
+                          src={DAILY_CHAR_IMG[c.id]}
+                          alt={c.name}
+                          className="h-10 w-10 object-contain"
+                        />
+                        <span className="mt-0.5 truncate text-[10px] font-black text-[#4A3728]">
+                          {c.name}
+                        </span>
+                        {!owned && <span className="text-[9px] font-bold text-[#9A8574]">未招募</span>}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Choose ramen size */}
+              <div className="rounded-3xl border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 p-3 shadow-lg">
+                <div className="mb-2 text-xs font-black text-[#4A3728]">2. 選擇拉麵份量</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {RAMEN_MENU.map((m) => {
+                    const active = sizeId === m.id
+                    const tasted = !!store.tastedSizes[m.id]
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          sfx.click()
+                          setSizeId(m.id)
+                        }}
+                        className={`relative flex flex-col items-center rounded-2xl border-2 p-2 text-center transition ${
+                          active
+                            ? 'border-[#D96B27] bg-[#FFF1D6] shadow-sm'
+                            : 'border-[#DFC7AE] bg-white active:scale-95'
+                        }`}
+                      >
+                        {tasted && (
+                          <span className="absolute right-1 top-1 rounded-full bg-[#E8F6E8] px-1.5 py-0.5 text-[9px] font-black text-[#2F6B3B]">
+                            已品嘗
+                          </span>
+                        )}
+                        <img src={m.img} alt={m.name} className="h-14 w-14 object-contain" />
+                        <div className="mt-1 text-[11px] font-black text-[#4A3728]">{m.name}</div>
+                        <div className="text-[11px] font-black text-[#B85A16]">👝 {m.price}</div>
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="mt-2 rounded-xl bg-[#FFF6E5] px-2.5 py-1.5 text-[11px] font-bold text-[#7C5A40]">
+                  {selectedMenu.desc}
+                </div>
+              </div>
+
+              {/* 3. Custom toppings */}
+              <div className="rounded-3xl border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 p-3 shadow-lg">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-black text-[#4A3728]">3. 客製口味（每項加量 +5 / 碗）</span>
+                </div>
+                <div className="space-y-2">
+                  {(
+                    [
+                      { key: 'garlic', label: '蒜末', value: garlic, set: setGarlic },
+                      { key: 'veggies', label: '蔬菜', value: veggies, set: setVeggies },
+                      { key: 'chashu', label: '叉燒', value: chashu, set: setChashu },
+                    ] as const
+                  ).map((row) => (
+                    <div key={row.key} className="flex items-center justify-between gap-2">
+                      <span className="w-10 shrink-0 text-xs font-black text-[#5C4D44]">{row.label}</span>
+                      <div className="grid flex-1 grid-cols-3 gap-1.5">
+                        {TOPPING_OPTIONS.map((lv) => {
+                          const on = row.value === lv
+                          return (
+                            <button
+                              key={lv}
+                              type="button"
+                              onClick={() => {
+                                sfx.click()
+                                row.set(lv)
+                              }}
+                              className={`min-h-[38px] rounded-xl border-2 px-1 text-[11px] font-black transition ${
+                                on
+                                  ? 'border-[#6B4E3D] bg-[#FFE082] text-[#4A3728]'
+                                  : 'border-[#E6D5C3] bg-white text-[#7C6758]'
+                              }`}
+                            >
+                              {TOPPING_LABELS[lv]}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom checkout summary bar */}
+            <div className="safe-b relative z-20 shrink-0 border-t-2 border-[#6B4E3D] bg-[#FFFDF6] px-3 pt-2.5 pb-2 shadow-2xl">
+              <div className="mb-2 flex items-center justify-between text-xs font-black text-[#4A3728]">
+                <span>
+                  {selectedDiners.length} 位 × {unitPrice} 報酬
+                </span>
+                <span className={canAfford ? 'text-[#B85A16]' : 'text-[#C62828]'}>
+                  合計 👝 {totalPrice}（餘額 {save.coins.toLocaleString()}）
+                </span>
+              </div>
+              <div className="flex gap-2">
+                {activeReceipt && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.click()
+                      setDiningStep('eating')
+                    }}
+                    className="min-h-[46px] shrink-0 rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#FFF8E9] px-3 text-xs font-black text-[#5C4D44] active:translate-y-0.5 active:border-b-2"
+                  >
+                    上次聚餐
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={!canAfford}
+                  onClick={openCheckout}
+                  className={`min-h-[46px] flex-1 rounded-2xl border-2 border-b-4 border-[#6B4E3D] px-4 text-sm font-black transition ${
+                    canAfford
+                      ? 'bg-[#F8BBD0] text-[#4A3728] active:translate-y-0.5 active:border-b-2'
+                      : 'cursor-not-allowed bg-[#E5DDD5] text-[#8C7A6B]'
+                  }`}
+                >
+                  {canAfford ? `確認點餐・共 ${totalPrice} 報酬` : '報酬餘額不足'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Itemized Payment Confirmation Modal */}
+        {pendingTxId && (
+          <div
+            className="fade-in fixed inset-0 z-[95] flex items-center justify-center bg-black/55 p-5 backdrop-blur-[1px]"
+            onClick={() => setPendingTxId(null)}
+          >
+            <div
+              className="voucher-slide-in w-full max-w-[330px] rounded-3xl border-2 border-[#6B4E3D] bg-[#FFFDF6] p-4 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-base font-black text-[#4A3728]">
+                  <Receipt size={18} className="text-[#C86428]" /> 確認點餐明細
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPendingTxId(null)}
+                  aria-label="關閉"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#DFC7AE] bg-white text-[#5C4D44]"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="mt-3 space-y-1.5 rounded-2xl border-2 border-dashed border-[#D8BFA5] bg-[#FFF8EC] p-3 text-xs font-bold text-[#4A3728]">
+                <div className="flex justify-between">
+                  <span className="text-[#7C6758]">用餐夥伴</span>
+                  <span>{selectedDiners.map((id) => getCharacter(id).name).join('、')}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#7C6758]">主餐份量</span>
+                  <span>
+                    {selectedMenu.name}（{selectedMenu.price} / 碗）
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#7C6758]">客製配料</span>
+                  <span className="text-right">
+                    {formatTopping('大蒜', garlic)}・{formatTopping('蔬菜', veggies)}・{formatTopping('叉燒', chashu)}
+                  </span>
+                </div>
+                <div className="my-1.5 border-t border-dashed border-[#D8BFA5]" />
+                <div className="flex justify-between">
+                  <span className="text-[#7C6758]">小計</span>
+                  <span>
+                    {unitPrice} × {selectedDiners.length} 碗 ＝ {totalPrice} 報酬
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#7C6758]">目前餘額</span>
+                  <span>👝 {save.coins.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between text-sm font-black">
+                  <span className="text-[#4A3728]">付款後餘額</span>
+                  <span className={canAfford ? 'text-[#2F6B3B]' : 'text-[#C62828]'}>
+                    👝 {(save.coins - totalPrice).toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              {!canAfford && (
+                <div className="mt-2 rounded-xl bg-[#FDECEC] px-3 py-1.5 text-center text-xs font-black text-[#C62828]">
+                  報酬餘額不足，無法完成交易喔！
+                </div>
+              )}
+
+              <div className="mt-3.5 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingTxId(null)}
+                  className="min-h-[44px] rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-white text-xs font-black text-[#5C4D44] active:translate-y-0.5 active:border-b-2"
+                >
+                  再想想
+                </button>
+                <button
+                  type="button"
+                  disabled={!canAfford}
+                  onClick={confirmPayment}
+                  className={`min-h-[44px] rounded-2xl border-2 border-b-4 border-[#6B4E3D] text-xs font-black ${
+                    canAfford
+                      ? 'bg-[#FFE082] text-[#4A3728] active:translate-y-0.5 active:border-b-2'
+                      : 'cursor-not-allowed bg-[#E5DDD5] text-[#8C7A6B]'
+                  }`}
+                >
+                  付款並入座 🍜
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // Entrance view (ramen_interior.png)
+  return (
+    <div className="relative flex h-full w-full flex-col justify-between overflow-hidden select-none bg-[#2D1C14]">
+      {/* Full-bleed interior scene */}
+      <img
+        src="/assets/scenes/ramen_interior.png"
+        alt="拉麵店「郎」店內"
+        draggable={false}
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+      />
+
+      {/* Top HUD (Safe Area protected) */}
+      <div className="safe-t relative z-20 flex shrink-0 items-center justify-between gap-2 px-3">
+        <button
+          type="button"
+          onClick={() => {
+            sfx.click()
+            onBack()
+          }}
+          className="flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] px-3.5 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5"
+        >
+          <ArrowLeft size={15} /> 生活村
+        </button>
+
+        <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9]/95 px-3.5 py-1.5 text-xs font-black text-[#5C3A21] shadow-md">
+          拉麵店「郎」
+        </div>
+
+        <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-3 py-1.5 text-xs font-black text-[#6B4E3D] shadow-md">
+          👝 {save.coins.toLocaleString()}
+        </div>
+      </div>
+
+      {/* Middle NPC Stage: Ramen Armor-san & Shisa welcoming at the counter */}
+      <div className="pointer-events-none relative z-10 flex min-h-0 flex-1 flex-col justify-end px-3 pb-2">
+        {/* Welcome speech bubble */}
+        <div className="mx-auto mb-1 max-w-[290px] rounded-2xl border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 px-3 py-1.5 text-center shadow-md">
+          <div className="text-[11px] font-black text-[#9A5B25]">獅薩 ＆ 拉麵盔甲先生</div>
+          <div className="text-xs font-bold text-[#4A3728]">
+            歡迎光臨拉麵店「郎」！今天想來吃碗熱呼呼的拉麵，還是來幫忙打工呢？
+          </div>
+        </div>
+
+        {/* NPCs anchored cleanly to counter level */}
+        <div className="relative mx-auto flex w-full max-w-[360px] items-end justify-center gap-2">
+          <img
+            src="/assets/characters/ramen/armor_ramen.png"
+            alt="拉麵盔甲先生"
+            draggable={false}
+            className="h-[155px] w-auto object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.35)]"
+          />
+          <img
+            src={SHISA_POSE_IMG.welcome}
+            alt="獅薩"
+            draggable={false}
+            className="h-[125px] w-auto object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.35)]"
+          />
+        </div>
+
+        {/* Subtle authentic counter props strip */}
+        <div className="mx-auto -mt-2 flex items-end justify-center gap-6 opacity-95">
+          <img src="/assets/ramen/chopsticks_holder.png" alt="" className="h-9 w-auto object-contain drop-shadow" />
+          <img src="/assets/ramen/condiment_set.png" alt="" className="h-9 w-auto object-contain drop-shadow" />
+          <img src="/assets/ramen/towel_tray.png" alt="" className="h-8 w-auto object-contain drop-shadow" />
+        </div>
+      </div>
+
+      {/* Bottom Action Panel (Safe Area protected) */}
+      <div className="safe-b relative z-20 shrink-0 px-3 pb-2">
+        <div className="rounded-3xl border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 p-3 shadow-2xl">
+          <div className="grid grid-cols-2 gap-2.5">
+            {/* Dine */}
+            <button
+              type="button"
+              onClick={() => {
+                sfx.click()
+                setDiningStep('order')
+                setView('dining')
+              }}
+              className="flex min-h-[76px] flex-col items-center justify-center rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#FFE8B6] px-2 py-2.5 text-center shadow-sm active:translate-y-0.5 active:border-b-2"
+            >
+              <UtensilsCrossed size={20} className="mb-1 text-[#A84E10]" />
+              <span className="text-sm font-black text-[#4A3728]">來吃拉麵</span>
+              <span className="mt-0.5 text-[10px] font-bold text-[#7C5A40]">邀夥伴聚餐・圖鑑 {tastedCount}/3</span>
+            </button>
+
+            {/* Part-time work */}
+            <button
+              type="button"
+              onClick={() => enterKitchen('formal')}
+              className="flex min-h-[76px] flex-col items-center justify-center rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#F8D7E2] px-2 py-2.5 text-center shadow-sm active:translate-y-0.5 active:border-b-2"
+            >
+              <Sparkles size={20} className="mb-1 text-[#9E355B]" />
+              <span className="text-sm font-black text-[#4A3728]">
+                {store.activeRound ? '繼續幫忙打工' : '來幫忙打工'}
+              </span>
+              <span className="mt-0.5 text-[10px] font-bold text-[#7A3E53]">
+                {store.activeRound
+                  ? '接續進行中的班次'
+                  : remainingShifts > 0
+                    ? `今日正式剩 ${remainingShifts}/${MAX_DAILY_RAMEN_SHIFTS} 次`
+                    : '今日已滿・進自由練習'}
+              </span>
+            </button>
+          </div>
+
+          {/* Secondary utility row */}
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => enterKitchen('practice')}
+              className="min-h-[40px] flex-1 rounded-2xl border-2 border-[#DFC7AE] bg-white px-2.5 text-[11px] font-black text-[#5C4D44] active:scale-95"
+            >
+              自由練習（不計次數）
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                sfx.click()
+                setShowCodex(true)
+              }}
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-2xl border-2 border-[#DFC7AE] bg-[#FFF8EC] px-3 text-[11px] font-black text-[#6B4E3D] active:scale-95"
+            >
+              <BookOpen size={14} /> 餐點圖鑑
+            </button>
+
+            {store.lastSettledRound && (
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.click()
+                  setShowLastSlip(true)
+                }}
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-2xl border-2 border-[#DFC7AE] bg-[#FFF8EC] px-2.5 text-[11px] font-black text-[#6B4E3D] active:scale-95"
+              >
+                <Receipt size={14} /> 上次工資
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Menu Codex Modal */}
+      {showCodex && (
+        <div
+          className="fade-in fixed inset-0 z-[95] flex items-center justify-center bg-black/55 p-5 backdrop-blur-[1px]"
+          onClick={() => setShowCodex(false)}
+        >
+          <div
+            className="voucher-slide-in w-full max-w-[340px] rounded-3xl border-2 border-[#6B4E3D] bg-[#FFFDF6] p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-base font-black text-[#4A3728]">📖 拉麵店「郎」餐點圖鑑</span>
+              <button
+                type="button"
+                onClick={() => setShowCodex(false)}
+                aria-label="關閉"
+                className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#DFC7AE] bg-white text-[#5C4D44]"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="mt-2 flex items-center gap-2.5 rounded-2xl border border-[#E6D5C3] bg-[#FFF8EC] p-2.5">
+              <img src="/assets/ramen/ramen_chashu.png" alt="厚切叉燒" className="h-12 w-12 shrink-0 object-contain" />
+              <div className="text-[11px] font-bold leading-snug text-[#6B4E3D]">
+                品嘗不同份量的郎拉麵即可收錄圖鑑！純粹記錄美味回憶，不會衰退也不影響戰鬥數值。
+              </div>
+            </div>
+
+            <div className="mt-3 space-y-2">
+              {RAMEN_MENU.map((m) => {
+                const rec = store.tastedSizes[m.id]
+                return (
+                  <div
+                    key={m.id}
+                    className={`flex items-center gap-3 rounded-2xl border-2 p-2.5 ${
+                      rec ? 'border-[#C7DFC9] bg-[#F5FBF5]' : 'border-[#E6D5C3] bg-white/80'
+                    }`}
+                  >
+                    <img
+                      src={m.img}
+                      alt={m.name}
+                      className={`h-12 w-12 shrink-0 object-contain ${rec ? '' : 'opacity-45'}`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-black text-[#4A3728]">{m.name}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                            rec ? 'bg-[#DFF2E1] text-[#2F6B3B]' : 'bg-[#EFE6DC] text-[#8C7A6B]'
+                          }`}
+                        >
+                          {rec ? `已品嘗 ${rec.count} 次` : '尚未品嘗'}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[10px] font-bold text-[#7C6758]">
+                        {rec ? `首次品嘗：${rec.firstDate}` : `售價 ${m.price} 報酬・${m.desc}`}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Last Formal Shift Wage Slip Modal */}
+      {showLastSlip && store.lastSettledRound && (
+        <div
+          className="fade-in fixed inset-0 z-[95] flex items-center justify-center bg-black/55 p-5 backdrop-blur-[1px]"
+          onClick={() => setShowLastSlip(false)}
+        >
+          <div
+            className="voucher-slide-in w-full max-w-[310px] rounded-3xl border-2 border-[#6B4E3D] bg-[#FFFDF6] p-4 text-center shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-xs font-black text-[#9A5B25]">拉麵店「郎」・上次正式工資單</div>
+            <div className="mt-2 space-y-1.5 rounded-2xl border-2 border-dashed border-[#D8BFA5] bg-[#FFF8EC] p-3 text-xs font-bold text-[#4A3728]">
+              <div className="flex justify-between">
+                <span>完成碗數</span>
+                <span>{store.lastSettledRound.completedBowls} 碗</span>
+              </div>
+              <div className="flex justify-between">
+                <span>基礎工資</span>
+                <span>+{store.lastSettledRound.baseWage} 報酬</span>
+              </div>
+              <div className="flex justify-between">
+                <span>滿班獎金</span>
+                <span>+{store.lastSettledRound.bonusWage} 報酬</span>
+              </div>
+              <div className="my-1 border-t border-dashed border-[#D8BFA5]" />
+              <div className="flex justify-between text-sm font-black text-[#B85A16]">
+                <span>已領取合計</span>
+                <span>+{store.lastSettledRound.totalWage} 報酬</span>
+              </div>
+            </div>
+            <div className="mt-2 text-[10px] font-bold text-[#8C7A6B]">
+              累計正式完成班次：{store.totalFormalShifts} 次（已入帳不重複發放）
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowLastSlip(false)}
+              className="mt-3 min-h-[44px] w-full rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#FFE082] text-xs font-black text-[#4A3728] active:translate-y-0.5 active:border-b-2"
+            >
+              知道了
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

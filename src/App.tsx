@@ -6,6 +6,7 @@ import CharacterForm from './screens/CharacterForm'
 import VillageScreen from './screens/VillageScreen'
 import WeedingScreen from './screens/WeedingScreen'
 import RoomScreen from './screens/RoomScreen'
+import RamenScreen from './screens/RamenScreen'
 import MapScreen from './screens/MapScreen'
 import MistakesScreen from './screens/MistakesScreen'
 import ShopScreen from './screens/ShopScreen'
@@ -86,6 +87,7 @@ function Shell() {
   const [showSettings, setShowSettings] = useState(false)
   const [inWeeding, setInWeeding] = useState(false)
   const [inRoom, setInRoom] = useState(false)
+  const [inRamen, setInRamen] = useState(false)
   const [battle, setBattle] = useState<{ cfg: BattleConfig; key: number } | null>(null)
   const [pendingMomongaCheck, setPendingMomongaCheck] = useState(false)
 
@@ -155,6 +157,9 @@ function Shell() {
   if (inRoom)
     return <RoomScreen onBack={() => setInRoom(false)} />
 
+  if (inRamen)
+    return <RamenScreen onBack={() => setInRamen(false)} />
+
   if (inWeeding)
     return (
       <WeedingScreen
@@ -217,6 +222,7 @@ function Shell() {
             onGoShop={() => setTab('shop')}
             onOpenWeeding={() => setInWeeding(true)}
             onOpenRoom={() => setInRoom(true)}
+            onOpenRamen={() => setInRamen(true)}
             onOpenSettings={() => setShowSettings(true)}
           />
         )}

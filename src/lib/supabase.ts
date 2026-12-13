@@ -126,6 +126,7 @@ export interface CloudSaveBundle {
   friends: string[]
   room?: unknown
   weeding?: unknown
+  ramen?: unknown
   lifestyleCompanions?: unknown
 }
 
@@ -164,6 +165,7 @@ export function buildCloudBundle(profileId: string, save: Save): CloudSaveBundle
     friends: getFriendCodes(profileId),
     room: readJsonLocal(`engquest_room_${profileId}`),
     weeding: readJsonLocal(`engquest_weeding_v2_${profileId}`),
+    ramen: readJsonLocal(`engquest_ramen_v1_${profileId}`),
     lifestyleCompanions: readJsonLocal(`engquest_lifestyle_companions_${profileId}`),
   }
 }
@@ -172,6 +174,7 @@ export function restoreCloudLifestyleData(profileId: string, bundle: CloudSaveBu
   if (Array.isArray(bundle.friends)) saveFriendCodes(profileId, bundle.friends)
   writeJsonLocal(`engquest_room_${profileId}`, bundle.room)
   writeJsonLocal(`engquest_weeding_v2_${profileId}`, bundle.weeding)
+  writeJsonLocal(`engquest_ramen_v1_${profileId}`, bundle.ramen)
   writeJsonLocal(`engquest_lifestyle_companions_${profileId}`, bundle.lifestyleCompanions)
 }
 
@@ -257,6 +260,7 @@ export async function fetchPlayerSaveByCode(
         friends: Array.isArray(raw.friends) ? raw.friends : [],
         room: raw.room,
         weeding: raw.weeding,
+        ramen: raw.ramen,
         lifestyleCompanions: raw.lifestyleCompanions,
       }
     } else if (typeof raw.coins === 'number' && typeof raw.unlocked === 'object') {

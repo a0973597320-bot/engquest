@@ -14,6 +14,7 @@ interface Props {
   onGoShop: () => void
   onOpenWeeding: () => void
   onOpenRoom: () => void
+  onOpenRamen: () => void
   onOpenSettings: () => void
 }
 
@@ -23,7 +24,7 @@ interface LandmarkNotice {
   accent: string
 }
 
-export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpenRoom, onOpenSettings }: Props) {
+export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpenRoom, onOpenRamen, onOpenSettings }: Props) {
   const g = useGame()
   const { save, profileId } = g
   const [notice, setNotice] = useState<LandmarkNotice | null>(null)
@@ -139,15 +140,7 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
         <LandmarkZone
           className="right-[4%] top-[39%] h-[20%] w-[44%]"
           label="拉麵店「郎」"
-          onClick={() =>
-            tap(() =>
-              setNotice({
-                title: '拉麵店「郎」',
-                message: '獅薩備料中！即將開張 🍜',
-                accent: '#FFE082',
-              }),
-            )
-          }
+          onClick={() => tap(onOpenRamen)}
         />
 
         {/* 5. Bottom-Left: Pink-white striped stall -> 鎧甲小攤販 */}
