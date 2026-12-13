@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Settings } from 'lucide-react'
 import { useGame } from '../store/GameContext'
-import { getRankTitle } from '../utils/storage'
+import { getRankTitle, todayStr } from '../utils/storage'
 import { getCharacter } from '../data/characters'
 import AvatarBadge from '../components/AvatarBadge'
+import FoodSpringModal, { rollFoodSpring, type SpringEvent } from '../components/FoodSpringModal'
 import { sfx } from '../utils/sfx'
 
 interface Props {
@@ -20,8 +21,12 @@ interface LandmarkNotice {
 }
 
 export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpenSettings }: Props) {
-  const { save } = useGame()
+  const g = useGame()
+  const { save, profileId } = g
   const [notice, setNotice] = useState<LandmarkNotice | null>(null)
+  const [springEvent, setSpringEvent] = useState<SpringEvent | null>(null)
+  const springKey = `engquest_food_spring_${profileId}`
+  const [springClaimed, setSpringClaimed] = useState(() => localStorage.getItem(springKey) === todayStr())
 
   const totalUnlocked = Object.keys(save.unlocked).length
   const rank = getRankTitle(totalUnlocked)
@@ -30,6 +35,28 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
   const tap = (fn: () => void) => {
     sfx.click()
     fn()
+  }
+
+  const openFoodSpring = () => {
+    if (springClaimed) {
+      sfx.click()
+      setNotice({
+        title: '美食湧出地',
+        message: '今天的湧出地美食已經領取完畢囉！明天再來看看會湧出什麼驚喜吧 🍮',
+        accent: '#FFF0B3',
+      })
+      return
+    }
+    sfx.coin()
+    const ev = rollFoodSpring()
+    if (ev.coins) g.addCoins(ev.coins)
+    if (ev.item) {
+      const k = ev.item
+      g.update((s) => ({ ...s, items: { ...s.items, [k]: (s.items[k] ?? 0) + 1 } }))
+    }
+    localStorage.setItem(springKey, todayStr())
+    setSpringClaimed(true)
+    setSpringEvent(ev)
   }
 
   return (
@@ -122,21 +149,17 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
           onClick={() => tap(onGoShop)}
         />
 
-        {/* 6. Bottom-Right: Giant pudding spring -> 美食湧出地 */}
+        {/* 6. Bottom-Right: Giant pudding spring -> 美食湧出地 (Daily Free Reward) */}
         <LandmarkPin
           className="left-[76%] top-[79%]"
           label="美食湧出地"
-          onClick={() =>
-            tap(() =>
-              setNotice({
-                title: '美食湧出地',
-                message: '布丁熟成中！敬請期待 🍮',
-                accent: '#FFF0B3',
-              }),
-            )
-          }
+          badge={!springClaimed ? '✨領獎' : undefined}
+          dot={!springClaimed}
+          onClick={openFoodSpring}
         />
       </div>
+
+      {springEvent && <FoodSpringModal event={springEvent} onClose={() => setSpringEvent(null)} />}
 
       {/* Cute Coming-Soon Modal Card */}
       {notice && (
@@ -176,21 +199,29 @@ function LandmarkPin({
   label,
   badge,
   highlight = false,
+  dot = false,
   onClick,
 }: {
   className: string
   label: string
   badge?: string
   highlight?: boolean
+  dot?: boolean
   onClick: () => void
 }) {
   return (
     <button
       onClick={onClick}
       className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1 whitespace-nowrap rounded-full border-2 border-b-[3.5px] border-[#6B4E3D] bg-[#FFF8E9] px-3 py-1 text-xs font-black text-[#4A3728] shadow-md transition active:translate-y-[calc(-50%+2px)] active:border-b-2 ${
-        highlight ? 'ring-2 ring-[#A5D6A7]' : ''
+        highlight ? 'ring-2 ring-[#A5D6A7]' : dot ? 'ring-2 ring-[#FFE082]' : ''
       } ${className}`}
     >
+      {dot && (
+        <span className="absolute -right-1 -top-1 flex h-3 w-3">
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
+          <span className="relative inline-flex h-3 w-3 rounded-full border border-white bg-rose-500" />
+        </span>
+      )}
       <span>{label}</span>
       {badge && (
         <span className="rounded-full border border-[#5D9460] bg-[#D8F3DA] px-1.5 py-0.5 text-[9px] font-black leading-none text-[#255C2A]">

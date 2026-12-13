@@ -12,7 +12,6 @@ import WeaponSvg from '../components/WeaponSvg'
 import PartnerDrawer from '../components/PartnerDrawer'
 import { CHARACTERS, getCharacter, STARTER_CHARACTERS } from '../data/characters'
 import MomongaEventModal from '../components/MomongaEventModal'
-import FoodSpringModal, { rollFoodSpring, type SpringEvent } from '../components/FoodSpringModal'
 import type { BattleConfig } from './BattleScreen'
 
 const NOOB_SCENES = [
@@ -56,9 +55,6 @@ export default function MapScreen({
   const [loadoutTab, setLoadoutTab] = useState<'partner' | 'weapon' | null>(null)
   const [showMomonga, setShowMomonga] = useState(false)
   const [selectedChapter, setSelectedChapter] = useState<{ chapter: Chapter; listIdx: number } | null>(null)
-  const [springEvent, setSpringEvent] = useState<SpringEvent | null>(null)
-  const springKey = `engquest_food_spring_${profileId}`
-  const [springClaimed, setSpringClaimed] = useState(() => localStorage.getItem(springKey) === todayStr())
 
   const mode = save.mode
   const { vocab, chapters } = content.byMode(mode)
@@ -96,20 +92,6 @@ export default function MapScreen({
   const switchMode = (m: Mode) => {
     sfx.click()
     g.setMode(m)
-  }
-
-  const exploreFoodSpring = () => {
-    if (springClaimed) return
-    sfx.coin()
-    const ev = rollFoodSpring()
-    if (ev.coins) g.addCoins(ev.coins)
-    if (ev.item) {
-      const k = ev.item
-      g.update((s) => ({ ...s, items: { ...s.items, [k]: (s.items[k] ?? 0) + 1 } }))
-    }
-    localStorage.setItem(springKey, todayStr())
-    setSpringClaimed(true)
-    setSpringEvent(ev)
   }
 
   const scenePool = mode === 'noob' ? NOOB_SCENES : TOEIC_SCENES
@@ -198,18 +180,6 @@ export default function MapScreen({
         </div>
 
         <div className="space-y-3 p-3">
-          {/* 每日食物湧出地：未領取時顯示；已領取直接隱藏不佔空間 */}
-          {!springClaimed && (
-            <button onClick={exploreFoodSpring} className="btn-3d btn-butter flex w-full items-center gap-2.5 p-2 text-left">
-              <img src="/assets/scenes/food_spring_1.png" alt="食物湧出地" className="h-11 w-14 shrink-0 rounded-xl border-2 border-[#D8A93A] object-cover" />
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-black">✨ 探索今日食物湧出地！</div>
-                <div className="text-[10px] opacity-85">每日免費領取報酬或補給道具</div>
-              </div>
-              <span className="shrink-0 rounded-full bg-white/85 px-2.5 py-1 text-[10px] font-black text-[#5C4520]">去看看</span>
-            </button>
-          )}
-
           {/* ========== 世界觀木框委託牆（Diegetic Notice Board） ========== */}
           <div className="wood-board p-3 pt-4">
             {/* 頂部木牌招牌（帶左右圓釘） */}
@@ -443,7 +413,6 @@ export default function MapScreen({
       {lb && <LeaderboardModal onClose={() => setLb(false)} />}
       {loadoutTab && <PartnerDrawer initialTab={loadoutTab} onGoShop={onGoShop} onClose={() => setLoadoutTab(null)} />}
       {showMomonga && <MomongaEventModal onClose={() => setShowMomonga(false)} />}
-      {springEvent && <FoodSpringModal event={springEvent} onClose={() => setSpringEvent(null)} />}
     </div>
   )
 }
