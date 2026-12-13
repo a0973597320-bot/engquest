@@ -5,6 +5,7 @@ import { getRankTitle, todayStr } from '../utils/storage'
 import { getCharacter } from '../data/characters'
 import AvatarBadge from '../components/AvatarBadge'
 import FoodSpringModal, { rollFoodSpring, type SpringEvent } from '../components/FoodSpringModal'
+import { getWeedingVillageBadge } from '../utils/weedingStore'
 import { sfx } from '../utils/sfx'
 
 interface Props {
@@ -32,6 +33,7 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
   const totalUnlocked = Object.keys(save.unlocked).length
   const rank = getRankTitle(totalUnlocked)
   const activeChar = getCharacter(save.activeCharacter ?? save.profile?.avatar)
+  const weedingBadge = getWeedingVillageBadge(profileId)
 
   const tap = (fn: () => void) => {
     sfx.click()
@@ -104,12 +106,12 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
           onClick={() => tap(onOpenRoom)}
         />
 
-        {/* 2. Top-Right: Clover & dandelion hill -> 除草草原 (打工) */}
+        {/* 2. Top-Right: Clover & dandelion hill -> 除草草原 (打工 / 工作中 / 散步) */}
         <LandmarkPin
           className="left-[77%] top-[30%]"
           label="除草草原"
-          badge="打工"
-          highlight
+          badge={weedingBadge.label}
+          highlight={weedingBadge.isActive}
           onClick={() => tap(onOpenWeeding)}
         />
 

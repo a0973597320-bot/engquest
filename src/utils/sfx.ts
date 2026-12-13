@@ -201,6 +201,19 @@ export const sfx = {
     tone(160, 0.09, 'triangle', 0.14, 0, 72)
     noise(0.06, 0.08, 0, 500)
   },
+  weedPop() {
+    tone(360, 0.06, 'sine', 0.09, 0, 620)
+    noise(0.04, 0.04, 0.01, 1600)
+  },
+  weedTug() {
+    tone(240, 0.09, 'triangle', 0.1, 0, 520)
+    noise(0.07, 0.06, 0.01, 900)
+  },
+  collectibleChime() {
+    tone(1047, 0.11, 'sine', 0.09)
+    tone(1319, 0.13, 'sine', 0.09, 0.07)
+    tone(1568, 0.18, 'triangle', 0.08, 0.14)
+  },
   defeat() {
     ;[392, 330, 262, 196].forEach((f, i) => tone(f, 0.3, 'triangle', 0.14, i * 0.2))
   },

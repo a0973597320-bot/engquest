@@ -163,6 +163,10 @@ function Shell() {
           setInWeeding(false)
           setTab('map')
         }}
+        onGoRoom={() => {
+          setInWeeding(false)
+          setInRoom(true)
+        }}
       />
     )
 

@@ -6,6 +6,7 @@ import { CHARACTERS, STARTER_CHARACTERS, getCharacter } from '../data/characters
 import { todayStr } from '../utils/storage'
 import AvatarBadge from '../components/AvatarBadge'
 import { sfx } from '../utils/sfx'
+import { GRASSLAND_COLLECTIBLES, readWeedingStore, type CollectibleDef } from '../utils/weedingStore'
 
 type RoomThemeId = 'wood' | 'sky' | 'pink' | 'pudding'
 type DrawerTab = 'theme' | 'visitors' | 'collection' | null
@@ -96,6 +97,9 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
 
   const [room, setRoom] = useState<RoomState>(() => readRoomState(storageKey, defaultVisitors))
   const [drawer, setDrawer] = useState<DrawerTab>(null)
+  const [selectedCollectible, setSelectedCollectible] = useState<CollectibleDef | null>(null)
+  const weedingCollectibles = useMemo(() => readWeedingStore(profileId).collectibles, [profileId, drawer])
+  const discoveredGrasslandCount = GRASSLAND_COLLECTIBLES.filter((c) => !!weedingCollectibles[c.id]).length
   const [timeOfDay, setTimeOfDay] = useState<'day' | 'night'>(() => {
     const h = new Date().getHours()
     return h >= 6 && h < 18 ? 'day' : 'night'
@@ -542,6 +546,80 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
 
               {drawer === 'collection' && (
                 <div className="space-y-4">
+                  {/* Section 0: 草原的小小發現 (6 official collectibles from Weeding v2) */}
+                  <div>
+                    <div className="mb-2 flex items-center justify-between text-xs font-black text-[#4A3728]">
+                      <span>🌿 草原的小小發現</span>
+                      <span className="rounded-full bg-[#E4F4E5] px-2.5 py-0.5 text-[10px] font-black text-[#2F6834]">
+                        草原收藏進度：{discoveredGrasslandCount}/{GRASSLAND_COLLECTIBLES.length}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {GRASSLAND_COLLECTIBLES.map((def) => {
+                        const rec = weedingCollectibles[def.id]
+                        const found = !!rec
+                        const isSelected = selectedCollectible?.id === def.id
+                        return (
+                          <button
+                            key={def.id}
+                            type="button"
+                            onClick={() => {
+                              if (!found) return
+                              sfx.click()
+                              setSelectedCollectible(isSelected ? null : def)
+                            }}
+                            className={`relative flex flex-col items-center rounded-2xl border-2 p-2 text-center transition ${
+                              isSelected
+                                ? 'border-[#D9849F] bg-[#FFF5F8] ring-2 ring-[#F8BBD0]/70'
+                                : found
+                                  ? 'border-[#E8D5C4] bg-white active:scale-95'
+                                  : 'border-dashed border-[#DFC7AE] bg-[#F7F1E8]'
+                            }`}
+                          >
+                            {found && rec && (
+                              <span className="absolute right-1.5 top-1 rounded-full bg-[#FFF4CC] px-1.5 py-0.5 text-[9px] font-black text-[#8F5312]">
+                                ×{rec.count}
+                              </span>
+                            )}
+                            <img
+                              src={def.img}
+                              alt={found ? def.name : '尚未發現'}
+                              className={`h-12 w-12 object-contain ${found ? '' : 'opacity-20 brightness-0'}`}
+                            />
+                            <div className="mt-1 truncate w-full text-[10px] font-black text-[#4A3728]">
+                              {found ? def.name : '尚未發現'}
+                            </div>
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    {/* Selected Collectible Detail Card */}
+                    {selectedCollectible && weedingCollectibles[selectedCollectible.id] && (
+                      <div className="fade-in mt-2 flex items-center gap-3 rounded-2xl border-2 border-[#E8C882] bg-[#FFFDF5] p-2.5">
+                        <img
+                          src={selectedCollectible.img}
+                          alt={selectedCollectible.name}
+                          className="h-12 w-12 shrink-0 object-contain"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-black text-[#4A3728]">{selectedCollectible.name}</span>
+                            <span className="rounded-full bg-[#FFF4CC] px-1.5 py-0.5 text-[9px] font-black text-[#8C6D2E]">
+                              {selectedCollectible.category}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] font-bold leading-snug text-[#7A6352]">
+                            {selectedCollectible.desc}
+                          </p>
+                          <div className="mt-0.5 text-[10px] font-bold text-[#9A7E6B]">
+                            首次發現：{weedingCollectibles[selectedCollectible.id]?.firstFoundDate} · 累計 ×{weedingCollectibles[selectedCollectible.id]?.count}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Section 1: 除草檢定合格獎狀 */}
                   <div>
                     <div className="mb-2 flex items-center gap-1.5 text-xs font-black text-[#4A3728]">

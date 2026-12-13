@@ -1,385 +1,1105 @@
-import { useMemo, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, Info, Lock, Sparkles, Users, X } from 'lucide-react'
+import type { CharacterId } from '../types'
 import { useGame } from '../store/GameContext'
-import { todayStr } from '../utils/storage'
+import { CHARACTERS, STARTER_CHARACTERS, getCharacter } from '../data/characters'
 import { sfx } from '../utils/sfx'
-
-const TOTAL_TUFTS = 12
-const MAX_DAILY_ROUNDS = 2
-
-const SURPRISE_LINES = [
-  '撿到一顆彈珠汽水糖！',
-  '發現躲起來的小花！',
-  '找到亮晶晶的鈕扣！',
-  '撿到一片幸運小葉子！',
-]
-
-type TuftOutcome = {
-  kind: 'weed' | 'clover' | 'surprise'
-  coins: number
-  text?: string
-}
+import {
+  DAILY_CHAR_IMG,
+  MAX_DAILY_ROUNDS,
+  TOTAL_TUFTS,
+  createFormalJob,
+  generateTufts,
+  getCollectibleDef,
+  readWeedingStore,
+  settleFormalJob,
+  writeWeedingStore,
+  type CollectibleId,
+  type GrassOpType,
+  type SettlementResult,
+  type WeedingJob,
+  type WeedingStore,
+  type WeedingTuft,
+} from '../utils/weedingStore'
 
 interface Props {
   onBack: () => void
   onGoMap: () => void
+  onGoRoom?: () => void
 }
 
-function readWeedingCount(key: string): number {
-  try {
-    const raw = localStorage.getItem(key)
-    if (!raw) return 0
-    const parsed = JSON.parse(raw) as { date?: string; used?: number }
-    return parsed.date === todayStr() ? Math.max(0, Number(parsed.used) || 0) : 0
-  } catch {
-    return 0
-  }
+interface FloatingFx {
+  id: number
+  x: number
+  y: number
+  coins?: number
+  collectibleImg?: string
+  cloverOnly?: boolean
+  label?: string
+  isNew?: boolean
 }
 
-function writeWeedingCount(key: string, used: number) {
-  try {
-    localStorage.setItem(key, JSON.stringify({ date: todayStr(), used }))
-  } catch {
-    /* ignore */
-  }
+const COMPANION_QUOTES: Record<CharacterId, { general: string[]; rare: string[]; snack: string; done: string }> = {
+  chiikawa: {
+    general: ['わァ……！', 'フンッ……！', '……！（用力點頭）'],
+    rare: ['わァ……！（眼睛亮起來了！）'],
+    snack: '……！（好像想到甜甜的布丁了 🍮）',
+    done: 'わァ……！（開心地舉起雙手！）',
+  },
+  hachiware: {
+    general: ['今天也一起努力吧！', '欸！這株草好像很難拔耶！', '再一點點就完成了呢！'],
+    rare: ['哇！找到漂亮的東西了！'],
+    snack: '工作結束後，我們去吃點好吃的吧！🍜',
+    done: '太好了！全部除得亮晶晶的！',
+  },
+  usagi: {
+    general: ['ヤハ！', 'ウラ！', 'フゥン！', 'プルルル！'],
+    rare: ['ヤハ！プルルル！（興奮地跳起來！）'],
+    snack: 'ウラ！ヤハ！（突然想起巨無霸布丁 🍮）',
+    done: 'ヤハ！ウラ！（完美收工！）',
+  },
+  momonga: {
+    general: ['快看我！', '快稱讚我很可愛！', '拔完這株記得誇我喔！'],
+    rare: ['嘿嘿，這個東西給我吧！'],
+    snack: '好餓喔！快點弄點甜的來吃ッ！🍮',
+    done: '哼哼，有我陪著當然一下就完成啦！',
+  },
+  rakko: {
+    general: ['做得不錯。', '別著急，慢慢來。', '穩紮穩打，很好。'],
+    rare: ['喔，不錯的運氣。'],
+    snack: '工作完成後去吃點甜食吧。🍮',
+    done: '辛苦了，非常出色的工作。',
+  },
+  shisa: {
+    general: ['今天也要認真工作！', '辛苦了！', '大家一起加油！'],
+    rare: ['哇！好幸運的發現！'],
+    snack: '待會要不要去拉麵店「郎」補充體力呢！🍜',
+    done: '太棒了！全部順利完成囉！',
+  },
+  kurimanju: {
+    general: ['哈——！', '休息一下也不錯。', '（悠閒地喝了一口茶 🍵）'],
+    rare: ['喔喔，挺不錯的小東西呢。'],
+    snack: '哈——！配點小點心最棒了 🍵',
+    done: '辛苦了，來喘口氣吧。',
+  },
+  furuhonya: {
+    general: ['（害羞地微笑點點頭 ♡）', '（輕輕揮揮手替你加油 ♪）', '（開心地拍拍手 ♡）'],
+    rare: ['（驚喜地露出溫暖微笑 ✨）'],
+    snack: '（拿出小本子畫了杯熱茶與點心 🍵）',
+    done: '（綻放出大大的開心笑容 ♡）',
+  },
 }
 
-function rollTuft(): TuftOutcome {
-  const r = Math.random()
-  if (r < 0.15) return { kind: 'clover', coins: 15 }
-  if (r < 0.25) {
-    return {
-      kind: 'surprise',
-      coins: 8,
-      text: SURPRISE_LINES[Math.floor(Math.random() * SURPRISE_LINES.length)],
-    }
-  }
-  return { kind: 'weed', coins: 3 + Math.floor(Math.random() * 3) }
+const GRASS_IMG: Record<GrassOpType, string> = {
+  normal: '/assets/weeding/grass_normal.png',
+  deep: '/assets/weeding/grass_deep.png',
+  cluster: '/assets/weeding/grass_cluster.png',
 }
 
-/** Hand-drawn SVG grass clump (unpulled) */
-function GrassTuftSvg({ variant }: { variant: number }) {
-  const hasFlower = variant % 4 === 1
-  return (
-    <svg width="64" height="58" viewBox="0 0 64 58" fill="none" aria-hidden="true">
-      {/* Soft soil base */}
-      <ellipse cx="32" cy="50" rx="22" ry="6" fill="#C9A87C" opacity="0.55" />
-      {/* Back blades */}
-      <path d="M22 48 C18 32, 11 22, 9 14 C16 20, 22 30, 26 48 Z" fill="#81C784" stroke="#4A3728" strokeWidth="2.2" strokeLinejoin="round" />
-      <path d="M42 48 C46 32, 53 22, 55 14 C48 20, 42 30, 38 48 Z" fill="#81C784" stroke="#4A3728" strokeWidth="2.2" strokeLinejoin="round" />
-      {/* Front lush blades */}
-      <path d="M27 49 C24 30, 21 16, 25 8 C30 16, 32 30, 33 49 Z" fill="#A5D6A7" stroke="#4A3728" strokeWidth="2.2" strokeLinejoin="round" />
-      <path d="M34 49 C35 28, 39 15, 44 10 C42 20, 41 32, 39 49 Z" fill="#A5D6A7" stroke="#4A3728" strokeWidth="2.2" strokeLinejoin="round" />
-      <path d="M16 49 C12 39, 8 33, 6 28 C14 31, 19 38, 22 49 Z" fill="#9CCC65" stroke="#4A3728" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M48 49 C52 39, 56 33, 58 28 C50 31, 45 38, 42 49 Z" fill="#9CCC65" stroke="#4A3728" strokeWidth="2" strokeLinejoin="round" />
-      {hasFlower && (
-        <g>
-          <circle cx="44" cy="22" r="4" fill="#FFF176" stroke="#4A3728" strokeWidth="1.6" />
-          <circle cx="44" cy="22" r="1.4" fill="#F59E0B" />
-        </g>
-      )}
-    </svg>
-  )
-}
+const DEEP_HOLD_MS = 680
 
-/** Hand-drawn SVG pulled result icon */
-function PulledIconSvg({ kind }: { kind: TuftOutcome['kind'] }) {
-  if (kind === 'clover') {
-    return (
-      <svg width="42" height="42" viewBox="0 0 44 44" fill="none" aria-hidden="true">
-        <circle cx="22" cy="14" r="6.5" fill="#66BB6A" stroke="#4A3728" strokeWidth="2" />
-        <circle cx="22" cy="28" r="6.5" fill="#66BB6A" stroke="#4A3728" strokeWidth="2" />
-        <circle cx="15" cy="21" r="6.5" fill="#81C784" stroke="#4A3728" strokeWidth="2" />
-        <circle cx="29" cy="21" r="6.5" fill="#81C784" stroke="#4A3728" strokeWidth="2" />
-        <circle cx="22" cy="21" r="2.5" fill="#FFF176" />
-        <path d="M22 29 C22 35, 25 38, 28 40" stroke="#4A3728" strokeWidth="2.2" strokeLinecap="round" />
-        <path d="M7 9 L9 4 L11 9 L16 11 L11 13 L9 18 L7 13 L2 11 Z" fill="#FFD54F" />
-      </svg>
-    )
-  }
-  if (kind === 'surprise') {
-    return (
-      <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-        <circle cx="20" cy="20" r="11" fill="#F8BBD0" stroke="#4A3728" strokeWidth="2" />
-        <circle cx="16" cy="16" r="3" fill="#FFFDF7" opacity="0.8" />
-        <path d="M30 8 L31.5 11.5 L35 13 L31.5 14.5 L30 18 L28.5 14.5 L25 13 L28.5 11.5 Z" fill="#FFD54F" />
-      </svg>
-    )
-  }
-  return (
-    <svg width="36" height="28" viewBox="0 0 40 30" fill="none" aria-hidden="true">
-      <ellipse cx="20" cy="21" rx="14" ry="5" fill="#D7BA93" stroke="#8C6D4F" strokeWidth="1.6" strokeDasharray="3 3" />
-      <path d="M16 18 L19 13 L22 18" stroke="#66BB6A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-export default function WeedingScreen({ onBack, onGoMap }: Props) {
+export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
   const g = useGame()
   const { save, content, profileId } = g
-  const storageKey = `engquest_weeding_${profileId}`
 
-  const [usedToday, setUsedToday] = useState(() => readWeedingCount(storageKey))
-  const [pulled, setPulled] = useState<Array<TuftOutcome | null>>(() => Array(TOTAL_TUFTS).fill(null))
-  const [bannerText, setBannerText] = useState<string | null>(null)
-  const [summary, setSummary] = useState<{
-    weedCount: number
-    cloverCount: number
-    surpriseCount: number
-    baseTotal: number
-    bonusCoins: number
-    grandTotal: number
-  } | null>(null)
+  const unlockedChars = useMemo<CharacterId[]>(() => {
+    const list = save.unlockedCharacters ?? STARTER_CHARACTERS
+    return list.length ? list : STARTER_CHARACTERS
+  }, [save.unlockedCharacters])
 
-  // TOEIC certification linkage: +10% wage bonus per cleared TOEIC chapter (max +50%)
+  // TOEIC certification bonus: +10% per cleared chapter, capped at +50%
   const clearedToeicChapters = useMemo(() => {
     const toeicChapters = content.byMode('toeic').chapters
     return toeicChapters.filter((ch) => (save.stars[ch.id]?.[4] ?? 0) > 0).length
   }, [content, save.stars])
   const bonusPct = Math.min(50, clearedToeicChapters * 10)
-  const remaining = Math.max(0, MAX_DAILY_ROUNDS - usedToday)
-  const pulledCount = pulled.filter(Boolean).length
 
-  const pullTuft = (index: number) => {
-    if (pulled[index] || summary || remaining <= 0) return
-    const outcome = rollTuft()
-    const next = [...pulled]
-    next[index] = outcome
-    setPulled(next)
+  // Persistent store per profileId
+  const [store, setStore] = useState<WeedingStore>(() => readWeedingStore(profileId))
 
-    if (outcome.kind === 'clover') {
-      sfx.starPop(2)
-      setBannerText('✨ 拔到稀有四葉草！報酬 +15！')
-    } else if (outcome.kind === 'surprise') {
-      sfx.heal()
-      setBannerText(`✨ ${outcome.text}（+8 報酬）`)
-    } else {
-      sfx.click()
-      setBannerText(null)
+  const remaining = Math.max(0, MAX_DAILY_ROUNDS - store.dailyCompleted)
+
+  // Determine initial mode: resume active formal job, or start formal job if quota remains, else leisure walk
+  const [mode, setMode] = useState<'formal' | 'leisure'>(() => {
+    const init = readWeedingStore(profileId)
+    if (init.activeJob) return 'formal'
+    return Math.max(0, MAX_DAILY_ROUNDS - init.dailyCompleted) > 0 ? 'formal' : 'leisure'
+  })
+
+  // Active formal job (persisted) or leisure tufts (ephemeral)
+  const [formalJob, setFormalJob] = useState<WeedingJob | null>(() => {
+    const init = readWeedingStore(profileId)
+    if (init.activeJob) return init.activeJob
+    if (Math.max(0, MAX_DAILY_ROUNDS - init.dailyCompleted) > 0) {
+      const job = createFormalJob()
+      writeWeedingStore(profileId, { ...init, activeJob: job })
+      return job
     }
+    return null
+  })
+  const [leisureTufts, setLeisureTufts] = useState<WeedingTuft[]>(() => generateTufts(false))
 
-    // Check if all 12 tufts are cleared
-    if (next.every(Boolean)) {
-      const all = next as TuftOutcome[]
-      const weedCount = all.filter((x) => x.kind === 'weed').length
-      const cloverCount = all.filter((x) => x.kind === 'clover').length
-      const surpriseCount = all.filter((x) => x.kind === 'surprise').length
-      const baseTotal = all.reduce((sum, x) => sum + x.coins, 0)
-      const bonusCoins = Math.round(baseTotal * (bonusPct / 100))
-      const grandTotal = baseTotal + bonusCoins
+  // UI & FX states
+  const [showCertInfo, setShowCertInfo] = useState(false)
+  const [showCompanionPicker, setShowCompanionPicker] = useState(false)
+  const [showTutorial, setShowTutorial] = useState(() => !readWeedingStore(profileId).tutorialSeen)
+  const [companionBubble, setCompanionBubble] = useState<string | null>(null)
+  const [companionBounce, setCompanionBounce] = useState(false)
+  const [armorToast, setArmorToast] = useState<string | null>(null)
+  const [breezeActive, setBreezeActive] = useState(false)
+  const [discoveryToast, setDiscoveryToast] = useState<{ text: string; isNew?: boolean } | null>(null)
+  const [fxList, setFxList] = useState<FloatingFx[]>([])
+  const [poppingIds, setPoppingIds] = useState<Set<string>>(new Set())
 
-      const nextUsed = usedToday + 1
-      setUsedToday(nextUsed)
-      writeWeedingCount(storageKey, nextUsed)
-      g.addCoins(grandTotal)
-      sfx.victory()
+  // Multi-tap / hold tracking
+  const [clusterTaps, setClusterTaps] = useState<Record<string, number>>({})
+  const [holdingId, setHoldingId] = useState<string | null>(null)
+  const [holdProgress, setHoldProgress] = useState(0)
 
-      window.setTimeout(() => {
-        setSummary({ weedCount, cloverCount, surpriseCount, baseTotal, bonusCoins, grandTotal })
-      }, 280)
+  // Settlement modal state
+  const [settlement, setSettlement] = useState<SettlementResult | null>(null)
+  const [leisureDone, setLeisureDone] = useState(false)
+  const [receiptCoins, setReceiptCoins] = useState(0)
+  const [skipAnim, setSkipAnim] = useState(false)
+
+  // Refs for timers / idempotency / gesture tracking
+  const fxCounter = useRef(0)
+  const holdRaf = useRef(0)
+  const holdStart = useRef(0)
+  const swipeStart = useRef<{ id: string; x: number; y: number } | null>(null)
+  const bubbleTimer = useRef<number | undefined>(undefined)
+  const discoveryTimer = useRef<number | undefined>(undefined)
+  const eventTriggeredRef = useRef(false)
+  const settlingJobIdRef = useRef<string | null>(null)
+  const quoteIdxRef = useRef(0)
+
+  // Companion selection (independent from battle activeCharacter!)
+  const companionId: CharacterId =
+    store.companionId && unlockedChars.includes(store.companionId)
+      ? store.companionId
+      : save.activeCharacter && unlockedChars.includes(save.activeCharacter)
+        ? save.activeCharacter
+        : 'chiikawa'
+  const companionChar = getCharacter(companionId)
+  const companionQuotes = COMPANION_QUOTES[companionId] ?? COMPANION_QUOTES.chiikawa
+
+  const tufts = mode === 'formal' ? (formalJob?.tufts ?? []) : leisureTufts
+  const pulledCount = tufts.filter((t) => t.pulled).length
+  const pendingBaseCoins = mode === 'formal' ? tufts.filter((t) => t.pulled).reduce((s, t) => s + t.coins, 0) : 0
+  const pendingTotalCoins = mode === 'formal' ? pendingBaseCoins + Math.round(pendingBaseCoins * (bonusPct / 100)) : 0
+  const roundCollectiblesCount = mode === 'formal' ? tufts.filter((t) => t.pulled && t.collectibleId).length : 0
+
+  const updateStore = (fn: (prev: WeedingStore) => WeedingStore) => {
+    setStore((prev) => {
+      const next = fn(prev)
+      writeWeedingStore(profileId, next)
+      return next
+    })
+  }
+
+  const sayCompanion = (text: string, ms = 2400) => {
+    window.clearTimeout(bubbleTimer.current)
+    setCompanionBubble(text)
+    setCompanionBounce(true)
+    window.setTimeout(() => setCompanionBounce(false), 320)
+    bubbleTimer.current = window.setTimeout(() => setCompanionBubble(null), ms)
+  }
+
+  // Greet once on entering grassland
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      if (mode === 'leisure') {
+        sayCompanion('今天也辛苦了！在草原上慢慢走走吧 🌿', 2800)
+      } else {
+        sayCompanion(companionQuotes.general[0], 2400)
+      }
+    }, 350)
+    return () => {
+      window.clearTimeout(t)
+      cancelAnimationFrame(holdRaf.current)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Receipt coin roll-up animation
+  useEffect(() => {
+    if (!settlement) return
+    if (skipAnim || settlement.grandTotal <= 0) {
+      setReceiptCoins(settlement.grandTotal)
+      return
+    }
+    let raf = 0
+    const startAt = performance.now() + 260
+    const dur = 420
+    const tick = (now: number) => {
+      if (now < startAt) {
+        raf = requestAnimationFrame(tick)
+        return
+      }
+      const p = Math.min(1, (now - startAt) / dur)
+      const eased = 1 - Math.pow(1 - p, 3)
+      setReceiptCoins(Math.round(settlement.grandTotal * eased))
+      if (p < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [settlement, skipAnim])
+
+  const dismissTutorial = () => {
+    if (!showTutorial) return
+    setShowTutorial(false)
+    if (!store.tutorialSeen) {
+      updateStore((prev) => ({ ...prev, tutorialSeen: true }))
     }
   }
 
-  const startNextRound = () => {
+  const triggerRandomDailyEvent = () => {
+    if (eventTriggeredRef.current) return
+    eventTriggeredRef.current = true
+    const roll = Math.random()
+    if (roll < 0.34) {
+      // Event A: Armor-san patrol
+      setArmorToast('🛡️ 盔甲先生：「今天也很努力呢！慢慢來就好了。」')
+      window.setTimeout(() => setArmorToast(null), 3200)
+    } else if (roll < 0.67) {
+      // Event B: Companion snack thought
+      sayCompanion(companionQuotes.snack, 2800)
+    } else {
+      // Event C: Gentle meadow breeze
+      setBreezeActive(true)
+      window.setTimeout(() => setBreezeActive(false), 4200)
+    }
+  }
+
+  /** Completes pulling a single tuft (strictly once per tuft). */
+  const completeTuft = (tuft: WeedingTuft) => {
+    if (tuft.pulled || settlement || leisureDone) return
+    dismissTutorial()
+
+    // Popping visual animation
+    setPoppingIds((prev) => new Set(prev).add(tuft.id))
+    window.setTimeout(() => {
+      setPoppingIds((prev) => {
+        const next = new Set(prev)
+        next.delete(tuft.id)
+        return next
+      })
+    }, 350)
+
+    // Sound effects
+    const isFormal = mode === 'formal'
+    const isRare = tuft.rewardKind === 'clover' || tuft.rewardKind === 'surprise'
+    if (isRare && isFormal && tuft.collectibleId) {
+      sfx.collectibleChime()
+    } else if (tuft.opType === 'deep') {
+      sfx.weedTug()
+    } else {
+      sfx.weedPop()
+    }
+
+    // Floating reward & collectible discovery FX
+    const fxId = ++fxCounter.current
+    const def = isFormal && tuft.collectibleId ? getCollectibleDef(tuft.collectibleId) : undefined
+    const isFirstDiscovery = !!(def && !store.collectibles[def.id])
+
+    setFxList((prev) => [
+      ...prev,
+      {
+        id: fxId,
+        x: tuft.x,
+        y: tuft.y,
+        coins: isFormal ? tuft.coins : undefined,
+        collectibleImg: def?.img,
+        cloverOnly: !isFormal && tuft.rewardKind === 'clover',
+        label: def ? def.discoveryText : tuft.surpriseText,
+        isNew: isFirstDiscovery,
+      },
+    ])
+    window.setTimeout(() => {
+      setFxList((prev) => prev.filter((x) => x.id !== fxId))
+    }, 1200)
+
+    if (def) {
+      window.clearTimeout(discoveryTimer.current)
+      setDiscoveryToast({ text: def.discoveryText, isNew: isFirstDiscovery })
+      discoveryTimer.current = window.setTimeout(() => setDiscoveryToast(null), 2200)
+    }
+
+    // Update tufts state
+    const nextCount = pulledCount + 1
+    if (isFormal && formalJob) {
+      const nextTufts = formalJob.tufts.map((t) => (t.id === tuft.id ? { ...t, pulled: true } : t))
+      const nextJob: WeedingJob = { ...formalJob, tufts: nextTufts }
+      setFormalJob(nextJob)
+      updateStore((prev) => ({ ...prev, activeJob: nextJob }))
+
+      // Companion milestone reactions (never spam every pull!)
+      if (nextCount === TOTAL_TUFTS) {
+        sayCompanion(companionQuotes.done, 2500)
+        // Idempotent settlement guard
+        if (settlingJobIdRef.current !== nextJob.id) {
+          settlingJobIdRef.current = nextJob.id
+          const res = settleFormalJob(profileId, nextJob, bonusPct)
+          if (res.newlySettled) {
+            g.addCoins(res.grandTotal)
+            setStore(res.nextStore)
+            sfx.victory()
+            setSkipAnim(false)
+            window.setTimeout(() => {
+              setFormalJob(null)
+              setSettlement(res)
+              settlingJobIdRef.current = null
+            }, 340)
+          }
+        }
+      } else {
+        if (isRare) sayCompanion(companionQuotes.rare[0], 2400)
+        else if (nextCount === 1 || nextCount === 6 || tuft.opType === 'deep') {
+          const q = companionQuotes.general[quoteIdxRef.current % companionQuotes.general.length]
+          quoteIdxRef.current += 1
+          sayCompanion(q, 2200)
+        }
+        if (nextCount >= 4 && nextCount <= 8 && !eventTriggeredRef.current && Math.random() < 0.45) {
+          triggerRandomDailyEvent()
+        }
+      }
+    } else {
+      // Leisure walk mode (no formal coins, no permanent collectibles)
+      const nextTufts = leisureTufts.map((t) => (t.id === tuft.id ? { ...t, pulled: true } : t))
+      setLeisureTufts(nextTufts)
+      if (nextCount === TOTAL_TUFTS) {
+        sayCompanion(companionQuotes.done, 2500)
+        sfx.heal()
+        window.setTimeout(() => setLeisureDone(true), 320)
+      } else {
+        if (nextCount === 1 || nextCount === 6 || tuft.opType === 'deep') {
+          const q = companionQuotes.general[quoteIdxRef.current % companionQuotes.general.length]
+          quoteIdxRef.current += 1
+          sayCompanion(q, 2200)
+        }
+        if (nextCount >= 4 && nextCount <= 8 && !eventTriggeredRef.current && Math.random() < 0.45) {
+          triggerRandomDailyEvent()
+        }
+      }
+    }
+  }
+
+  // ---- Pointer & Keyboard handlers for the 3 grass types ----
+  const cancelHold = () => {
+    cancelAnimationFrame(holdRaf.current)
+    setHoldingId(null)
+    setHoldProgress(0)
+  }
+
+  const startDeepHold = (tuft: WeedingTuft) => {
+    if (tuft.pulled || settlement || leisureDone) return
+    cancelHold()
+    setHoldingId(tuft.id)
+    holdStart.current = performance.now()
+    const step = (now: number) => {
+      const p = Math.min(1, (now - holdStart.current) / DEEP_HOLD_MS)
+      setHoldProgress(p)
+      if (p >= 1) {
+        cancelHold()
+        completeTuft(tuft)
+      } else {
+        holdRaf.current = requestAnimationFrame(step)
+      }
+    }
+    holdRaf.current = requestAnimationFrame(step)
+  }
+
+  const handleClusterTap = (tuft: WeedingTuft) => {
+    if (tuft.pulled || settlement || leisureDone) return
+    const cur = (clusterTaps[tuft.id] ?? 0) + 1
+    if (cur >= 3) {
+      setClusterTaps((m) => {
+        const copy = { ...m }
+        delete copy[tuft.id]
+        return copy
+      })
+      completeTuft(tuft)
+    } else {
+      sfx.click()
+      setClusterTaps((m) => ({ ...m, [tuft.id]: cur }))
+    }
+  }
+
+  const onTuftPointerDown = (e: React.PointerEvent, tuft: WeedingTuft) => {
+    if (tuft.pulled || settlement || leisureDone) return
+    e.preventDefault()
+    if (tuft.opType === 'normal') {
+      completeTuft(tuft)
+    } else if (tuft.opType === 'deep') {
+      startDeepHold(tuft)
+    } else if (tuft.opType === 'cluster') {
+      swipeStart.current = { id: tuft.id, x: e.clientX, y: e.clientY }
+    }
+  }
+
+  const onTuftPointerMove = (e: React.PointerEvent, tuft: WeedingTuft) => {
+    if (tuft.opType !== 'cluster' || !swipeStart.current || swipeStart.current.id !== tuft.id) return
+    const dx = e.clientX - swipeStart.current.x
+    const dy = e.clientY - swipeStart.current.y
+    if (Math.hypot(dx, dy) >= 26) {
+      swipeStart.current = null
+      setClusterTaps((m) => {
+        const copy = { ...m }
+        delete copy[tuft.id]
+        return copy
+      })
+      completeTuft(tuft)
+    }
+  }
+
+  const onTuftPointerUp = (tuft: WeedingTuft) => {
+    if (tuft.opType === 'deep') {
+      cancelHold()
+    } else if (tuft.opType === 'cluster' && swipeStart.current?.id === tuft.id) {
+      swipeStart.current = null
+      handleClusterTap(tuft)
+    }
+  }
+
+  // Accessible keyboard support (Enter / Space works on all 3 grass types)
+  const onTuftKeyDown = (e: React.KeyboardEvent, tuft: WeedingTuft) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return
+    e.preventDefault()
+    if (tuft.opType === 'cluster') handleClusterTap(tuft)
+    else completeTuft(tuft)
+  }
+
+  // ---- Mode switching & starting new rounds ----
+  const startNewFormalJob = () => {
+    const fresh = readWeedingStore(profileId)
+    if (MAX_DAILY_ROUNDS - fresh.dailyCompleted <= 0) return
     sfx.click()
-    setPulled(Array(TOTAL_TUFTS).fill(null))
-    setBannerText(null)
-    setSummary(null)
+    const job = createFormalJob()
+    const nextStore: WeedingStore = { ...fresh, activeJob: job }
+    writeWeedingStore(profileId, nextStore)
+    setStore(nextStore)
+    setFormalJob(job)
+    setMode('formal')
+    setSettlement(null)
+    setLeisureDone(false)
+    setClusterTaps({})
+    eventTriggeredRef.current = false
+  }
+
+  const enterLeisureWalk = () => {
+    sfx.click()
+    setMode('leisure')
+    setLeisureTufts(generateTufts(false))
+    setSettlement(null)
+    setLeisureDone(false)
+    setClusterTaps({})
+    eventTriggeredRef.current = false
+    sayCompanion('今天也辛苦了！在草原上慢慢走走吧 🌿', 2600)
+  }
+
+  const returnToFormalMode = () => {
+    const fresh = readWeedingStore(profileId)
+    if (!fresh.activeJob && MAX_DAILY_ROUNDS - fresh.dailyCompleted <= 0) return
+    sfx.click()
+    if (fresh.activeJob) {
+      setFormalJob(fresh.activeJob)
+    } else {
+      const job = createFormalJob()
+      writeWeedingStore(profileId, { ...fresh, activeJob: job })
+      setStore({ ...fresh, activeJob: job })
+      setFormalJob(job)
+    }
+    setMode('formal')
+    setLeisureDone(false)
+    setClusterTaps({})
+  }
+
+  const selectCompanion = (id: CharacterId) => {
+    if (!unlockedChars.includes(id)) return
+    sfx.click()
+    updateStore((prev) => ({ ...prev, companionId: id }))
+    setShowCompanionPicker(false)
+    const q = (COMPANION_QUOTES[id] ?? COMPANION_QUOTES.chiikawa).general[0]
+    sayCompanion(q, 2200)
   }
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-gradient-to-b from-[#E6F6FB] via-[#F4FCEB] to-[#E6F4DC]">
-      {/* Header Bar */}
-      <div className="flex items-center justify-between gap-2 px-3.5 pb-2 pt-3">
-        <button
-          onClick={() => {
-            sfx.click()
-            onBack()
-          }}
-          className="inline-flex items-center gap-1 rounded-full border-2 border-[#6B4E3D] bg-[#FFFDF6] px-3 py-1 text-xs font-black text-[#4A3728] shadow-sm active:scale-95"
-        >
-          <ArrowLeft size={14} /> 生活村
-        </button>
-        <div className="text-center">
-          <h2 className="text-base font-black text-[#4A3728]">除草草原・今日打工</h2>
-        </div>
-        <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-1 text-xs font-black text-[#6B4E3D]">
-          👝 {save.coins.toLocaleString()}
-        </div>
-      </div>
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#DDF2D2] select-none">
+      {/* Unified 9:16 Grassland Coordinate Container (background, companion, tufts, basket share exact % space) */}
+      <div className="relative h-full w-full overflow-hidden">
+        <img
+          src="/assets/scenes/weeding_field.png"
+          alt="除草草原"
+          draggable={false}
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+        />
 
-      {/* Certification Bonus & Daily Limit Strip */}
-      <div className="space-y-1.5 px-3.5 pb-2">
-        <div className="flex items-center justify-between rounded-2xl border-2 border-[#A6C99B] bg-[#FFFDF6]/95 px-3 py-2 text-xs shadow-sm">
-          <span className="font-black text-[#2F6834]">
-            除草檢定證照加成：+{bonusPct}%
-          </span>
-          <span className="rounded-full bg-[#E4F4E5] px-2 py-0.5 text-[10px] font-black text-[#2F6834]">
-            {clearedToeicChapters > 0 ? `已通關 ${clearedToeicChapters} 章檢定` : '通關檢定每章 +10%'}
-          </span>
-        </div>
-        <div className="flex items-center justify-between px-1 text-xs font-black text-[#5C4D44]">
-          <span>今日剩餘打工次數：{remaining} / {MAX_DAILY_ROUNDS}</span>
-          {remaining > 0 && !summary && (
-            <span className="text-[#3E7B42]">已拔除 {pulledCount} / {TOTAL_TUFTS} 叢</span>
+        {/* Ambient Breeze Petals (Event C) */}
+        {breezeActive && (
+          <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+            {[16, 30, 44, 58, 70].map((topPct, i) => (
+              <span
+                key={i}
+                className="petal-drift absolute text-sm"
+                style={{ top: `${topPct}%`, animationDelay: `${i * 0.45}s` }}
+              >
+                {i % 2 === 0 ? '🌸' : '🍃'}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* ==================== TOP COMPACT TOOLBAR + SKY INFO ==================== */}
+        <div className="relative z-30 space-y-1.5 px-3 pt-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              onClick={() => {
+                sfx.click()
+                onBack()
+              }}
+              className="inline-flex items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF8E9] px-3 py-1 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5 active:border-b-2"
+            >
+              <ArrowLeft size={14} /> 生活村
+            </button>
+
+            <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9] px-3 py-1 text-xs font-black text-[#4A3728] shadow-md">
+              {mode === 'formal' ? '除草草原・今日打工' : '🌿 悠閒草原散步'}
+            </div>
+
+            <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-1 text-xs font-black text-[#6B4E3D] shadow-md">
+              👝 {save.coins.toLocaleString()}
+            </div>
+          </div>
+
+          {/* Compact Sky Work Info Strip */}
+          {mode === 'formal' ? (
+            <div className="rounded-2xl border-2 border-[#6B4E3D]/45 bg-[#FFFDF6]/90 px-3 py-1.5 shadow-sm backdrop-blur-[2px]">
+              <div className="flex items-center justify-between gap-1 text-[11px] font-black text-[#4A3728]">
+                <span>今日打工：{remaining}/{MAX_DAILY_ROUNDS}</span>
+                <span>進度：{pulledCount}/{TOTAL_TUFTS}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.click()
+                    setShowCertInfo((v) => !v)
+                  }}
+                  className="inline-flex items-center gap-0.5 rounded-full bg-[#E4F4E5] px-2 py-0.5 text-[10px] font-black text-[#2F6834]"
+                >
+                  加成 +{bonusPct}% <Info size={10} />
+                </button>
+              </div>
+              {/* Hand-drawn grass progress bar */}
+              <div className="mt-1.5 flex items-center gap-2">
+                <div className="h-2 flex-1 overflow-hidden rounded-full border border-[#78A66E]/60 bg-[#EAF5E4]">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#81C784] to-[#4CAF50] transition-all duration-300"
+                    style={{ width: `${(pulledCount / TOTAL_TUFTS) * 100}%` }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.click()
+                    setShowCompanionPicker(true)
+                  }}
+                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[#6B4E3D]/50 bg-[#FFF8E9] px-2 py-0.5 text-[10px] font-black text-[#5C4D44]"
+                >
+                  <Users size={10} /> 換夥伴
+                </button>
+              </div>
+              {showCertInfo && (
+                <p className="mt-1.5 rounded-xl bg-[#F2FAF0] px-2.5 py-1 text-[10px] font-bold text-[#2F6834]">
+                  每通關 1 章「除草檢定篇」提升 +10% 除草報酬（最高 +50%），目前已通關 {clearedToeicChapters} 章。
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-2 rounded-2xl border-2 border-[#5D9460]/60 bg-[#F3FBF2]/92 px-3 py-1.5 text-[11px] font-black text-[#2F6834] shadow-sm">
+              <span>🌿 悠閒散步（無工資・不限次・{pulledCount}/{TOTAL_TUFTS}）</span>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.click()
+                    setShowCompanionPicker(true)
+                  }}
+                  className="rounded-full border border-[#5D9460]/50 bg-white px-2 py-0.5 text-[10px]"
+                >
+                  換夥伴
+                </button>
+                {remaining > 0 && (
+                  <button
+                    type="button"
+                    onClick={returnToFormalMode}
+                    className="rounded-full bg-[#FFE082] px-2 py-0.5 text-[10px] text-[#5C4520]"
+                  >
+                    去打工
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* One-time brief onboarding hint */}
+          {showTutorial && (
+            <button
+              type="button"
+              onClick={dismissTutorial}
+              className="fade-in flex w-full items-center justify-between rounded-full border border-[#D8A93A] bg-[#FFF8DC]/95 px-3 py-1 text-[11px] font-black text-[#6B4E3D] shadow-sm"
+            >
+              <span>🌱 普通草輕點、高草長按、大片草連點三下（或滑過）</span>
+              <span className="ml-1 text-[10px] opacity-70">✕</span>
+            </button>
+          )}
+
+          {/* Non-blocking Armor-san patrol or Collectible discovery toast */}
+          {armorToast && (
+            <div className="fade-in rounded-full border-2 border-[#6B4E3D]/60 bg-[#FFFDF6]/95 px-3.5 py-1 text-center text-[11px] font-black text-[#4A3728] shadow-md">
+              {armorToast}
+            </div>
+          )}
+          {discoveryToast && (
+            <div className="fade-in flex items-center justify-center gap-1.5 rounded-full border-2 border-[#E6B84C] bg-[#FFF8DB]/96 px-3.5 py-1 text-[11px] font-black text-[#8F5312] shadow-md">
+              <Sparkles size={12} className="text-[#D89A1A]" />
+              <span>{discoveryToast.text}</span>
+              {discoveryToast.isNew && (
+                <span className="rounded-full bg-[#DF6589] px-1.5 py-0.5 text-[9px] font-black text-white">新收藏！</span>
+              )}
+            </div>
           )}
         </div>
+
+        {/* ==================== COMPANION STANDING ON MEADOW CLEARING ==================== */}
+        <button
+          type="button"
+          onClick={() => {
+            sfx.click()
+            const q = companionQuotes.general[quoteIdxRef.current % companionQuotes.general.length]
+            quoteIdxRef.current += 1
+            sayCompanion(q, 2400)
+          }}
+          aria-label={`與${companionChar.name}互動`}
+          className="absolute left-[82%] top-[34%] z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center focus:outline-none"
+        >
+          {companionBubble && (
+            <div className="speech-bubble fade-in pointer-events-none absolute -top-11 right-0 z-30 w-max max-w-[168px] px-2.5 py-1 text-center text-[11px] font-black leading-snug shadow-md">
+              {companionBubble}
+            </div>
+          )}
+          <img
+            src={DAILY_CHAR_IMG[companionId]}
+            alt={companionChar.name}
+            draggable={false}
+            className={`sticker-outline h-24 w-24 object-contain ${companionBounce ? 'hero-cheer' : 'soft-float'}`}
+          />
+          <div className="ground-shadow -mt-2 h-3 w-16" />
+        </button>
+
+        {/* ==================== 12 NATURALLY SCATTERED INTERACTIVE GRASS TUFTS ==================== */}
+        <div className="absolute inset-0 z-10">
+          {tufts.map((tuft) => {
+            const isPopping = poppingIds.has(tuft.id)
+            const isHolding = holdingId === tuft.id
+            const taps = clusterTaps[tuft.id] ?? 0
+            const clusterScale = tuft.opType === 'cluster' ? 1 - taps * 0.1 : 1
+            const sizePx = tuft.opType === 'cluster' ? 76 : tuft.opType === 'deep' ? 70 : 62
+
+            return (
+              <div
+                key={tuft.id}
+                style={{ left: `${tuft.x}%`, top: `${tuft.y}%` }}
+                className="absolute -translate-x-1/2 -translate-y-1/2"
+              >
+                {tuft.pulled && !isPopping ? (
+                  /* Pulled soil mark */
+                  <img
+                    src="/assets/weeding/grass_pulled_soil.png"
+                    alt=""
+                    draggable={false}
+                    className="pointer-events-none h-8 w-14 object-contain opacity-90"
+                    style={{ transform: `scale(${tuft.scale})` }}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => onTuftPointerDown(e, tuft)}
+                    onPointerMove={(e) => onTuftPointerMove(e, tuft)}
+                    onPointerUp={() => onTuftPointerUp(tuft)}
+                    onPointerCancel={cancelHold}
+                    onPointerLeave={() => {
+                      if (tuft.opType === 'deep' && holdingId === tuft.id) cancelHold()
+                    }}
+                    onContextMenu={(e) => e.preventDefault()}
+                    onKeyDown={(e) => onTuftKeyDown(e, tuft)}
+                    aria-label={
+                      tuft.opType === 'deep'
+                        ? '深根高草，長按拔除'
+                        : tuft.opType === 'cluster'
+                          ? '茂密大片草，連點三下或滑動拔除'
+                          : '普通雜草，輕點拔除'
+                    }
+                    style={{
+                      touchAction: 'none',
+                      WebkitTouchCallout: 'none',
+                      minWidth: 48,
+                      minHeight: 48,
+                      transform: `scale(${tuft.scale * clusterScale})`,
+                    }}
+                    className="relative flex items-center justify-center transition-transform duration-150 focus:outline-none"
+                  >
+                    {/* Deep grass circular hold progress ring */}
+                    {isHolding && (
+                      <svg
+                        className="pointer-events-none absolute -inset-2 z-20 h-[calc(100%+16px)] w-[calc(100%+16px)] -rotate-90"
+                        viewBox="0 0 44 44"
+                      >
+                        <circle cx="22" cy="22" r="18" stroke="#FFFDF6" strokeWidth="4" fill="none" opacity="0.7" />
+                        <circle
+                          cx="22"
+                          cy="22"
+                          r="18"
+                          stroke="#66BB6A"
+                          strokeWidth="4"
+                          strokeLinecap="round"
+                          fill="none"
+                          strokeDasharray={113.1}
+                          strokeDashoffset={113.1 * (1 - holdProgress)}
+                        />
+                      </svg>
+                    )}
+
+                    {/* Cluster tap pips (only after 1st tap) */}
+                    {tuft.opType === 'cluster' && taps > 0 && !isPopping && (
+                      <span className="pointer-events-none absolute -top-3 z-20 rounded-full border border-[#5D9460] bg-[#FFFDF6] px-1.5 py-0.5 text-[9px] font-black text-[#2F6834] shadow-sm">
+                        {taps}/3
+                      </span>
+                    )}
+
+                    <img
+                      src={GRASS_IMG[tuft.opType]}
+                      alt=""
+                      draggable={false}
+                      style={{
+                        width: sizePx,
+                        height: sizePx,
+                        filter: 'drop-shadow(0 3px 3px rgba(56, 42, 24, 0.28))',
+                      }}
+                      className={`pointer-events-none object-contain ${
+                        isPopping
+                          ? 'grass-pop-out'
+                          : isHolding
+                            ? 'grass-tug'
+                            : breezeActive
+                              ? 'grass-sway-breeze'
+                              : 'grass-sway'
+                      }`}
+                    />
+                  </button>
+                )}
+              </div>
+            )
+          })}
+
+          {/* Floating reward numbers & collectible flying animations */}
+          {fxList.map((fx) => (
+            <div
+              key={fx.id}
+              style={{ left: `${fx.x}%`, top: `${fx.y}%` }}
+              className="pointer-events-none absolute z-30"
+            >
+              {fx.collectibleImg ? (
+                <div className="collectible-fly flex flex-col items-center">
+                  <img src={fx.collectibleImg} alt="" className="h-12 w-12 object-contain drop-shadow-md" />
+                  {fx.coins !== undefined && (
+                    <span className="rounded-full border border-[#6B4E3D] bg-[#FFF4CC] px-2 py-0.5 text-xs font-black text-[#8F5312] shadow">
+                      +{fx.coins}
+                    </span>
+                  )}
+                </div>
+              ) : fx.cloverOnly ? (
+                <div className="collectible-fly flex flex-col items-center">
+                  <img src="/assets/weeding/clover_plain.png" alt="" className="h-10 w-10 object-contain drop-shadow" />
+                </div>
+              ) : fx.coins !== undefined ? (
+                <span
+                  className="float-up block text-base font-black text-[#FFFDF6]"
+                  style={{ textShadow: '0 1.5px 0 #5C4D44, 0 0 6px rgba(92,77,68,0.5)' }}
+                >
+                  +{fx.coins}
+                </span>
+              ) : null}
+            </div>
+          ))}
+        </div>
+
+        {/* ==================== BOTTOM WOODEN BASKET & STATUS ==================== */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-2 px-4 pb-3 safe-b">
+          <div className="relative flex items-end gap-2.5">
+            <img
+              src="/assets/weeding/weeding_basket.png"
+              alt="除草收集籃"
+              draggable={false}
+              className="h-20 w-20 object-contain drop-shadow-md"
+            />
+            {mode === 'formal' ? (
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                <span className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9]/95 px-2.5 py-0.5 text-[11px] font-black text-[#4A3728] shadow-sm">
+                  已收 {pulledCount}/{TOTAL_TUFTS}
+                </span>
+                <span className="rounded-full border-2 border-[#D8A93A] bg-[#FFF4CC]/95 px-2.5 py-0.5 text-[11px] font-black text-[#8F5312] shadow-sm">
+                  預計 +{pendingTotalCoins}
+                </span>
+                {roundCollectiblesCount > 0 && (
+                  <span className="rounded-full border-2 border-[#D9849F] bg-[#FFF0F5]/95 px-2.5 py-0.5 text-[11px] font-black text-[#A83858] shadow-sm">
+                    收藏 ×{roundCollectiblesCount}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="mb-2 rounded-full border-2 border-[#5D9460] bg-[#FFFDF6]/95 px-3 py-1 text-[11px] font-black text-[#2F6834] shadow-sm">
+                不用趕時間，慢慢享受草原吧。
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* Main Content */}
-      <div className="scroll-y flex flex-1 flex-col justify-center px-3.5 pb-4">
-        {remaining <= 0 && !summary ? (
-          /* Daily limit reached cozy rest card */
-          <div className="voucher-slide-in reward-voucher mx-auto w-full max-w-sm p-2">
-            <div className="rounded-[1.1rem] border-[1.5px] border-dashed border-[#D6BA9E] px-5 py-6 text-center">
-              <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#8CC690] bg-[#E8F6E9]">
-                <PulledIconSvg kind="clover" />
+      {/* ==================== COMPANION PICKER DRAWER ==================== */}
+      {showCompanionPicker && (
+        <div
+          className="fade-in absolute inset-0 z-40 flex items-end bg-black/45 backdrop-blur-[1px]"
+          onClick={() => setShowCompanionPicker(false)}
+        >
+          <div
+            className="drawer-up flex max-h-[70%] w-full flex-col rounded-t-3xl border-t-2 border-[#6B4E3D] bg-[#FFFDF6] text-[#4A3728] shadow-2xl safe-b"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#E8D5C4] px-4 py-3">
+              <div>
+                <h3 className="text-sm font-black text-[#4A3728]">🐾 選擇除草陪伴夥伴</h3>
+                <p className="text-[10px] font-bold text-[#8C7A6B]">只切換草原陪伴角色，不影響戰鬥出戰陣容</p>
               </div>
-              <h3 className="text-lg font-black text-[#4A3728]">今天辛苦啦！</h3>
-              <p className="mt-2 text-sm font-bold leading-relaxed text-[#7A6352]">
-                今天的草都拔得亮晶晶了！明天再來或去勞動受理處接討伐委託吧。
+              <button
+                onClick={() => setShowCompanionPicker(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[#D8BFA8] bg-[#FFF5E8]"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="scroll-y grid grid-cols-2 gap-2.5 p-4">
+              {CHARACTERS.map((c) => {
+                const unlocked = unlockedChars.includes(c.id)
+                const active = companionId === c.id
+                return (
+                  <button
+                    key={c.id}
+                    disabled={!unlocked}
+                    onClick={() => selectCompanion(c.id)}
+                    className={`flex items-center gap-2.5 rounded-2xl border-2 p-2 text-left transition ${
+                      active
+                        ? 'border-[#5D9460] bg-[#EDF9EC] ring-2 ring-[#A5D6A7]'
+                        : unlocked
+                          ? 'border-[#E8D5C4] bg-white active:scale-95'
+                          : 'border-dashed border-[#DFC7AE] bg-[#F7F1E8] opacity-70'
+                    }`}
+                  >
+                    <div className="relative h-12 w-12 shrink-0">
+                      <img
+                        src={DAILY_CHAR_IMG[c.id]}
+                        alt={c.name}
+                        className={`h-full w-full object-contain ${unlocked ? '' : 'opacity-55'}`}
+                      />
+                      {!unlocked && (
+                        <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-[#5C4D44] p-0.5 text-white">
+                          <Lock size={9} />
+                        </span>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-black text-[#4A3728]">{c.name}</div>
+                      <div className="text-[10px] font-bold text-[#8C7A6B]">
+                        {!unlocked ? `需 ${c.price.toLocaleString()} 招募` : active ? '陪伴中 ✓' : '點擊陪伴'}
+                      </div>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== FORMAL WORK RECEIPT SETTLEMENT MODAL ==================== */}
+      {settlement && (
+        <div
+          className="fade-in absolute inset-0 z-40 flex items-center justify-center bg-[#FFFDF6]/35 p-4 backdrop-blur-[3px]"
+          onClick={() => setSkipAnim(true)}
+        >
+          <div
+            className="voucher-slide-in relative flex max-h-[92%] w-full max-w-[348px] flex-col overflow-hidden"
+            onClick={(e) => {
+              e.stopPropagation()
+              setSkipAnim(true)
+            }}
+          >
+            {/* Official Hand-drawn Receipt Paper Container */}
+            <div
+              className="scroll-y relative rounded-3xl px-7 pb-6 pt-8 text-[#4A3728]"
+              style={{
+                backgroundImage: 'url(/assets/weeding/work_receipt.png)',
+                backgroundSize: '100% 100%',
+                backgroundRepeat: 'no-repeat',
+                filter: 'drop-shadow(0 10px 24px rgba(74,55,40,0.22))',
+              }}
+            >
+              {/* Official Work Complete Stamp */}
+              <img
+                src="/assets/weeding/work_complete_stamp.png"
+                alt="工作完成"
+                className={`${skipAnim ? '' : 'stamp-slam'} pointer-events-none absolute right-5 top-5 h-20 w-20 object-contain`}
+                style={skipAnim ? { transform: 'rotate(-10deg)' } : { animationDelay: '0.62s' }}
+              />
+
+              <div className="pr-14">
+                <div className="text-[10px] font-black tracking-[0.2em] text-[#9A7E6B]">除草草原・今日工資</div>
+                <h3 className="mt-0.5 text-xl font-black text-[#4A3728]">工作完成！</h3>
+              </div>
+
+              <div className="my-2.5 border-t border-dashed border-[#CBB092]" />
+
+              <div className="space-y-1.5 text-xs">
+                <div className="flex justify-between font-bold text-[#7A6352]">
+                  <span>普通雜草</span>
+                  <span className="font-black text-[#4A3728]">× {settlement.weedCount} 叢</span>
+                </div>
+                <div className="flex justify-between font-bold text-[#7A6352]">
+                  <span>稀有四葉草</span>
+                  <span className="font-black text-[#B4690E]">× {settlement.cloverCount} 株</span>
+                </div>
+                <div className="flex justify-between font-bold text-[#7A6352]">
+                  <span>意外小驚喜</span>
+                  <span className="font-black text-[#B84A63]">× {settlement.surpriseCount} 次</span>
+                </div>
+              </div>
+
+              <div className="my-2.5 border-t border-dashed border-[#CBB092]" />
+
+              <div className="space-y-1 text-xs">
+                <div className="flex justify-between font-bold text-[#7A6352]">
+                  <span>基本工資</span>
+                  <span className="font-black text-[#4A3728]">+{settlement.baseTotal}</span>
+                </div>
+                <div className="flex justify-between font-bold text-[#2F6834]">
+                  <span>除草檢定加成（+{bonusPct}%）</span>
+                  <span className="font-black">+{settlement.bonusCoins}</span>
+                </div>
+                <div className="flex items-baseline justify-between pt-1">
+                  <span className="text-sm font-black text-[#4A3728]">實領報酬</span>
+                  <span className="text-2xl font-black tabular-nums text-[#B45E14]">👝 +{receiptCoins}</span>
+                </div>
+              </div>
+
+              {/* Newly Discovered Collectibles in this round */}
+              {settlement.foundCollectibles.length > 0 && (
+                <div className="mt-3 rounded-2xl border border-[#DFC7AE] bg-[#FFFDF7]/85 p-2.5">
+                  <div className="mb-1.5 text-[11px] font-black text-[#6B4E3D]">本次新增收藏品</div>
+                  <div className="flex flex-wrap gap-2">
+                    {settlement.foundCollectibles.map((fc, idx) => {
+                      const def = getCollectibleDef(fc.id)
+                      return (
+                        <div key={`${fc.id}-${idx}`} className="flex items-center gap-1.5 rounded-xl border border-[#E8D5C4] bg-white px-2 py-1">
+                          <img src={def.img} alt={def.name} className="h-6 w-6 object-contain" />
+                          <span className="text-[10px] font-black text-[#4A3728]">{def.name}</span>
+                          {fc.isNew && <span className="rounded-full bg-[#DF6589] px-1 text-[8px] font-black text-white">NEW</span>}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Context-aware Action Buttons */}
+              <div className="mt-4 space-y-2">
+                {MAX_DAILY_ROUNDS - store.dailyCompleted > 0 ? (
+                  <button
+                    onClick={startNewFormalJob}
+                    className="btn-3d btn-grass w-full !rounded-2xl !border-2 !border-b-4 !border-[#4C7A4F] py-2.5 text-sm"
+                  >
+                    再接一份工作（今日剩餘 {MAX_DAILY_ROUNDS - store.dailyCompleted} 次）
+                  </button>
+                ) : (
+                  <button
+                    onClick={enterLeisureWalk}
+                    className="btn-3d btn-grass w-full !rounded-2xl !border-2 !border-b-4 !border-[#4C7A4F] py-2.5 text-sm"
+                  >
+                    🌿 悠閒散步（不限次數）
+                  </button>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  {onGoRoom ? (
+                    <button
+                      onClick={() => {
+                        sfx.click()
+                        onGoRoom()
+                      }}
+                      className="btn-3d btn-pink !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2 text-xs"
+                    >
+                      回我的小屋
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        sfx.click()
+                        onGoMap()
+                      }}
+                      className="btn-3d btn-pink !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2 text-xs"
+                    >
+                      前往委託板
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      sfx.click()
+                      onBack()
+                    }}
+                    className="btn-3d btn-butter !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2 text-xs"
+                  >
+                    返回生活村
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== LEISURE WALK COMPLETE MODAL (No wage claim!) ==================== */}
+      {leisureDone && (
+        <div className="fade-in absolute inset-0 z-40 flex items-center justify-center bg-[#FFFDF6]/35 p-5 backdrop-blur-[3px]">
+          <div className="voucher-slide-in reward-voucher w-full max-w-[310px] p-2">
+            <div className="rounded-[1.1rem] border-[1.5px] border-dashed border-[#D6BA9E] px-5 py-5 text-center">
+              <img
+                src="/assets/weeding/clover_plain.png"
+                alt="四葉草"
+                className="mx-auto mb-2 h-14 w-14 object-contain"
+              />
+              <h3 className="text-lg font-black text-[#4A3728]">草原散步好舒心！</h3>
+              <p className="mt-1.5 text-xs font-bold leading-relaxed text-[#7A6352]">
+                今天也辛苦了！要不要在草原上再走一圈呢？（悠閒散步模式不發放正式工資）
               </p>
-              <div className="mt-5 grid grid-cols-2 gap-2.5">
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button
+                  onClick={enterLeisureWalk}
+                  className="btn-3d btn-grass !rounded-2xl !border-2 !border-b-4 !border-[#4C7A4F] py-2.5 text-xs"
+                >
+                  再走一圈
+                </button>
                 <button
                   onClick={() => {
                     sfx.click()
                     onBack()
                   }}
                   className="btn-3d btn-butter !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2.5 text-xs"
-                >
-                  返回生活村
-                </button>
-                <button
-                  onClick={() => {
-                    sfx.click()
-                    onGoMap()
-                  }}
-                  className="btn-3d btn-pink !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2.5 text-xs"
-                >
-                  前往委託板 ▶
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : (
-          /* 4x3 Interactive Grass Field Card */
-          <div className="w-full space-y-2.5">
-            {/* Surprise / Clover feedback toast slot */}
-            <div className="flex min-h-[28px] items-center justify-center">
-              {bannerText ? (
-                <span className="fade-in rounded-full border border-[#D8A93A] bg-[#FFF4CC] px-3.5 py-1 text-xs font-black text-[#7A4B11] shadow-sm">
-                  {bannerText}
-                </span>
-              ) : (
-                <span className="text-xs font-bold text-[#6E7F65]">輕點草叢拔除雜草，尋找閃亮四葉草吧！</span>
-              )}
-            </div>
-
-            <div className="rounded-3xl border-[3px] border-[#78A66E] bg-gradient-to-b from-[#DDF3D4] to-[#C6E8B8] p-3 shadow-inner">
-              <div className="grid grid-cols-4 gap-2">
-                {pulled.map((res, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    disabled={!!res || !!summary}
-                    onClick={() => pullTuft(idx)}
-                    className={`relative flex h-24 flex-col items-center justify-center rounded-2xl border-2 transition-all ${
-                      res
-                        ? res.kind === 'clover'
-                          ? 'border-[#E6B84C] bg-[#FFF9DB]/95'
-                          : res.kind === 'surprise'
-                            ? 'border-[#E59CB4] bg-[#FFF0F5]/95'
-                            : 'border-[#B9D6AE] bg-[#EDF8E8]/85'
-                        : 'border-[#78A66E] border-b-4 bg-[#F7FDF3] active:translate-y-1 active:border-b-2'
-                    }`}
-                  >
-                    {!res ? (
-                      <GrassTuftSvg variant={idx} />
-                    ) : (
-                      <div className="star-pop flex flex-col items-center justify-center">
-                        <PulledIconSvg kind={res.kind} />
-                        <span
-                          className={`mt-0.5 text-xs font-black ${
-                            res.kind === 'clover'
-                              ? 'text-[#B4690E]'
-                              : res.kind === 'surprise'
-                                ? 'text-[#B84A63]'
-                                : 'text-[#3B733F]'
-                          }`}
-                        >
-                          +{res.coins}
-                        </span>
-                      </div>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Work Settlement Paper Slip Modal */}
-      {summary && (
-        <div className="fade-in absolute inset-0 z-40 flex items-center justify-center bg-black/45 p-5 backdrop-blur-[1px]">
-          <div className="voucher-slide-in reward-voucher w-full max-w-[330px] p-2">
-            <div className="rounded-[1.1rem] border-[1.5px] border-dashed border-[#D6BA9E] px-4 py-4">
-              <div className="text-center">
-                <div className="text-[10px] font-black tracking-[0.2em] text-[#9A7E6B]">除草草原・今日工資</div>
-                <h3 className="mt-0.5 text-xl font-black text-[#4A3728]">打工結算小紙條</h3>
-              </div>
-
-              <div className="my-2.5 border-t border-dashed border-[#D6BA9E]" />
-
-              <div className="space-y-1.5 text-xs">
-                <div className="flex justify-between font-bold text-[#7A6352]">
-                  <span>一般雜草</span>
-                  <span className="font-black text-[#4A3728]">× {summary.weedCount} 叢</span>
-                </div>
-                <div className="flex justify-between font-bold text-[#7A6352]">
-                  <span>稀有四葉草</span>
-                  <span className="font-black text-[#B4690E]">× {summary.cloverCount} 株</span>
-                </div>
-                <div className="flex justify-between font-bold text-[#7A6352]">
-                  <span>意外小驚喜</span>
-                  <span className="font-black text-[#B84A63]">× {summary.surpriseCount} 次</span>
-                </div>
-              </div>
-
-              <div className="my-2.5 border-t border-dashed border-[#D6BA9E]" />
-
-              <div className="space-y-1 text-xs">
-                <div className="flex justify-between font-bold text-[#7A6352]">
-                  <span>基本工資</span>
-                  <span className="font-black text-[#4A3728]">+{summary.baseTotal}</span>
-                </div>
-                {bonusPct > 0 && (
-                  <div className="flex justify-between font-bold text-[#2F6834]">
-                    <span>除草檢定加成（+{bonusPct}%）</span>
-                    <span className="font-black">+{summary.bonusCoins}</span>
-                  </div>
-                )}
-                <div className="flex items-baseline justify-between pt-1">
-                  <span className="text-sm font-black text-[#4A3728]">實領報酬</span>
-                  <span className="text-xl font-black text-[#B45E14]">👝 +{summary.grandTotal}</span>
-                </div>
-              </div>
-
-              <div className="mt-4 grid grid-cols-1 gap-2">
-                {remaining > 0 && (
-                  <button
-                    onClick={startNextRound}
-                    className="btn-3d btn-grass w-full !rounded-2xl !border-2 !border-b-4 !border-[#4C7A4F] py-2.5 text-sm"
-                  >
-                    再拔一輪（今日剩餘 {remaining} 次）
-                  </button>
-                )}
-                <button
-                  onClick={() => {
-                    sfx.click()
-                    onBack()
-                  }}
-                  className="btn-3d btn-butter w-full !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2.5 text-sm"
                 >
                   返回生活村
                 </button>
