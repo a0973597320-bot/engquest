@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Lock, Pencil } from 'lucide-react'
-import { CHARACTERS, STARTER_CHARACTERS, isCharacterId } from '../data/characters'
+import { CHARACTERS, STARTER_CHARACTERS, getCharacter, isCharacterId } from '../data/characters'
 import type { CharacterId } from '../types'
 import { sfx } from '../utils/sfx'
 import AvatarBadge from '../components/AvatarBadge'
@@ -29,10 +29,11 @@ export default function CharacterForm({
 
   const allowedIds = onboarding ? STARTER_CHARACTERS : (unlockedIds ?? STARTER_CHARACTERS)
   const list = CHARACTERS.filter((c) => allowedIds.includes(c.id))
+  const selectedChar = getCharacter(avatar)
   const lockedPreview = CHARACTERS.filter((c) => !STARTER_CHARACTERS.includes(c.id))
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-3.5 pb-1">
       {!hideHeader && (
         <div className="text-center">
           <h2 className="text-xl font-black text-ink">{title}</h2>
@@ -47,42 +48,49 @@ export default function CharacterForm({
           maxLength={12}
           onChange={(e) => setName(e.target.value)}
           placeholder="請輸入你的名字（如：除草新人）"
-          className="card-paper w-full !rounded-full py-3 pl-4 pr-11 text-base font-black outline-none focus:ring-2 focus:ring-pink-300"
+          className="card-paper w-full !rounded-full py-2.5 pl-4 pr-11 text-base font-black outline-none focus:ring-2 focus:ring-pink-300"
         />
         <Pencil size={17} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-ink2" />
       </div>
 
-      <div className="space-y-2">
+      {/* 初始御三家：橫排 3 欄精巧卡片 + 下方技能預覽欄 */}
+      <div className="space-y-2.5">
         <div className="px-1 text-xs font-black text-ink2">
           {onboarding ? '✨ 選擇你的初始討伐夥伴（免費）' : '選擇已解鎖的出戰夥伴'}
         </div>
-        {list.map((c) => {
-          const on = avatar === c.id
-          return (
-            <button
-              key={c.id}
-              onClick={() => { sfx.click(); setAvatar(c.id) }}
-              className={`card-paper flex w-full items-center gap-3 p-2.5 text-left transition active:scale-[.98] ${
-                on ? 'ring-2 ring-pink-400' : 'opacity-90'
-              }`}
-              style={on ? { borderColor: '#D9849F' } : undefined}
-            >
-              <AvatarBadge id={c.id} size={50} />
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-sm font-black text-ink">{c.name}</span>
-                  <span className="chip">{c.skillName}</span>
-                </div>
-                <p className="mt-0.5 text-[11px] leading-snug text-ink2">{c.skillDesc}</p>
-              </div>
-              {on && (
-                <span className="btn-pink shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-black">
-                  已選 ✓
-                </span>
-              )}
-            </button>
-          )
-        })}
+
+        <div className="grid grid-cols-3 gap-2.5">
+          {list.map((c) => {
+            const on = avatar === c.id
+            return (
+              <button
+                key={c.id}
+                onClick={() => { sfx.click(); setAvatar(c.id) }}
+                className={`card-paper relative flex flex-col items-center gap-1.5 p-2.5 text-center transition active:scale-95 ${
+                  on ? 'ring-2 ring-pink-400' : 'opacity-85'
+                }`}
+                style={on ? { borderColor: '#D9849F' } : undefined}
+              >
+                {on && (
+                  <span className="btn-pink absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-[#6B4E3D] text-[10px] font-black shadow-sm">
+                    ✓
+                  </span>
+                )}
+                <AvatarBadge id={c.id} size={52} />
+                <span className="text-xs font-black text-ink">{c.name}</span>
+              </button>
+            )
+          })}
+        </div>
+
+        {/* 當前選擇技能預覽欄 */}
+        <div className="rounded-2xl border-2 border-[#E8D5C4] bg-amber-400/10 px-3.5 py-2.5 text-center">
+          <div className="flex items-center justify-center gap-1.5 text-xs font-black text-ink">
+            <span>{selectedChar.name}</span>
+            <span className="chip">{selectedChar.skillName}</span>
+          </div>
+          <p className="mt-1 text-xs font-bold text-ink2">{selectedChar.skillDesc}</p>
+        </div>
       </div>
 
       {onboarding && (
@@ -90,7 +98,7 @@ export default function CharacterForm({
           <div className="mb-1.5 flex justify-center gap-2">
             {lockedPreview.map((c) => (
               <div key={c.id} className="relative">
-                <AvatarBadge id={c.id} size={36} className="opacity-65 grayscale" />
+                <AvatarBadge id={c.id} size={34} className="opacity-65 grayscale" />
                 <span className="absolute -bottom-1 -right-1 rounded-full bg-[#5C4D44] p-0.5 text-white">
                   <Lock size={8} />
                 </span>
@@ -106,7 +114,7 @@ export default function CharacterForm({
       <button
         disabled={!name.trim()}
         onClick={() => onSave({ nickname: name.trim(), avatar })}
-        className="btn-3d btn-pink w-full !rounded-full py-3.5 text-base shadow-md"
+        className="btn-3d btn-pink mb-2 w-full !rounded-full !border-2 !border-b-4 !border-[#6B4E3D] py-3.5 text-base shadow-md"
       >
         {submitLabel}
       </button>

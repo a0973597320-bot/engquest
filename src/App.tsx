@@ -102,7 +102,7 @@ function Shell() {
   const { save, profileId, cloudUserId } = g
   const [tab, setTab] = useState<Tab>('map')
   const [battle, setBattle] = useState<{ cfg: BattleConfig; key: number } | null>(null)
-  const [battleReturnSeq, setBattleReturnSeq] = useState(0)
+  const [pendingMomongaCheck, setPendingMomongaCheck] = useState(false)
 
   useEffect(() => {
     bgm.setInBattle(!!battle)
@@ -122,13 +122,13 @@ function Shell() {
   if (!save.profile)
     return (
       <div className="scroll-y h-full bg-rpg pb-6">
-        <div className="h-52 w-full overflow-hidden">
+        <div className="aspect-[10/7] w-full overflow-hidden">
           <img src="/assets/scenes/reception_counter.png" alt="任務受理處" className="h-full w-full object-cover object-top" />
         </div>
-        <div className="relative z-10 -mt-6 px-3.5">
+        <div className="relative z-10 -mt-3 px-3.5 safe-b">
           <div className="notebook-card px-4 pb-5 pt-6">
             <div className="-mt-10 mb-4 flex justify-center">
-              <span className="btn-butter rounded-full border-2 px-5 py-1.5 text-base font-black shadow-sm">🎀 領取討伐證</span>
+              <span className="btn-butter rounded-full border-2 border-[#6B4E3D] px-5 py-1.5 text-base font-black shadow-sm">領取討伐證</span>
             </div>
             <CharacterForm
               title="領取討伐證"
@@ -157,7 +157,7 @@ function Shell() {
         config={battle.cfg}
         onExit={() => {
           setBattle(null)
-          setBattleReturnSeq((n) => n + 1)
+          setPendingMomongaCheck(true)
         }}
         onRetry={() => setBattle({ cfg: battle.cfg, key: battle.key + 1 })}
       />
@@ -168,7 +168,14 @@ function Shell() {
   return (
     <div className="flex h-full flex-col bg-rpg">
       <div className="min-h-0 flex-1">
-        {tab === 'map' && <MapScreen onStart={start} battleReturnSeq={battleReturnSeq} onGoShop={() => setTab('shop')} />}
+        {tab === 'map' && (
+          <MapScreen
+            onStart={start}
+            shouldRollMomonga={pendingMomongaCheck}
+            onMomongaChecked={() => setPendingMomongaCheck(false)}
+            onGoShop={() => setTab('shop')}
+          />
+        )}
         {tab === 'mistakes' && <MistakesScreen onStart={start} />}
         {tab === 'shop' && <ShopScreen />}
         {tab === 'settings' && <SettingsScreen />}

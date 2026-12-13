@@ -28,7 +28,7 @@ export const CHARACTERS: CharacterDef[] = [
     flipInBattle: true,
     price: 0,
     skillName: '緊張但勇敢',
-    skillDesc: '答錯時 30% 機率閃避扣血，跳出「わァ…躲開了！」',
+    skillDesc: '答錯時 30% 機率閃避扣血',
     shortBadge: '30% 閃避扣血',
     quotes: {
       attack: ['ヤー！', 'フ！', 'わァ…！'],
@@ -44,7 +44,7 @@ export const CHARACTERS: CharacterDef[] = [
     flipInBattle: true,
     price: 0,
     skillName: 'なんとかなれー！',
-    skillDesc: '每場戰鬥免費提供 1 次提示（不扣道具也不扣血）',
+    skillDesc: '每場戰鬥免費提供 1 次提示',
     shortBadge: '每場免費提示 ×1',
     quotes: {
       attack: ['なんとかなれー！', '衝啊!!'],

@@ -108,11 +108,11 @@ export default function AuthScreen({ onPick }: { onPick: (profileId: string, clo
           {isPastel ? '🌸' : '🌃'}
         </button>
 
-        {/* 底部草地區懸浮立體粉紅膠囊大按鈕 */}
-        <div className="absolute inset-x-0 bottom-0 z-10 px-6 pb-8 pt-6 safe-b">
+        {/* 底部草地區懸浮置中立體粉紅膠囊大按鈕 */}
+        <div className="absolute inset-x-0 bottom-8 z-10 flex justify-center px-4 safe-b">
           <button
             onClick={enterReception}
-            className="btn-3d btn-pink w-full !rounded-full py-4 text-lg tracking-wide shadow-xl"
+            className="btn-3d btn-pink mx-auto w-[78%] max-w-[300px] !rounded-full !border-2 !border-b-4 !border-[#6B4E3D] py-3.5 text-base tracking-wide shadow-xl"
           >
             {profiles.length > 0 ? '繼續冒險・打開討伐證 ▶' : '前往領取討伐證 ▶'}
           </button>
@@ -124,8 +124,8 @@ export default function AuthScreen({ onPick }: { onPick: (profileId: string, clo
   /* ========== Stage 2: 任務受理處（領取討伐證與切換存檔） ========== */
   return (
     <div className="fade-in scroll-y h-full bg-rpg pb-6">
-      {/* 頂部只裁切上半部約 48% 任務受理處木造攤位與盔甲先生櫃檯 */}
-      <div className="relative h-56 w-full overflow-hidden">
+      {/* 頂部完整露出上半部 52.5% 任務受理處木頭櫃檯、盔甲先生、小吉伊與討伐證印章 */}
+      <div className="relative aspect-[10/7] w-full overflow-hidden">
         <img
           src="/assets/scenes/reception_counter.png"
           alt="任務受理處"
@@ -147,13 +147,13 @@ export default function AuthScreen({ onPick }: { onPick: (profileId: string, clo
         </button>
       </div>
 
-      {/* 下半部無縫銜接手繪風奶油手帳紙卡片 */}
-      <div className="relative z-10 -mt-6 px-3.5">
+      {/* 下半部自然銜接在桌布邊緣下方 */}
+      <div className="relative z-10 -mt-3 px-3.5 safe-b">
         <div className="notebook-card px-4 pb-5 pt-6">
-          {/* 緞帶小標題 */}
+          {/* 暖棕描邊標題小牌（無多餘蝴蝶結） */}
           <div className="-mt-10 mb-4 flex justify-center">
-            <span className="btn-butter rounded-full border-2 px-5 py-1.5 text-base font-black shadow-sm">
-              {creating ? '🎀 領取討伐證' : '🪪 選擇討伐證'}
+            <span className="btn-butter rounded-full border-2 border-[#6B4E3D] px-5 py-1.5 text-base font-black shadow-sm">
+              {creating ? '領取討伐證' : '選擇討伐證'}
             </span>
           </div>
 

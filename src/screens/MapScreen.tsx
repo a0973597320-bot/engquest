@@ -37,9 +37,18 @@ const TOEIC_SCENES = [
 ]
 
 const PIN_COLORS = ['#F48FB1', '#81D4FA', '#FFD54F', '#A5D6A7', '#CE93D8']
-const MOMONGA_COOLDOWN_MS = 5 * 60 * 1000
 
-export default function MapScreen({ onStart, battleReturnSeq = 0, onGoShop }: { onStart: (c: BattleConfig) => void; battleReturnSeq?: number; onGoShop?: () => void }) {
+export default function MapScreen({
+  onStart,
+  shouldRollMomonga = false,
+  onMomongaChecked,
+  onGoShop,
+}: {
+  onStart: (c: BattleConfig) => void
+  shouldRollMomonga?: boolean
+  onMomongaChecked?: () => void
+  onGoShop?: () => void
+}) {
   const g = useGame()
   const { save, content, profileId } = g
   const [codexTab, setCodexTab] = useState<'words' | 'certs' | null>(null)
@@ -61,24 +70,25 @@ export default function MapScreen({ onStart, battleReturnSeq = 0, onGoShop }: { 
   const equippedWeaponId = save.equippedWeapon ?? 'wood'
   const equippedWeapon = WEAPON_INFO[equippedWeaponId]
 
+  // Momonga surprise raid: ONLY rolls when returning from a battle (never on mount/refresh/tab switch).
+  // Rules: max 1 per day, at least 4 battles between triggers, 15% chance.
   useEffect(() => {
-    const firstKey = `engquest_momonga_seen_v1_${profileId}`
-    const cdKey = `engquest_momonga_cd_${profileId}`
-    const now = Date.now()
-    if (!localStorage.getItem(firstKey)) {
-      localStorage.setItem(firstKey, '1')
-      localStorage.setItem(cdKey, String(now))
+    if (!shouldRollMomonga) return
+    onMomongaChecked?.()
+    const dayKey = `engquest_momonga_day_${profileId}`
+    const gapKey = `engquest_momonga_gap_${profileId}`
+    const today = todayStr()
+    const nextGap = Number(localStorage.getItem(gapKey) || '0') + 1
+    localStorage.setItem(gapKey, String(nextGap))
+
+    if (localStorage.getItem(dayKey) === today) return
+    if (nextGap < 4) return
+    if (Math.random() < 0.15) {
+      localStorage.setItem(dayKey, today)
+      localStorage.setItem(gapKey, '0')
       setShowMomonga(true)
-      return
     }
-    if (battleReturnSeq > 0) {
-      const last = Number(localStorage.getItem(cdKey) || '0')
-      if (now - last >= MOMONGA_COOLDOWN_MS && Math.random() < 0.3) {
-        localStorage.setItem(cdKey, String(now))
-        setShowMomonga(true)
-      }
-    }
-  }, [battleReturnSeq, profileId])
+  }, [shouldRollMomonga, onMomongaChecked, profileId])
 
   const chapterOpen = (i: number) => i === 0 || (save.stars[chapters[i - 1].id]?.[4] ?? 0) > 0
   const stageOpen = (c: Chapter, i: number, s: number) => chapterOpen(i) && (s === 1 || (save.stars[c.id]?.[s - 2] ?? 0) > 0)
