@@ -116,7 +116,7 @@ export function getCollectibleDef(id: CollectibleId): CollectibleDef {
   return COLLECTIBLE_MAP.get(id) ?? GRASSLAND_COLLECTIBLES[0]
 }
 
-/** Exact daily character sprite paths in public/assets/characters/daily/ */
+/** Daily character sprite paths (room daytime, casual interactions) */
 export const DAILY_CHAR_IMG: Record<CharacterId, string> = {
   chiikawa: '/assets/characters/daily/chiikawa_daily.png',
   hachiware: '/assets/characters/daily/hachiware_daily.png',
@@ -126,6 +126,30 @@ export const DAILY_CHAR_IMG: Record<CharacterId, string> = {
   shisa: '/assets/characters/daily/shisa_daily.png',
   kurimanju: '/assets/characters/daily/kurimanju_daily.png',
   furuhonya: '/assets/characters/daily/furuhonya_daily.png',
+}
+
+/** Weeding pose sprite paths (rakko & furuhonya safely fall back to daily sprites) */
+export const WEEDING_CHAR_IMG: Record<CharacterId, string> = {
+  chiikawa: '/assets/characters/weeding/chiikawa_weeding.png',
+  hachiware: '/assets/characters/weeding/hachiware_weeding.png',
+  usagi: '/assets/characters/weeding/usagi_weeding.png',
+  momonga: '/assets/characters/weeding/momonga_weeding.png',
+  kurimanju: '/assets/characters/weeding/kurimanju_weeding.png',
+  shisa: '/assets/characters/weeding/shisa_weeding.png',
+  rakko: DAILY_CHAR_IMG.rakko,
+  furuhonya: DAILY_CHAR_IMG.furuhonya,
+}
+
+/** Sleeping pose sprite paths for room night mode (rakko & furuhonya safely fall back to daily sprites) */
+export const SLEEP_CHAR_IMG: Record<CharacterId, string> = {
+  chiikawa: '/assets/characters/sleep/chiikawa_sleep.png',
+  hachiware: '/assets/characters/sleep/hachiware_sleep.png',
+  usagi: '/assets/characters/sleep/usagi_sleep.png',
+  momonga: '/assets/characters/sleep/momonga_sleep.png',
+  kurimanju: '/assets/characters/sleep/kurimanju_sleep.png',
+  shisa: '/assets/characters/sleep/shisa_sleep.png',
+  rakko: DAILY_CHAR_IMG.rakko,
+  furuhonya: DAILY_CHAR_IMG.furuhonya,
 }
 
 /** Non-overlapping natural meadow anchor positions (% of 9:16 scene container).

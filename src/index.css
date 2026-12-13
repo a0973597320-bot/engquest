@@ -495,8 +495,14 @@ input { font-family: inherit; }
 }
 .collectible-fly { animation: collectible-fly 1.15s cubic-bezier(.22, 1, .36, 1) forwards; pointer-events: none; }
 
+@keyframes sleep-breathe {
+  0%, 100% { transform: scaleX(1) scaleY(1); }
+  50% { transform: scaleX(1.03) scaleY(0.975); }
+}
+.sleep-breathe { animation: sleep-breathe 3.6s ease-in-out infinite; transform-origin: center bottom; }
+
 @media (prefers-reduced-motion: reduce) {
-  .grass-sway, .grass-sway-breeze, .soft-float, .petal-drift { animation: none !important; }
+  .grass-sway, .grass-sway-breeze, .soft-float, .petal-drift, .sleep-breathe { animation: none !important; }
 }
 
 

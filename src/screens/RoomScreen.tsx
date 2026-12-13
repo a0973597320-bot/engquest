@@ -6,7 +6,7 @@ import { CHARACTERS, STARTER_CHARACTERS, getCharacter } from '../data/characters
 import { todayStr } from '../utils/storage'
 import AvatarBadge from '../components/AvatarBadge'
 import { sfx } from '../utils/sfx'
-import { GRASSLAND_COLLECTIBLES, readWeedingStore, type CollectibleDef } from '../utils/weedingStore'
+import { DAILY_CHAR_IMG, GRASSLAND_COLLECTIBLES, SLEEP_CHAR_IMG, readWeedingStore, type CollectibleDef } from '../utils/weedingStore'
 
 type RoomThemeId = 'wood' | 'sky' | 'pink' | 'pudding'
 type DrawerTab = 'theme' | 'visitors' | 'collection' | null
@@ -15,16 +15,17 @@ interface RoomThemeDef {
   id: RoomThemeId
   name: string
   img: string
+  nightImg: string
   price: number
   desc: string
   tag: string
 }
 
 const ROOM_THEMES: RoomThemeDef[] = [
-  { id: 'wood', name: '初始木質風', img: '/assets/scenes/room_wood.png', price: 0, desc: '溫暖的原木地板與小書桌，最放鬆的起點。', tag: '免費預設' },
-  { id: 'sky', name: '小八天空風', img: '/assets/scenes/room_sky.jpg', price: 2500, desc: '清爽藍白配色配溫馨書架，彷彿來到小八的家。', tag: '小八推薦' },
-  { id: 'pink', name: '吉伊卡哇粉色風', img: '/assets/scenes/room_pink.jpg', price: 3500, desc: '軟綿綿櫻花粉與可愛抱枕，療癒感滿分！', tag: '人氣款式' },
-  { id: 'pudding', name: '烏薩奇布丁風', img: '/assets/scenes/room_pudding.jpg', price: 4000, desc: '滿滿巨無霸布丁與焦糖奶油色，ヤハ！', tag: '特級豪華' },
+  { id: 'wood', name: '初始木質風', img: '/assets/scenes/room_wood.png', nightImg: '/assets/scenes/room_wood_night.png', price: 0, desc: '溫暖的原木地板與小書桌，最放鬆的起點。', tag: '免費預設' },
+  { id: 'sky', name: '小八天空風', img: '/assets/scenes/room_sky.jpg', nightImg: '/assets/scenes/room_sky_night.png', price: 2500, desc: '清爽藍白配色配溫馨書架，彷彿來到小八的家。', tag: '小八推薦' },
+  { id: 'pink', name: '吉伊卡哇粉色風', img: '/assets/scenes/room_pink.jpg', nightImg: '/assets/scenes/room_pink_night.png', price: 3500, desc: '軟綿綿櫻花粉與可愛抱枕，療癒感滿分！', tag: '人氣款式' },
+  { id: 'pudding', name: '烏薩奇布丁風', img: '/assets/scenes/room_pudding.jpg', nightImg: '/assets/scenes/room_pudding_night.png', price: 4000, desc: '滿滿巨無霸布丁與焦糖奶油色，ヤハ！', tag: '特級豪華' },
 ]
 
 interface RoomState {
@@ -153,11 +154,15 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
   }
 
   const tapPartner = (id: CharacterId) => {
-    triggerBounce(id)
-    const pool = ROOM_QUOTES[id] ?? ROOM_QUOTES.chiikawa
-    const idx = quoteCursor.current[id] ?? 0
-    quoteCursor.current[id] = idx + 1
-    showBubble(id, pool[idx % pool.length])
+    if (timeOfDay === 'day') triggerBounce(id)
+    if (timeOfDay === 'night') {
+      showBubble(id, '💤 呼呼…（安心地翻了個身）', 2200)
+    } else {
+      const pool = ROOM_QUOTES[id] ?? ROOM_QUOTES.chiikawa
+      const idx = quoteCursor.current[id] ?? 0
+      quoteCursor.current[id] = idx + 1
+      showBubble(id, pool[idx % pool.length])
+    }
 
     // Daily first greeting bonus (+10 coins, once per day)
     const today = todayStr()
@@ -178,7 +183,7 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
     setTimeOfDay(next)
     sfx.heal()
     activeVisitors.forEach((id) => {
-      triggerBounce(id)
+      if (next === 'day') triggerBounce(id)
       showBubble(id, next === 'night' ? '💤 晚安…今天辛苦了！' : '☀️ 早安！今天也一起加油！', 2200)
     })
   }
@@ -258,33 +263,41 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden select-none">
-      {/* Full-room background image */}
+      {/* Full-room background image with smooth day/night cross-fade */}
       <img
         src={activeTheme.img}
         alt={activeTheme.name}
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-all duration-500"
+        className={`pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500 ${
+          timeOfDay === 'day' ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
+      <img
+        src={activeTheme.nightImg}
+        alt={`${activeTheme.name}（夜晚）`}
+        className={`pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500 ${
+          timeOfDay === 'night' ? 'opacity-100' : 'opacity-0'
+        }`}
       />
 
-      {/* Day / Night Lighting Overlay */}
-      {timeOfDay === 'night' && (
-        <>
-          <div className="pointer-events-none absolute inset-0 bg-[#1A1336]/42 transition-opacity duration-500" />
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                'radial-gradient(circle at 50% 62%, rgba(255, 224, 145, 0.28) 0%, rgba(255, 196, 105, 0.1) 42%, transparent 72%)',
-            }}
-          />
-          {/* Subtle starry sparkles in upper area */}
-          <div className="pointer-events-none absolute inset-x-0 top-12 h-32 opacity-75">
-            <span className="absolute left-[18%] top-4 text-xs text-amber-200 animate-pulse">✦</span>
-            <span className="absolute left-[76%] top-6 text-[10px] text-amber-100 animate-pulse">✦</span>
-            <span className="absolute left-[46%] top-2 text-[9px] text-sky-200 animate-pulse">✧</span>
-            <span className="absolute left-[86%] top-16 text-xs text-amber-200 animate-pulse">✧</span>
-          </div>
-        </>
-      )}
+      {/* Gentle Night Ambient Glow & Sparkles */}
+      <div
+        className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${
+          timeOfDay === 'night' ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 66%, rgba(255, 224, 145, 0.16) 0%, rgba(26, 19, 54, 0.18) 72%)',
+          }}
+        />
+        <div className="absolute inset-x-0 top-12 h-32 opacity-75">
+          <span className="absolute left-[18%] top-4 text-xs text-amber-200 animate-pulse">✦</span>
+          <span className="absolute left-[76%] top-6 text-[10px] text-amber-100 animate-pulse">✦</span>
+          <span className="absolute left-[46%] top-2 text-[9px] text-sky-200 animate-pulse">✧</span>
+        </div>
+      </div>
 
       {/* Top Compact Toolbar */}
       <div className="relative z-20 flex items-center justify-between gap-2 px-3 pt-3">
@@ -320,8 +333,8 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
         ) : null}
       </div>
 
-      {/* Room Floor Area: 1-2 Visiting Companions with Ground Shadows & Interactive Bubbles */}
-      <div className="relative z-10 flex flex-1 items-end justify-center pb-6">
+      {/* Room Floor / Cushion Area: 1-2 Visiting Companions (Daily in Day / Sleep in Night) */}
+      <div className={`relative z-10 flex flex-1 items-end justify-center transition-all duration-500 ${timeOfDay === 'night' ? 'pb-4' : 'pb-6'}`}>
         <div
           className={`flex w-full max-w-[340px] items-end px-4 ${
             activeVisitors.length === 1 ? 'justify-center' : 'justify-around'
@@ -330,8 +343,11 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
           {activeVisitors.map((cid, idx) => {
             const ch = getCharacter(cid)
             const bubble = bubbles[cid]
-            const statusText = IDLE_STATUSES[(idx * 2 + (timeOfDay === 'night' ? 0 : 1)) % IDLE_STATUSES.length]
-            const isBouncing = (bouncing[cid] ?? 0) > 0
+            const isNight = timeOfDay === 'night'
+            const statusText = isNight
+              ? idx % 2 === 0 ? '💤 Zzz…' : '💤 呼呼…'
+              : IDLE_STATUSES[(idx * 2 + 1) % IDLE_STATUSES.length]
+            const isBouncing = !isNight && (bouncing[cid] ?? 0) > 0
             return (
               <button
                 key={cid}
@@ -340,34 +356,50 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
                 className="relative flex flex-col items-center focus:outline-none"
                 aria-label={`與${ch.name}互動`}
               >
-                {/* Speech Bubble or Subtle Idle Status */}
+                {/* Speech Bubble or Gentle Idle / Sleep Status */}
                 {bubble ? (
                   <div className="speech-bubble fade-in pointer-events-none absolute -top-14 left-1/2 z-30 w-max max-w-[168px] -translate-x-1/2 px-3 py-1.5 text-center text-[11px] font-black leading-snug shadow-lg">
                     {bubble}
                   </div>
                 ) : (
-                  <div className="pointer-events-none mb-1 rounded-full border border-[#6B4E3D]/35 bg-[#FFFDF6]/90 px-2.5 py-0.5 text-[10px] font-black text-[#6B5344] shadow-sm">
+                  <div
+                    className={`pointer-events-none mb-1 rounded-full border px-2.5 py-0.5 text-[10px] font-black shadow-sm transition-colors duration-500 ${
+                      isNight
+                        ? 'border-amber-200/40 bg-[#261E46]/80 text-amber-100'
+                        : 'border-[#6B4E3D]/35 bg-[#FFFDF6]/90 text-[#6B5344]'
+                    }`}
+                  >
                     {statusText}
                   </div>
                 )}
 
-                {/* Character Sprite (no white square box!) */}
-                <div className={isBouncing ? 'hero-cheer' : 'soft-float'} style={{ animationDelay: `${idx * 0.6}s` }}>
-                  {ch.crop ? (
-                    <div className="sticker-outline flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-2 border-[#FFFDF6] bg-[#FFFDF6] shadow-md">
-                      <img src={ch.img} alt={ch.name} className="h-full w-full scale-110 object-cover object-center" />
-                    </div>
-                  ) : (
-                    <img
-                      src={ch.img}
-                      alt={ch.name}
-                      className="sticker-outline h-28 w-28 object-contain"
-                    />
-                  )}
+                {/* Cross-fading Daily (Day) & Sleep (Night) Sprites */}
+                <div
+                  className={`relative h-28 w-28 ${
+                    isNight ? 'sleep-breathe translate-y-1' : isBouncing ? 'hero-cheer' : 'soft-float'
+                  }`}
+                  style={!isNight ? { animationDelay: `${idx * 0.6}s` } : undefined}
+                >
+                  <img
+                    src={DAILY_CHAR_IMG[cid]}
+                    alt={ch.name}
+                    draggable={false}
+                    className={`sticker-outline absolute inset-0 h-full w-full object-contain transition-opacity duration-500 ${
+                      isNight ? 'opacity-0' : 'opacity-100'
+                    }`}
+                  />
+                  <img
+                    src={SLEEP_CHAR_IMG[cid]}
+                    alt={`${ch.name}睡覺中`}
+                    draggable={false}
+                    className={`sticker-outline absolute inset-0 h-full w-full object-contain transition-opacity duration-500 ${
+                      isNight ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  />
                 </div>
 
-                {/* Soft Elliptical Ground Shadow */}
-                <div className="ground-shadow -mt-2 h-3.5 w-20" />
+                {/* Soft Elliptical Ground Shadow snug beneath feet / cushion */}
+                <div className={`ground-shadow h-3.5 transition-all duration-500 ${isNight ? '-mt-2.5 w-24 opacity-85' : '-mt-2 w-20'}`} />
               </button>
             )
           })}

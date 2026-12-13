@@ -8,6 +8,7 @@ import {
   DAILY_CHAR_IMG,
   MAX_DAILY_ROUNDS,
   TOTAL_TUFTS,
+  WEEDING_CHAR_IMG,
   createFormalJob,
   generateTufts,
   getCollectibleDef,
@@ -687,12 +688,12 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
             </div>
           )}
           <img
-            src={DAILY_CHAR_IMG[companionId]}
+            src={WEEDING_CHAR_IMG[companionId]}
             alt={companionChar.name}
             draggable={false}
-            className={`sticker-outline h-24 w-24 object-contain ${companionBounce ? 'hero-cheer' : 'soft-float'}`}
+            className={`sticker-outline h-24 w-24 object-contain ${companionBounce ? 'hero-cheer' : ''}`}
           />
-          <div className="ground-shadow -mt-2 h-3 w-16" />
+          <div className="ground-shadow -mt-3 h-3 w-16" />
         </button>
 
         {/* ==================== 12 NATURALLY SCATTERED INTERACTIVE GRASS TUFTS ==================== */}
