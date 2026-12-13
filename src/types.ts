@@ -42,8 +42,8 @@ export interface Question {
   passageTitle?: string
   wordId?: string
   vtype?: 'zh2en' | 'en2zh' | 'listen'
-  /** Runtime map of option label -> { word, zh } for clickable distractor audio review */
-  optionWords?: Record<string, { word: string; zh: string }>
+  /** Runtime map of option label -> { word, zh, pos } for clickable distractor audio review */
+  optionWords?: Record<string, { word: string; zh: string; pos?: string }>
   chapterKey?: string
 }
 

@@ -249,9 +249,9 @@ export function buildVocabQuestion(w: VocabWord, pool: VocabWord[], type: VType)
   }
 
   const allChoiceWords = [w, ...pickedWords]
-  const optionWords: Record<string, { word: string; zh: string }> = {}
+  const optionWords: Record<string, { word: string; zh: string; pos?: string }> = {}
   for (const item of allChoiceWords) {
-    optionWords[text(item)] = { word: item.word, zh: item.zh }
+    optionWords[text(item)] = { word: item.word, zh: item.zh, pos: item.pos }
   }
 
   const options = shuffle(allChoiceWords.map(text))
@@ -344,3 +344,35 @@ export function modeLabel(m: Mode) {
   return m === 'noob' ? '🌿 日常討伐篇' : '📋 除草檢定＆特級委託'
 }
 export const SKILL_LABEL: Record<string, string> = { vocab: '單字', grammar: '文法', listening: '聽力', reading: '閱讀' }
+
+const POS_ZH_MAP: Record<string, string> = {
+  'n.': 'n. 名詞',
+  n: 'n. 名詞',
+  'v.': 'v. 動詞',
+  v: 'v. 動詞',
+  'adj.': 'adj. 形容詞',
+  adj: 'adj. 形容詞',
+  'adv.': 'adv. 副詞',
+  adv: 'adv. 副詞',
+  'prep.': 'prep. 介系詞',
+  prep: 'prep. 介系詞',
+  'conj.': 'conj. 連接詞',
+  conj: 'conj. 連接詞',
+  'pron.': 'pron. 代名詞',
+  pron: 'pron. 代名詞',
+  'int.': '感嘆詞',
+  'interj.': '感嘆詞',
+  'phr.': '片語',
+  phr: '片語',
+  'art.': 'art. 冠詞',
+  'aux.': 'aux. 助動詞',
+  'num.': 'num. 數詞',
+}
+
+export function formatPos(pos?: string): string {
+  if (!pos) return ''
+  const clean = pos.trim()
+  if (!clean) return ''
+  if (/[\u4e00-\u9fff]/.test(clean)) return clean
+  return POS_ZH_MAP[clean.toLowerCase()] ?? clean
+}

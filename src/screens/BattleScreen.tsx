@@ -3,7 +3,7 @@ import { Volume2, X } from 'lucide-react'
 import type { Chapter, ItemKey, Question, StageNo } from '../types'
 import { useGame, ITEM_INFO, WEAPON_INFO } from '../store/GameContext'
 import { getCharacter } from '../data/characters'
-import { VTYPES, buildBossDeck, buildVocabQuestion, fullSentence, isCorrect, shuffle } from '../engine/questions'
+import { VTYPES, buildBossDeck, buildVocabQuestion, formatPos, fullSentence, isCorrect, shuffle } from '../engine/questions'
 import QuestionView from '../components/QuestionView'
 import { Celebrate, ComboBadge, ComboStars, HachiwareCutIn, Hearts, HeroView, MonsterView, comboTier, getBossImage, type FxItem } from '../components/BattleFx'
 import { MIMIC_IDS, MONSTER_NAMES, isMonsterId } from '../components/ChiikawaMonsters'
@@ -769,7 +769,7 @@ export default function BattleScreen({
         const grammarParts = q.skill === 'grammar' && q.kind === 'choice' ? q.prompt.split(/_{2,}/) : null
         const showExplainBox = !(q.skill === 'vocab' && vocabObj)
 
-        // Resolve the 3 wrong options to { word, zh } for clickable TTS comparison
+        // Resolve the 3 wrong options to { word, zh, pos } for clickable TTS comparison
         // (strictly for on-the-spot comparison; never unlocks words or records mistakes)
         const distractorItems =
           q.kind === 'choice' && q.options
@@ -777,15 +777,20 @@ export default function BattleScreen({
                 .filter((opt) => opt !== q.answer)
                 .map((opt) => {
                   const mapped = q.optionWords?.[opt]
-                  if (mapped) return mapped
+                  if (mapped) {
+                    const fallbackPos =
+                      mapped.pos ||
+                      modePool.find((v) => v.word.toLowerCase() === mapped.word.toLowerCase())?.pos
+                    return { word: mapped.word, zh: mapped.zh, pos: fallbackPos }
+                  }
                   const byWord = modePool.find((v) => v.word.toLowerCase() === opt.trim().toLowerCase())
-                  if (byWord) return { word: byWord.word, zh: byWord.zh }
+                  if (byWord) return { word: byWord.word, zh: byWord.zh, pos: byWord.pos }
                   const byZh = modePool.find((v) => v.zh.trim() === opt.trim())
-                  if (byZh) return { word: byZh.word, zh: byZh.zh }
-                  if (/^[A-Za-z][A-Za-z\s'-]*$/.test(opt.trim())) return { word: opt.trim(), zh: '' }
+                  if (byZh) return { word: byZh.word, zh: byZh.zh, pos: byZh.pos }
+                  if (/^[A-Za-z][A-Za-z\s'-]*$/.test(opt.trim())) return { word: opt.trim(), zh: '', pos: undefined }
                   return null
                 })
-                .filter((x): x is { word: string; zh: string } => !!x)
+                .filter((x): x is { word: string; zh: string; pos: string | undefined } => x !== null)
             : []
 
         return (
@@ -810,7 +815,7 @@ export default function BattleScreen({
               {q.skill === 'vocab' && vocabObj && (
                 <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-sm">
                   <span className="font-black text-ink">{vocabObj.word}</span>
-                  <span className="chip">{vocabObj.pos}</span>
+                  <PosPill pos={vocabObj.pos} />
                   <span className="font-bold text-ink2">{vocabObj.zh}</span>
                 </div>
               )}
@@ -860,8 +865,9 @@ export default function BattleScreen({
                         }}
                         className="flex items-center justify-between gap-2 rounded-lg border border-white/15 bg-panel px-2.5 py-1.5 text-left transition active:scale-[0.98]"
                       >
-                        <div className="flex min-w-0 items-baseline gap-1.5">
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5">
                           <span className="shrink-0 text-xs font-black text-ink">{it.word}</span>
+                          {it.pos && <PosPill pos={it.pos} />}
                           {it.zh && <span className="truncate text-[11px] font-bold text-ink2">{it.zh}</span>}
                         </div>
                         <Volume2 size={13} className="shrink-0 text-sky-300" />
@@ -906,6 +912,30 @@ export default function BattleScreen({
       {revived > 0 && null}
       {dmgBonusCoins.current > 0 && null}
     </div>
+  )
+}
+
+function PosPill({ pos }: { pos?: string }) {
+  const label = formatPos(pos)
+  if (!label) return null
+  const key = (pos ?? '').trim().toLowerCase()
+  const palette =
+    key.startsWith('v')
+      ? { bg: '#FFEBD9', text: '#8A4B1F', border: '#F0C7A4' }
+      : key.startsWith('adj')
+        ? { bg: '#EFE6FB', text: '#5B3B8C', border: '#D4BFEF' }
+        : key.startsWith('adv')
+          ? { bg: '#E2F4E6', text: '#2A6434', border: '#B3DFBC' }
+          : key.startsWith('phr') || key.startsWith('prep') || key.startsWith('conj') || key.startsWith('pron')
+            ? { bg: '#FDE7EF', text: '#9A3F61', border: '#F2BDD0' }
+            : { bg: '#E4F1FA', text: '#2B5B7E', border: '#BBD9EE' }
+  return (
+    <span
+      className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-black leading-none"
+      style={{ backgroundColor: palette.bg, color: palette.text, borderColor: palette.border }}
+    >
+      {label}
+    </span>
   )
 }
 
