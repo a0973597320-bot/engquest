@@ -48,7 +48,7 @@ export function defaultSave(): Save {
       speechRate: 1.0,
       autoSkipStory: false,
       vibrate: true,
-      theme: 'dark',
+      theme: 'pastel',
     },
     mode: 'noob', updatedAt: 0,
   }

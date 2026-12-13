@@ -33,9 +33,9 @@ export default function App() {
   useEffect(() => {
     try {
       const t = localStorage.getItem('engquest_theme')
-      if (t === 'pastel' || t === 'dark') document.documentElement.dataset.theme = t
+      document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'pastel'
     } catch {
-      /* ignore */
+      document.documentElement.dataset.theme = 'pastel'
     }
     const unlock = () => {
       sfx.unlock()

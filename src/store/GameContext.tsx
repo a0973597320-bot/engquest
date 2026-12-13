@@ -129,7 +129,7 @@ export function GameProvider({ profileId, cloudUserId, onLogout, children }: { p
       volume: save.settings.bgmVolume ?? 0.4,
       track: save.settings.bgmTrack ?? 'pajama',
     })
-    const theme = save.settings.theme ?? 'dark'
+    const theme = save.settings.theme ?? 'pastel'
     document.documentElement.dataset.theme = theme
     try {
       localStorage.setItem('engquest_theme', theme)
