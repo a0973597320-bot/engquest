@@ -1,8 +1,10 @@
 import type { Chapter, Mode, VocabWord } from '../types'
 import { noobVocab } from './vocab/noob'
 import { noobBatch2 } from './vocab/noob_batch2'
+import { noobBatch3 } from './vocab/noob_batch3'
 import { toeicVocab } from './vocab/toeic'
 import { toeicBatch2 } from './vocab/toeic_batch2'
+import { toeicBatch3 } from './vocab/toeic_batch3'
 import { noob1 } from './chapters/noob1'
 import { noob2 } from './chapters/noob2'
 import { noob3 } from './chapters/noob3'
@@ -10,12 +12,19 @@ import { toeic1 } from './chapters/toeic1'
 import { toeic2 } from './chapters/toeic2'
 import { buildChapterFrom30, buildChaptersFromVocab } from './chapterBuilder'
 
-// Append-only built-in vocab (n1..n90 + n91..n300, t1..t60 + t61..t180)
-export const builtinVocab: VocabWord[] = [...noobVocab, ...noobBatch2, ...toeicVocab, ...toeicBatch2]
+// Append-only built-in vocab (n1..n420, t1..t240)
+export const builtinVocab: VocabWord[] = [
+  ...noobVocab,
+  ...noobBatch2,
+  ...noobBatch3,
+  ...toeicVocab,
+  ...toeicBatch2,
+  ...toeicBatch3,
+]
 
-// Append-only built-in chapters: existing noob1..3 & toeic1..2 untouched, followed by auto-built batch2 chapters
-const noobAutoChapters = buildChaptersFromVocab('noob', noobBatch2)
-const toeicAutoChapters = buildChaptersFromVocab('toeic', toeicBatch2)
+// Append-only built-in chapters: existing noob1..10 & toeic1..6 untouched, followed by batch3 chapters
+const noobAutoChapters = buildChaptersFromVocab('noob', [...noobBatch2, ...noobBatch3])
+const toeicAutoChapters = buildChaptersFromVocab('toeic', [...toeicBatch2, ...toeicBatch3])
 
 export const builtinChapters: Chapter[] = [
   noob1,

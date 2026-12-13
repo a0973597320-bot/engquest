@@ -24,10 +24,14 @@ const STAGE_RANGE: Record<number, [number, number]> = { 1: [0, 10], 2: [10, 20],
 
 function getBattleBg(mode: 'noob' | 'toeic', chapter: Chapter | undefined, isBig: boolean): string {
   if (mode === 'toeic') return '/assets/scenes/battle_exam.png'
+  if (chapter?.index === 11 || /海邊|島嶼/.test(chapter?.title ?? '')) return '/assets/scenes/battle_beach.png'
+  if (chapter?.index === 12 || /洞窟|蘑菇/.test(chapter?.title ?? '')) return '/assets/scenes/battle_cave.png'
+  if (chapter?.index === 13) return '/assets/scenes/battle_forest.png'
   if (
-    isBig ||
+    chapter?.index === 14 ||
     chapter?.index === 2 ||
     chapter?.index === 3 ||
+    isBig ||
     /夜|惡夢|怪歌聲|奇美拉|危險/.test(chapter?.title ?? '')
   ) {
     return '/assets/scenes/battle_night.png'
