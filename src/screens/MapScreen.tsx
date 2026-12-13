@@ -217,19 +217,6 @@ export default function MapScreen({
             </button>
           )}
 
-          {/* 除草檢定西裝考官橫幅 */}
-          {mode === 'toeic' && (
-            <div className="card-paper flex items-center gap-2.5 p-2.5">
-              <span className="avatar-cream flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden p-1">
-                <img src="/assets/characters/office_examiner.png" alt="西裝考官" className="h-full w-full object-contain" />
-              </span>
-              <div className="min-w-0 flex-1 text-xs">
-                <div className="font-black text-ink">📋 除草檢定＆特級委託考場</div>
-                <p className="mt-0.5 text-[11px] text-ink2">西裝考官：「專心作答，合格即可領取證書與高額報酬。」</p>
-              </div>
-            </div>
-          )}
-
           {/* ========== 世界觀木框委託牆（Diegetic Notice Board） ========== */}
           <div className="wood-board p-3 pt-4">
             {/* 頂部木牌招牌（帶左右圓釘） */}
@@ -240,21 +227,35 @@ export default function MapScreen({
                 <span className="h-2 w-2 rounded-full bg-[#FFE082] shadow-inner" />
               </div>
 
-              {/* 木牌風格模式切換器 */}
-              <div className="grid w-full grid-cols-2 gap-1.5 rounded-2xl bg-black/20 p-1">
+              {/* 統一邊框與厚度的模式切換器 */}
+              <div className="grid w-full grid-cols-2 gap-2 rounded-2xl bg-black/20 p-1.5">
                 <button
                   onClick={() => switchMode('noob')}
-                  className={`btn-3d py-1.5 text-xs ${mode === 'noob' ? 'btn-grass' : 'btn-ghost opacity-80'}`}
+                  className={`btn-3d !border-2 !border-b-2 py-1.5 text-xs ${
+                    mode === 'noob' ? 'btn-grass !border-[#6B4E3D]' : 'btn-ghost opacity-80'
+                  }`}
                 >
                   🌿 日常討伐篇
                 </button>
                 <button
                   onClick={() => switchMode('toeic')}
-                  className={`btn-3d py-1.5 text-xs ${mode === 'toeic' ? 'btn-sky' : 'btn-ghost opacity-80'}`}
+                  className={`btn-3d !border-2 !border-b-2 py-1.5 text-xs ${
+                    mode === 'toeic' ? 'btn-sky !border-[#6B4E3D]' : 'btn-ghost opacity-80'
+                  }`}
                 >
                   📋 除草檢定篇
                 </button>
               </div>
+
+              {/* 除草檢定篇精巧一行考場便條（置於木框內部，不推擠版面） */}
+              {mode === 'toeic' && (
+                <div className="flex w-full items-center gap-2 rounded-xl border border-[#D9C3AC] bg-[#FFFDF8]/95 px-2.5 py-1.5 text-[11px] text-[#5C4D44] shadow-sm">
+                  <span className="avatar-cream flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden p-0.5">
+                    <img src="/assets/characters/office_examiner.png" alt="西裝考官" className="h-full w-full object-contain" />
+                  </span>
+                  <span className="truncate font-bold">西裝考官：「專心作答，合格即可領取證書與高額報酬。」</span>
+                </div>
+              )}
             </div>
 
             {/* 2 欄格狀・釘在軟木塞牆上的奶油紙本委託單 */}
@@ -266,7 +267,7 @@ export default function MapScreen({
                 const cleared = starSum > 0 && st[4] > 0
                 const tilt = i % 2 === 0 ? '-rotate-[1.2deg]' : 'rotate-[1.2deg]'
                 const pinColor = PIN_COLORS[i % PIN_COLORS.length]
-                const bossThumb = getBossImage(c.big.emoji, true, false)
+                const slipThumb = c.id === 'toeic-1' ? '/assets/characters/armor_pochette.png' : getBossImage(c.big.emoji, true, false)
 
                 return (
                   <button
@@ -299,10 +300,10 @@ export default function MapScreen({
 
                     {/* 中央怪物/任務縮圖 */}
                     <div className="relative my-2 flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#E8D5C4] bg-[#FFF9EE] p-1">
-                      {bossThumb ? (
+                      {slipThumb ? (
                         <img
-                          src={bossThumb}
-                          alt={c.big.name}
+                          src={slipThumb}
+                          alt={c.title}
                           className={`h-full w-full object-contain ${open ? '' : 'opacity-45 grayscale'}`}
                         />
                       ) : (
@@ -326,7 +327,7 @@ export default function MapScreen({
                     </div>
 
                     <div className="mt-1.5 w-full rounded-full bg-[#F5E6D3] py-0.5 text-[10px] font-black text-[#6B5344]">
-                      {open ? '查看委託單 ▶' : '🔒 封蠟鎖定'}
+                      {open ? '查看委託單 ▶' : '🔒 尚未解鎖'}
                     </div>
                   </button>
                 )
