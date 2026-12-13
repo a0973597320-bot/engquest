@@ -31,10 +31,10 @@ export const CHARACTERS: CharacterDef[] = [
     skillDesc: '答錯時 30% 機率閃避扣血',
     shortBadge: '30% 閃避扣血',
     quotes: {
-      attack: ['ヤー！', 'フ！', 'わァ…！'],
+      attack: ['ヤー！', 'フ！', 'えいっ！', 'やった！'],
       passive: 'わァ…躲開了！',
-      win: 'わァ…！',
-      fail: 'わァ…！',
+      win: 'やった！',
+      fail: '嗚…！',
     },
   },
   {
@@ -47,7 +47,7 @@ export const CHARACTERS: CharacterDef[] = [
     skillDesc: '每場戰鬥免費提供 1 次提示',
     shortBadge: '每場免費提示 ×1',
     quotes: {
-      attack: ['なんとかなれー！', '衝啊!!'],
+      attack: ['なんとかなれー！', '衝啊!!', '漂亮的一擊！', '節奏超棒的！'],
       passive: 'なんとかなれー！給你提示！',
       win: 'なんとかなれー！成功了！',
       fail: 'なんとかなれー！下題加油！',
@@ -63,7 +63,7 @@ export const CHARACTERS: CharacterDef[] = [
     skillDesc: '答對時 25% 機率觸發 2 倍傷害暴擊，過關隨機多撿 0～8 報酬',
     shortBadge: '25% 雙倍暴擊',
     quotes: {
-      attack: ['ヤハ！', 'ウラ！', 'プルルルル！'],
+      attack: ['ヤハ！', 'ウラ！', 'プルルルル！', 'イヤッハー！'],
       passive: 'ヤハ！暴擊！',
       win: 'ヤハ！ウラ！',
       fail: 'ハァ？',
@@ -79,7 +79,7 @@ export const CHARACTERS: CharacterDef[] = [
     skillDesc: '過關結算勞動報酬 +25%',
     shortBadge: '結算報酬 +25%',
     quotes: {
-      attack: ['師父，我會努力的！', '全力上工！'],
+      attack: ['師父，我會努力的！', '全力上工！', '絕不偷懶！'],
       passive: '師父，我會努力的！報酬 +25%！',
       win: '師父，我會努力的！收工囉！',
       fail: '對不起師父，我會更努力！',
@@ -95,7 +95,7 @@ export const CHARACTERS: CharacterDef[] = [
     skillDesc: '戰鬥初始血量上限 +1，使用補給道具回復量加倍',
     shortBadge: 'HP +1・回血 ×2',
     quotes: {
-      attack: ['ハーッ…', '慢慢來吧…'],
+      attack: ['ハーッ…', '慢慢來吧…', '乾杯的時機到了…'],
       passive: 'ハーッ…先喝一口回回血！',
       win: 'ハーッ…真是好滋味！',
       fail: 'ハーッ…別慌別慌。',
@@ -111,7 +111,7 @@ export const CHARACTERS: CharacterDef[] = [
     skillDesc: '答對尚未熟練的新單字時額外 +3 報酬',
     shortBadge: '新單字 +3 報酬',
     quotes: {
-      attack: ['這題書上有寫喔…', '翻到重點了…'],
+      attack: ['這題書上有寫喔…', '翻到重點了…', '筆記派上用場了…'],
       passive: '這題書上有寫喔…（+3 報酬）',
       win: '太好了，書都記起來了…',
       fail: '沒關係，再翻一次書吧…',
@@ -128,7 +128,7 @@ export const CHARACTERS: CharacterDef[] = [
     skillDesc: '3 連擊以上傷害 +15%，每場首次答錯可耍賴免扣血並重答該題',
     shortBadge: '3連傷+15%・耍賴×1',
     quotes: {
-      attack: ['快誇我可愛ッ！', '看我看我ッ！'],
+      attack: ['快誇我可愛ッ！', '看我看我ッ！', '哼哼，我最強吧！'],
       passive: '快誇我可愛ッ！這題不算！',
       win: '快誇我可愛ッ！我最強啦！',
       fail: '喂！不算不算ッ！',
@@ -144,7 +144,7 @@ export const CHARACTERS: CharacterDef[] = [
     skillDesc: '對第 3 關小 Boss 與第 5 關大 Boss 傷害 +25%',
     shortBadge: 'Boss 傷害 +25%',
     quotes: {
-      attack: ['看準破綻，斬！', '一擊必殺！'],
+      attack: ['看準破綻，斬！', '一擊必殺！', '不錯的連擊！'],
       passive: '看準破綻，斬！（Boss +25%）',
       win: '看準破綻，斬！完美的討伐！',
       fail: '切莫鬆懈，再接再厲！',

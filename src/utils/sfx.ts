@@ -191,6 +191,16 @@ export const sfx = {
     ;[523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, 0.2, 'square', 0.09, i * 0.11))
     tone(1568, 0.6, 'triangle', 0.1, 0.8)
   },
+  starPop(index: number) {
+    const freqs = [880, 1047, 1319]
+    const f = freqs[index % freqs.length]
+    tone(f, 0.11, 'triangle', 0.11)
+    tone(f * 1.5, 0.14, 'sine', 0.06, 0.04)
+  },
+  stamp() {
+    tone(160, 0.09, 'triangle', 0.14, 0, 72)
+    noise(0.06, 0.08, 0, 500)
+  },
   defeat() {
     ;[392, 330, 262, 196].forEach((f, i) => tone(f, 0.3, 'triangle', 0.14, i * 0.2))
   },

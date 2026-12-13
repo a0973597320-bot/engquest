@@ -426,17 +426,34 @@ input { font-family: inherit; }
   82% { transform: scale(1.05) rotate(-13deg); opacity: 1; }
   100% { transform: scale(1) rotate(-11deg); opacity: 1; }
 }
-.stamp-slam { animation: stamp-slam .34s cubic-bezier(.22, 1, .36, 1) both; }
+.stamp-slam { animation: stamp-slam .32s cubic-bezier(.22, 1, .36, 1) both; }
+
+@keyframes voucher-bump {
+  0%, 100% { transform: translate(0, 0); }
+  30% { transform: translate(0, 2px) rotate(-0.4deg); }
+  65% { transform: translate(0, -1px) rotate(0.3deg); }
+}
+.voucher-bump { animation: voucher-bump .22s ease-out; }
+
+.victory-title-stroke {
+  color: #FFFDF7;
+  text-shadow:
+    -2px -2px 0 #6B4E3D, 2px -2px 0 #6B4E3D,
+    -2px  2px 0 #6B4E3D, 2px  2px 0 #6B4E3D,
+     0px -2.5px 0 #6B4E3D, 0px 2.5px 0 #6B4E3D,
+    -2.5px 0px 0 #6B4E3D, 2.5px 0px 0 #6B4E3D,
+     0px 4px 10px rgba(74, 55, 40, .4);
+}
 
 .reward-voucher {
   background-color: #FFFDF5;
   background-image:
-    radial-gradient(rgba(185, 150, 120, .14) 1px, transparent 1.5px),
-    linear-gradient(180deg, #FFFDF7 0%, #FFF8EA 100%);
+    radial-gradient(rgba(185, 150, 120, .13) 1px, transparent 1.5px),
+    linear-gradient(180deg, #FFFDF7 0%, #FFF7E8 100%);
   background-size: 18px 18px, 100% 100%;
-  border: 2px solid #B99678;
-  border-radius: 1.5rem;
-  box-shadow: 0 5px 0 rgba(120, 88, 60, .22), 0 12px 24px rgba(92, 64, 51, .18);
+  border: 2px solid #A68363;
+  border-radius: 1.4rem;
+  box-shadow: 0 5px 0 rgba(120, 88, 60, .22), 0 12px 24px rgba(92, 64, 51, .16);
   color: #5C4D44;
 }
 
