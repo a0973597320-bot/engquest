@@ -75,7 +75,7 @@ export function HeroView({
   return (
     <div className="relative flex h-36 w-32 items-end justify-center pb-1">
       {bubble && (
-        <div className="fade-in pointer-events-none absolute -top-1 left-1 z-30 max-w-[140px] rounded-xl border-2 border-[#5C4033] bg-[#FFFDF7] px-2 py-1 text-[11px] font-black leading-tight text-[#4A3728] shadow-md">
+        <div className="speech-bubble fade-in pointer-events-none absolute -top-2 left-1 z-30 max-w-[152px] px-2.5 py-1 text-[11px] font-black leading-tight shadow-md">
           {bubble}
         </div>
       )}

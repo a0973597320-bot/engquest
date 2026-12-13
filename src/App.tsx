@@ -156,25 +156,32 @@ function Shell() {
   const start = (cfg: BattleConfig) => setBattle({ cfg, key: Date.now() })
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col bg-rpg">
       <div className="min-h-0 flex-1">
         {tab === 'map' && <MapScreen onStart={start} battleReturnSeq={battleReturnSeq} />}
         {tab === 'mistakes' && <MistakesScreen onStart={start} />}
         {tab === 'shop' && <ShopScreen />}
         {tab === 'settings' && <SettingsScreen />}
       </div>
-      <nav className="grid grid-cols-4 border-t border-white/10 bg-panel safe-b">
-        {TABS.map((t) => {
-          const Icon = t.icon
-          const on = tab === t.id
-          return (
-            <button key={t.id} onClick={() => { sfx.click(); setTab(t.id) }} className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-bold ${on ? 'text-amber-300' : 'text-slate-400'}`}>
-              <Icon size={22} />
-              {t.label}
-            </button>
-          )
-        })}
-      </nav>
+      <div className="bg-transparent pt-1 safe-b">
+        <nav className="nav-capsule grid grid-cols-4 gap-1">
+          {TABS.map((t) => {
+            const Icon = t.icon
+            const on = tab === t.id
+            return (
+              <button
+                key={t.id}
+                data-on={on}
+                onClick={() => { sfx.click(); setTab(t.id) }}
+                className="flex flex-col items-center gap-0.5 py-2 text-[11px] font-black active:scale-95"
+              >
+                <Icon size={20} />
+                {t.label}
+              </button>
+            )
+          })}
+        </nav>
+      </div>
     </div>
   )
 }

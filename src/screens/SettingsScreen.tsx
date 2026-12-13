@@ -134,26 +134,26 @@ export default function SettingsScreen() {
       <h2 className="mb-3 text-xl font-black text-amber-300">⚙️ 設定與同步</h2>
 
       {/* 0. 🎨 外觀主題 */}
-      <section className="mb-4 space-y-2 rounded-2xl border border-white/10 bg-panel2/80 p-3">
-        <h3 className="text-sm font-black text-amber-200">🎨 外觀主題</h3>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            onClick={() => { sfx.click(); g.setSettings({ theme: 'dark' }) }}
-            className={`rounded-xl border-2 py-2.5 text-sm font-black transition active:scale-95 ${theme === 'dark' ? 'border-amber-300 bg-amber-400 text-black' : 'border-white/15 bg-black/25 text-slate-300'}`}
-          >
-            🌌 深夜討伐
-          </button>
+      <section className="card-paper mb-4 space-y-2 p-3">
+        <h3 className="text-sm font-black text-ink">🎨 外觀主題</h3>
+        <div className="grid grid-cols-2 gap-2.5">
           <button
             onClick={() => { sfx.click(); g.setSettings({ theme: 'pastel' }) }}
-            className={`rounded-xl border-2 py-2.5 text-sm font-black transition active:scale-95 ${theme === 'pastel' ? 'border-pink-400 bg-pink-300 text-[#4A3728]' : 'border-white/15 bg-black/25 text-slate-300'}`}
+            className={`btn-3d py-2.5 text-sm ${theme === 'pastel' ? 'btn-pink' : 'btn-ghost'}`}
           >
             🌸 粉嫩吉伊
+          </button>
+          <button
+            onClick={() => { sfx.click(); g.setSettings({ theme: 'dark' }) }}
+            className={`btn-3d py-2.5 text-sm ${theme === 'dark' ? 'btn-butter' : 'btn-ghost'}`}
+          >
+            🌃 星空森林
           </button>
         </div>
       </section>
 
       {/* 1. 🎵 聲音與語音設定 */}
-      <section className="mb-4 space-y-2.5 rounded-2xl border border-white/10 bg-panel2/80 p-3">
+      <section className="card-paper mb-4 space-y-2.5 p-3">
         <h3 className="text-sm font-black text-pink-200">🎵 聲音與語音設定</h3>
         <Toggle label="🎶 大廳背景音樂（BGM）" sub="進關卡與聽力題時自動淡出暫停" on={bgmOn} set={(v) => g.setSettings({ bgm: v })} />
 
@@ -208,14 +208,14 @@ export default function SettingsScreen() {
       </section>
 
       {/* 2. ⚔️ 討伐與操作偏好 */}
-      <section className="mb-4 space-y-2.5 rounded-2xl border border-white/10 bg-panel2/80 p-3">
+      <section className="card-paper mb-4 space-y-2.5 p-3">
         <h3 className="text-sm font-black text-sky-200">⚔️ 討伐與操作偏好</h3>
         <Toggle label="⏭ 自動略過劇情對話" sub="重刷關卡時直接開打不拖節奏" on={autoSkipStory} set={(v) => g.setSettings({ autoSkipStory: v })} />
         <Toggle label="📳 手機受擊震動" sub="答錯扣血時觸發短震動回饋" on={vibrateOn} set={(v) => g.setSettings({ vibrate: v })} />
       </section>
 
       {/* 3. 🐹 角色與帳號同步 */}
-      <section className="mb-4 space-y-2.5 rounded-2xl border border-white/10 bg-panel2/80 p-3">
+      <section className="card-paper mb-4 space-y-2.5 p-3">
         <h3 className="text-sm font-black text-amber-200">🐹 角色與帳號同步</h3>
         <button onClick={() => setEdit(true)} className="flex w-full items-center justify-between rounded-xl bg-black/25 px-3.5 py-3 text-left text-sm">
           <span>✏️ 修改暱稱與頭像（{save.profile?.nickname}）</span>
@@ -262,7 +262,7 @@ export default function SettingsScreen() {
       </section>
 
       {/* 4. 📦 題庫與存檔管理 */}
-      <section className="mb-4 space-y-2.5 rounded-2xl border border-white/10 bg-panel2/80 p-3">
+      <section className="card-paper mb-4 space-y-2.5 p-3">
         <h3 className="text-sm font-black text-emerald-200">📦 題庫與存檔管理</h3>
         <div className="grid grid-cols-2 gap-1 rounded-xl bg-black/30 p-1">
           <button onClick={() => setImpMode('noob')} className={`rounded-lg py-1.5 text-xs font-black ${impMode === 'noob' ? 'bg-emerald-500 text-black' : ''}`}>

@@ -109,19 +109,25 @@ export default function QuestionView({ q, picked, eliminated, hint, autoSpeak, o
       </div>
 
       {q.kind === 'choice' && (
-        <div className="grid gap-2">
+        <div className="grid gap-2.5">
           {q.options!.map((o) => {
             const gone = eliminated.has(o)
             const isAns = o === q.answer
-            let cls = 'border-white/15 bg-panel2 active:bg-panel2/60'
-            if (answered) cls = isAns ? 'border-emerald-400 bg-emerald-500/25' : o === picked ? 'border-rose-400 bg-rose-500/25' : 'border-white/5 bg-panel2/40 opacity-60'
-            if (gone && !answered) cls = 'border-white/5 bg-panel2/30 opacity-25 line-through'
+            let cls = 'btn-3d btn-ghost'
+            if (answered) {
+              cls = isAns
+                ? 'btn-3d btn-grass answer-correct'
+                : o === picked
+                  ? 'btn-3d btn-pink answer-wrong'
+                  : 'btn-3d btn-ghost opacity-50'
+            }
+            if (gone && !answered) cls = 'btn-3d btn-ghost opacity-25 line-through'
             return (
               <button
                 key={o}
                 disabled={answered || gone}
                 onClick={() => { sfx.click(); onAnswer(o) }}
-                className={`rounded-xl border-2 px-4 py-3 text-left text-[16px] font-medium transition active:scale-[.98] ${cls}`}
+                className={`px-4 py-3.5 text-left text-[16px] font-bold ${cls}`}
               >
                 {o}
               </button>
@@ -161,9 +167,9 @@ export default function QuestionView({ q, picked, eliminated, hint, autoSpeak, o
             <button
               disabled={chosen.length === 0}
               onClick={() => onAnswer(chosen.map((ci) => cards[ci].w).join(' ') + endPunct(q.answer))}
-              className="w-full rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 py-3 font-bold disabled:opacity-40"
+              className="btn-3d btn-sky w-full py-3.5 text-base"
             >
-              ⚔️ 攻擊！
+              ✨ 送出討伐！
             </button>
           )}
         </div>

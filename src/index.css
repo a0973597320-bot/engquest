@@ -1,19 +1,149 @@
-@tailwind base;
+﻿@tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: dark; }
+/* ============================================================
+   EngQuest Design System — Chiikawa Pocket storybook aesthetic
+   Default: dark tokens = 🌃 星空森林 ; [data-theme="pastel"] = 🌸 粉嫩吉伊
+   ============================================================ */
+:root {
+  color-scheme: dark;
+  --bg: #1F1D36;
+  --bg2: #2A2640;
+  --card: #2E2A4A;
+  --card2: #352F55;
+  --line: #48426D;
+  --ink: #FAF4ED;
+  --ink2: #C9BFD8;
+  --pink: #F8BBD0;
+  --sky: #A8D8EA;
+  --butter: #FFE082;
+  --grass: #A5D6A7;
+  --shadow: 0 4px 0 rgba(0, 0, 0, .28), 0 10px 22px rgba(0, 0, 0, .25);
+}
+[data-theme="pastel"] {
+  color-scheme: light;
+  --bg: #FFF9EE;
+  --bg2: #FFF3E2;
+  --card: #FFFFFF;
+  --card2: #FFFDF8;
+  --line: #E8D5C4;
+  --ink: #5C4D44;
+  --ink2: #8C7A6B;
+  --shadow: 0 3px 0 #EAD9C8, 0 8px 18px rgba(140, 110, 80, .12);
+}
+
 html, body, #root { height: 100%; }
 body {
-  margin: 0; background: #05070f; color: #e5e7f5;
-  font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
-  -webkit-tap-highlight-color: transparent; overscroll-behavior: none;
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Zen Maru Gothic', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+  font-weight: 500;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
 }
-button { touch-action: manipulation; }
+button { touch-action: manipulation; font-family: inherit; }
+input { font-family: inherit; }
 .safe-b { padding-bottom: max(env(safe-area-inset-bottom), 0px); }
-.scroll-y { overflow-y: auto; -webkit-overflow-scrolling: touch; }
-.bg-rpg { background: radial-gradient(ellipse at top, #1b2350 0%, #0b0f1e 55%, #070a14 100%); }
-.bg-rpg-toeic { background: radial-gradient(ellipse at top, #12304a 0%, #0b0f1e 55%, #070a14 100%); }
+.scroll-y { overflow-y: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.scroll-y::-webkit-scrollbar { display: none; }
+
+/* Paper / starry backgrounds */
+.bg-rpg, .bg-rpg-toeic, .paper-bg {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(rgba(255, 255, 255, .55) 1px, transparent 1.4px),
+    radial-gradient(rgba(255, 240, 200, .35) 1px, transparent 1.4px),
+    linear-gradient(180deg, #2A2640 0%, #1F1D36 60%, #1A1830 100%);
+  background-size: 46px 46px, 73px 73px, 100% 100%;
+  background-position: 0 0, 23px 31px, 0 0;
+}
+[data-theme="pastel"] .bg-rpg,
+[data-theme="pastel"] .paper-bg {
+  background-image:
+    radial-gradient(rgba(232, 200, 175, .45) 1.2px, transparent 1.6px),
+    linear-gradient(180deg, #FFF4F6 0%, #FFF9EE 45%, #FFF6E6 100%);
+  background-size: 22px 22px, 100% 100%;
+}
+[data-theme="pastel"] .bg-rpg-toeic {
+  background-image:
+    radial-gradient(rgba(168, 200, 220, .45) 1.2px, transparent 1.6px),
+    linear-gradient(180deg, #EEF8FD 0%, #FFF9EE 50%, #FFF4F6 100%);
+  background-size: 22px 22px, 100% 100%;
+}
+
+/* ---------- Reusable game components ---------- */
+.card-paper {
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 1.25rem;
+  box-shadow: var(--shadow);
+  color: var(--ink);
+}
+.text-ink { color: var(--ink); }
+.text-ink2 { color: var(--ink2); }
+.avatar-cream {
+  background: #FFF9EE;
+  border: 2px solid #E8D5C4;
+  border-radius: 9999px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .12);
+}
+.btn-3d {
+  border-radius: 1rem;
+  border-width: 2px;
+  border-bottom-width: 5px;
+  font-weight: 900;
+  transition: transform .08s ease, border-bottom-width .08s ease, filter .15s ease;
+}
+.btn-3d:active:not(:disabled) { transform: translateY(3px); border-bottom-width: 2px; }
+.btn-3d:disabled { filter: grayscale(.35); opacity: .55; }
+.btn-pink { background: linear-gradient(180deg, #FFD3E0, #F8BBD0); border-color: #D9849F; color: #5C3443; }
+.btn-butter { background: linear-gradient(180deg, #FFF0B3, #FFE082); border-color: #D8A93A; color: #5C4520; }
+.btn-sky { background: linear-gradient(180deg, #D3EEF7, #A8D8EA); border-color: #6AAEC6; color: #1F4A5A; }
+.btn-grass { background: linear-gradient(180deg, #CFEBD0, #A5D6A7); border-color: #6BAA6E; color: #24492A; }
+.btn-ghost { background: var(--card2); border-color: var(--line); color: var(--ink); }
+.chip {
+  display: inline-flex; align-items: center; gap: .25rem;
+  border-radius: 9999px; padding: .125rem .55rem;
+  font-size: 11px; font-weight: 800;
+  background: rgba(248, 187, 208, .28); color: #E58BA9;
+}
+[data-theme="pastel"] .chip { background: #FDE7EF; color: #B35676; }
+.segmented {
+  display: grid; gap: 4px; padding: 4px; border-radius: 9999px;
+  background: var(--card2); border: 2px solid var(--line);
+}
+.segmented > button { border-radius: 9999px; padding: .5rem .25rem; font-size: 12px; font-weight: 900; color: var(--ink2); transition: all .15s; }
+.segmented > button[data-on="true"] { background: #FFE082; color: #5C4520; box-shadow: 0 2px 0 #D8A93A; }
+.segmented > button[data-on="true"].seg-sky { background: #A8D8EA; color: #1F4A5A; box-shadow: 0 2px 0 #6AAEC6; }
+.segmented > button[data-on="true"].seg-grass { background: #A5D6A7; color: #24492A; box-shadow: 0 2px 0 #6BAA6E; }
+
+/* Floating capsule bottom nav */
+.nav-capsule {
+  margin: 0 10px 8px; padding: 6px; border-radius: 9999px;
+  background: var(--card); border: 2px solid var(--line); box-shadow: var(--shadow);
+}
+.nav-capsule > button { border-radius: 9999px; transition: all .15s; color: var(--ink2); }
+.nav-capsule > button[data-on="true"] { background: linear-gradient(180deg, #FFE7EF, #F8BBD0); color: #5C3443; box-shadow: 0 2px 0 #D9849F; }
+
+/* Comic speech bubble */
+.speech-bubble { position: relative; background: #FFFDF8; color: #5C4D44; border: 2px solid #5C4D44; border-radius: 14px; }
+.speech-bubble::after {
+  content: ''; position: absolute; left: 18px; bottom: -8px; width: 12px; height: 12px;
+  background: #FFFDF8; border-right: 2px solid #5C4D44; border-bottom: 2px solid #5C4D44; transform: rotate(45deg);
+}
+
+/* Answer card feedback */
+@keyframes correct-bounce { 0% { transform: scale(1) } 35% { transform: scale(1.04) } 70% { transform: scale(.99) } 100% { transform: scale(1) } }
+.answer-correct { animation: correct-bounce .4s ease-out; box-shadow: 0 0 0 3px rgba(165, 214, 167, .65), 0 0 18px rgba(129, 199, 132, .6) !important; }
+@keyframes wrong-wobble { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-6px) } 50% { transform: translateX(5px) } 75% { transform: translateX(-3px) } }
+.answer-wrong { animation: wrong-wobble .38s ease-out; }
+
+@keyframes soft-float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
+.soft-float { animation: soft-float 2.6s ease-in-out infinite; }
+@keyframes rage-frame { 0%,100% { box-shadow: 0 0 0 2px #7f1d1d, 0 0 18px 4px rgba(185, 28, 28, .55) } 50% { box-shadow: 0 0 0 3px #b91c1c, 0 0 30px 8px rgba(220, 38, 38, .7) } }
+.rage-frame { animation: rage-frame 1s ease-in-out infinite; }
 
 /* ---------- Battle FX ---------- */
 @keyframes slash-draw { 0% { stroke-dashoffset: 220; opacity: 1 } 70% { opacity: 1 } 100% { stroke-dashoffset: 0; opacity: 0 } }
@@ -156,155 +286,108 @@ button { touch-action: manipulation; }
 }
 .stamp-slam { animation: stamp-slam .55s cubic-bezier(.22, 1, .36, 1) forwards; }
 
+
+
 /* ============================================================
-   Pastel Chiikawa Light Picture-Book Theme (High-Contrast Safe)
+   Theme remapping of legacy Tailwind utility classes
+   (keeps all screens consistent without touching game logic)
    ============================================================ */
-[data-theme="pastel"] { color-scheme: light; }
-[data-theme="pastel"] body {
-  background: #fdeef2;
-  color: #4A3728;
+.sticker-outline {
+  filter: drop-shadow(0 0 2px #ffffff) drop-shadow(0 0 1px #ffffff) drop-shadow(0 4px 8px rgba(0, 0, 0, .45));
 }
+
+/* ---- 🌃 星空森林 (dark) ---- */
+.bg-ink, .bg-ink\/90, .bg-ink\/95, .bg-ink\/98 { background-color: var(--bg) !important; }
+.bg-panel, .bg-panel\/80, .bg-panel\/95 { background-color: var(--card) !important; }
+.bg-panel\/40 { background-color: rgba(46, 42, 74, .55) !important; }
+.bg-panel2, .bg-panel2\/80, .bg-panel2\/60 { background-color: var(--card) !important; }
+.bg-panel2\/40 { background-color: rgba(46, 42, 74, .5) !important; }
+.border-white\/5, .border-white\/10, .border-white\/15, .border-white\/20 { border-color: var(--line) !important; }
+.text-slate-100, .text-slate-200 { color: var(--ink) !important; }
+.text-slate-300 { color: #E4DCEB !important; }
+.text-slate-400, .text-slate-500 { color: var(--ink2) !important; }
+.text-amber-200, .text-amber-300 { color: #FFE082 !important; }
+.text-pink-200 { color: #F8BBD0 !important; }
+.text-sky-200 { color: #A8D8EA !important; }
+.bg-slate-700 { background-color: #3B3560 !important; }
+.from-\[\#2a0f1f\] { background: linear-gradient(180deg, #2B2342 0%, #1F1D36 100%) !important; }
+
+/* ---- 🌸 粉嫩吉伊 (pastel, default) ---- */
+[data-theme="pastel"] body { background: var(--bg); color: var(--ink); }
 [data-theme="pastel"] .bg-ink,
 [data-theme="pastel"] .bg-ink\/90,
 [data-theme="pastel"] .bg-ink\/95,
-[data-theme="pastel"] .bg-ink\/98 {
-  background-color: #FFFDF7 !important;
-  color: #4A3728 !important;
-}
-[data-theme="pastel"] .bg-rpg {
-  background: linear-gradient(180deg, #FFF5F7 0%, #FFFDF7 48%, #F4FAFF 100%) !important;
-}
-[data-theme="pastel"] .bg-rpg-toeic {
-  background: linear-gradient(180deg, #EDF8FF 0%, #FFFDF7 52%, #FFF5F7 100%) !important;
-}
+[data-theme="pastel"] .bg-ink\/98 { background-color: #FFF9EE !important; color: var(--ink) !important; }
 [data-theme="pastel"] .bg-panel,
 [data-theme="pastel"] .bg-panel\/80,
-[data-theme="pastel"] .bg-panel\/95 {
-  background-color: #FFFFFF !important;
-  color: #4A3728 !important;
-  border-color: #5C4033 !important;
-}
-[data-theme="pastel"] .bg-panel\/40 {
-  background-color: #FAF3EB !important;
-  border-color: #C4A99B !important;
-}
+[data-theme="pastel"] .bg-panel\/95,
 [data-theme="pastel"] .bg-panel2,
 [data-theme="pastel"] .bg-panel2\/80,
-[data-theme="pastel"] .bg-panel2\/60,
-[data-theme="pastel"] .bg-panel2\/40 {
-  background-color: #FFFFFF !important;
-  color: #4A3728 !important;
-  border-color: #5C4033 !important;
-}
+[data-theme="pastel"] .bg-panel2\/60 { background-color: #FFFFFF !important; color: var(--ink) !important; }
+[data-theme="pastel"] .bg-panel\/40,
+[data-theme="pastel"] .bg-panel2\/40 { background-color: #FBF4EA !important; }
 [data-theme="pastel"] .bg-black\/20,
 [data-theme="pastel"] .bg-black\/25,
 [data-theme="pastel"] .bg-black\/30,
+[data-theme="pastel"] .bg-black\/40,
 [data-theme="pastel"] .bg-white\/5,
-[data-theme="pastel"] .bg-white\/10 {
-  background-color: #FFF7EC !important;
-  border-color: #D8C2B4 !important;
-}
-[data-theme="pastel"] .bg-slate-700 {
-  background-color: #E7D8CE !important;
-}
+[data-theme="pastel"] .bg-white\/10 { background-color: #FFF5E8 !important; }
+[data-theme="pastel"] .bg-slate-700 { background-color: #EFE2D4 !important; }
 [data-theme="pastel"] .bg-rose-950\/30,
-[data-theme="pastel"] .bg-rose-900\/30 {
-  background-color: #FFF1F2 !important;
-  border-color: #FB7185 !important;
-}
-[data-theme="pastel"] .bg-sky-900\/20 {
-  background-color: #F0F9FF !important;
-  border-color: #89CFF0 !important;
-}
+[data-theme="pastel"] .bg-rose-900\/30 { background-color: #FFF0F4 !important; border-color: #F4B6C7 !important; }
+[data-theme="pastel"] .bg-sky-900\/20 { background-color: #F0F9FD !important; border-color: #A8D8EA !important; }
 [data-theme="pastel"] .bg-amber-400\/10,
 [data-theme="pastel"] .bg-amber-400\/15,
-[data-theme="pastel"] .bg-amber-400\/20 {
-  background-color: #FEF3C7 !important;
-}
+[data-theme="pastel"] .bg-amber-400\/20 { background-color: #FFF4CC !important; }
 [data-theme="pastel"] .bg-sky-500\/15,
 [data-theme="pastel"] .bg-sky-500\/20,
 [data-theme="pastel"] .bg-sky-500\/25,
-[data-theme="pastel"] .bg-sky-500\/30 {
-  background-color: #E0F2FE !important;
-}
+[data-theme="pastel"] .bg-sky-500\/30 { background-color: #E4F4FA !important; }
 [data-theme="pastel"] .bg-emerald-500\/10,
 [data-theme="pastel"] .bg-emerald-500\/15,
 [data-theme="pastel"] .bg-emerald-500\/25,
-[data-theme="pastel"] .bg-emerald-500\/30 {
-  background-color: #DCFCE7 !important;
-}
+[data-theme="pastel"] .bg-emerald-500\/30 { background-color: #E5F4E5 !important; }
 [data-theme="pastel"] .bg-rose-500\/10,
+[data-theme="pastel"] .bg-rose-500\/15,
 [data-theme="pastel"] .bg-rose-500\/25,
 [data-theme="pastel"] .bg-rose-500\/30,
-[data-theme="pastel"] .bg-rose-600\/30 {
-  background-color: #FFE4E6 !important;
-}
-[data-theme="pastel"] .bg-pink-400\/20 {
-  background-color: #FCE7F3 !important;
-}
+[data-theme="pastel"] .bg-rose-600\/30 { background-color: #FFE6EC !important; }
+[data-theme="pastel"] .bg-pink-400\/20 { background-color: #FDE7EF !important; }
+[data-theme="pastel"] .bg-fuchsia-500\/15 { background-color: #FBE8F6 !important; }
 
-/* High-contrast text overrides for Pastel Light Mode */
 [data-theme="pastel"] .text-slate-100,
 [data-theme="pastel"] .text-slate-200,
-[data-theme="pastel"] .text-slate-300 {
-  color: #4A3728 !important;
-}
+[data-theme="pastel"] .text-slate-300 { color: #5C4D44 !important; }
 [data-theme="pastel"] .text-slate-400,
 [data-theme="pastel"] .text-slate-500,
-[data-theme="pastel"] .text-slate-600 {
-  color: #6B5344 !important;
-}
+[data-theme="pastel"] .text-slate-600 { color: #8C7A6B !important; }
 [data-theme="pastel"] .text-amber-200,
 [data-theme="pastel"] .text-amber-300,
-[data-theme="pastel"] .text-yellow-300 {
-  color: #9A3412 !important;
-}
+[data-theme="pastel"] .text-yellow-300 { color: #B7791F !important; }
 [data-theme="pastel"] .text-pink-100,
 [data-theme="pastel"] .text-pink-200,
 [data-theme="pastel"] .text-rose-200,
-[data-theme="pastel"] .text-rose-300 {
-  color: #BE123C !important;
-}
+[data-theme="pastel"] .text-rose-300 { color: #C2577A !important; }
+[data-theme="pastel"] .text-rose-400 { color: #D14D6F !important; }
 [data-theme="pastel"] .text-sky-100,
 [data-theme="pastel"] .text-sky-200,
-[data-theme="pastel"] .text-sky-300 {
-  color: #0369A1 !important;
-}
+[data-theme="pastel"] .text-sky-300 { color: #3A8BA8 !important; }
 [data-theme="pastel"] .text-emerald-200,
 [data-theme="pastel"] .text-emerald-300,
-[data-theme="pastel"] .text-emerald-400 {
-  color: #047857 !important;
-}
+[data-theme="pastel"] .text-emerald-400 { color: #3E8E44 !important; }
+[data-theme="pastel"] .text-orange-400 { color: #D9822B !important; }
 [data-theme="pastel"] .border-white\/5,
 [data-theme="pastel"] .border-white\/10,
 [data-theme="pastel"] .border-white\/15,
-[data-theme="pastel"] .border-white\/20 {
-  border-color: #5C4033 !important;
-}
-[data-theme="pastel"] .shop-locked-btn {
-  background-color: #EDE0D4 !important;
-  border-color: #8D6E63 !important;
-  color: #5C4033 !important;
-}
-[data-theme="pastel"] nav {
-  background-color: #FFFFFF !important;
-  border-top: 2px solid #5C4033 !important;
-}
-/* Keep explicit solid colored CTA buttons crisp white text */
+[data-theme="pastel"] .border-white\/20 { border-color: #E8D5C4 !important; }
+[data-theme="pastel"] .shop-locked-btn { background-color: #F1E6DA !important; border-color: #C8B2A0 !important; color: #8C7A6B !important; }
 [data-theme="pastel"] .bg-rose-600,
 [data-theme="pastel"] .bg-rose-600\/80,
 [data-theme="pastel"] .from-rose-600,
-[data-theme="pastel"] .from-fuchsia-600 {
-  color: #FFFFFF !important;
-}
-/* Keep boss battle arena readable in pastel mode */
-[data-theme="pastel"] .from-\[\#2a0f1f\] {
-  background: linear-gradient(180deg, #FFE4EC 0%, #FFFDF7 100%) !important;
-}
-[data-theme="pastel"] .bg-rose-950\/90 {
-  background-color: #FFF1F2 !important;
-  color: #4A3728 !important;
-}
+[data-theme="pastel"] .from-fuchsia-600 { color: #FFFFFF !important; }
+[data-theme="pastel"] .from-\[\#2a0f1f\] { background: linear-gradient(180deg, #FFE9EF 0%, #FFF9EE 100%) !important; }
+[data-theme="pastel"] .bg-rose-950\/90 { background-color: #FFF0F4 !important; color: var(--ink) !important; }
 [data-theme="pastel"] .sticker-outline {
-  filter: drop-shadow(0 0 1px #5C4033) drop-shadow(0 3px 5px rgba(92, 64, 51, .22));
+  filter: drop-shadow(0 0 1.5px #FFFFFF) drop-shadow(0 3px 5px rgba(120, 90, 60, .22));
 }
+

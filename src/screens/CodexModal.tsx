@@ -35,28 +35,26 @@ export default function CodexModal({ onClose, initialTab = 'words' }: { onClose:
   return (
     <Modal title={tab === 'certs' ? '📜 我的資格證書' : `📖 檢定單字手冊 ${unlocked}/${list.length}`} onClose={onClose}>
       {/* 古本屋與小八備考橫幅 */}
-      <div className="mb-3 overflow-hidden rounded-2xl border border-white/15 bg-panel2">
+      <div className="card-paper mb-3 overflow-hidden">
         <div className="relative h-24 w-full">
           <img src="/assets/scenes/study_hachiware.png" alt="小八讀書備考" className="h-full w-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
           <div className="absolute bottom-2 left-2.5 flex items-center gap-2">
-            <img
-              src="/assets/characters/furuhonya.png"
-              alt="古本屋"
-              className="h-11 w-11 rounded-full border-2 border-white bg-[#FFF9EE] object-contain p-0.5 shadow"
-            />
+            <span className="avatar-cream flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden p-0.5">
+              <img src="/assets/characters/furuhonya.png" alt="古本屋" className="h-full w-full object-contain" />
+            </span>
             <div className="text-left text-xs text-white" style={{ textShadow: '0 1px 3px #000' }}>
               <div className="font-black">古本屋的除草檢定參考書</div>
-              <div className="text-[11px] opacity-90">小八：「每天翻翻手冊，檢定一定會合格的！」</div>
+              <div className="text-[11px] opacity-95">小八：「每天翻翻手冊，檢定一定會合格的！」</div>
             </div>
           </div>
         </div>
       </div>
 
       {/* 手冊 / 證書切換 */}
-      <div className="mb-3 flex gap-2">
-        <button className={seg(tab === 'words')} onClick={() => setTab('words')}>📖 單字手冊</button>
-        <button className={seg(tab === 'certs')} onClick={() => setTab('certs')}>📜 我的資格證書</button>
+      <div className="segmented mb-3 grid-cols-2">
+        <button data-on={tab === 'words'} onClick={() => setTab('words')}>📖 單字手冊</button>
+        <button data-on={tab === 'certs'} onClick={() => setTab('certs')}>📜 我的資格證書</button>
       </div>
 
       {tab === 'certs' ? (

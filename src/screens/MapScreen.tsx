@@ -57,7 +57,6 @@ export default function MapScreen({ onStart, battleReturnSeq = 0 }: { onStart: (
   const activeChar = getCharacter(save.activeCharacter ?? save.profile?.avatar)
   const unlockedCharCount = (save.unlockedCharacters ?? STARTER_CHARACTERS).length
 
-  // Momonga surprise event: guaranteed once on first visit after update, or 30% chance (5 min cooldown) on returning from battle
   useEffect(() => {
     const firstKey = `engquest_momonga_seen_v1_${profileId}`
     const cdKey = `engquest_momonga_cd_${profileId}`
@@ -102,128 +101,147 @@ export default function MapScreen({ onStart, battleReturnSeq = 0 }: { onStart: (
   return (
     <div className={`relative h-full ${mode === 'noob' ? 'bg-rpg' : 'bg-rpg-toeic'}`}>
       <div className="scroll-y h-full pb-4">
-        <div className="sticky top-0 z-10 space-y-2 border-b border-white/10 bg-ink/90 px-3 pb-3 pt-3 backdrop-blur">
+        {/* 緊湊手遊頂部狀態 HUD */}
+        <div className="sticky top-0 z-10 space-y-2.5 border-b-2 border-white/10 bg-ink/95 px-3 pb-3 pt-3 backdrop-blur">
           <div className="flex items-center gap-2">
             <button onClick={() => { sfx.click(); setShowPartners(true) }} aria-label="切換或招募夥伴" className="active:scale-95">
-              <AvatarBadge id={activeChar.id} size={44} />
+              <AvatarBadge id={activeChar.id} size={46} />
             </button>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <span className="truncate font-black">{save.profile?.nickname}</span>
+                <span className="truncate text-sm font-black text-ink">{save.profile?.nickname}</span>
                 <button
                   onClick={() => { sfx.click(); setCodexTab('certs') }}
-                  className="shrink-0 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-200 active:scale-95"
+                  className="chip shrink-0 active:scale-95"
                   title="查看資格證書"
                 >
                   {rank.badge} {rank.title}
                 </button>
               </div>
-              <div className="mt-0.5 flex gap-3 text-xs">
-                <span className="flex items-center gap-1 text-orange-400"><Flame size={13} /> 連續出勤 {save.streak.count} 天</span>
-                <span className="flex items-center gap-1 font-bold text-yellow-300">👝 報酬 {save.coins}</span>
+              <div className="mt-1 flex items-center gap-2 text-[11px] font-bold">
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/15 px-2 py-0.5 text-orange-400">
+                  <Flame size={12} /> {save.streak.count}天
+                </span>
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-pink-400/20 px-2 py-0.5 font-black text-pink-200">
+                  👝 {save.coins}
+                </span>
               </div>
             </div>
-            <button onClick={() => g.setSettings({ bgm: !(save.settings.bgm ?? true) })} className="rounded-full bg-white/10 p-2" aria-label="背景音樂">
-              <Music size={17} className={save.settings.bgm ?? true ? 'text-pink-300' : 'text-slate-500'} />
-            </button>
-            <button onClick={() => g.setSettings({ sfx: !save.settings.sfx })} className="rounded-full bg-white/10 p-2" aria-label="遊戲音效">
-              {save.settings.sfx ? <Volume2 size={17} /> : <VolumeX size={17} className="text-slate-500" />}
-            </button>
-            <button onClick={() => g.setSettings({ speech: !save.settings.speech })} className="rounded-full bg-white/10 p-2" aria-label="英文朗讀">
-              {save.settings.speech ? <Mic size={17} className="text-sky-300" /> : <MicOff size={17} className="text-slate-500" />}
-            </button>
+            <div className="flex shrink-0 gap-1">
+              <button onClick={() => g.setSettings({ bgm: !(save.settings.bgm ?? true) })} className="btn-3d btn-ghost flex h-9 w-9 items-center justify-center !rounded-full !border-b-2" aria-label="背景音樂">
+                <Music size={15} className={save.settings.bgm ?? true ? 'text-pink-200' : 'opacity-40'} />
+              </button>
+              <button onClick={() => g.setSettings({ sfx: !save.settings.sfx })} className="btn-3d btn-ghost flex h-9 w-9 items-center justify-center !rounded-full !border-b-2" aria-label="遊戲音效">
+                {save.settings.sfx ? <Volume2 size={15} className="text-amber-200" /> : <VolumeX size={15} className="opacity-40" />}
+              </button>
+              <button onClick={() => g.setSettings({ speech: !save.settings.speech })} className="btn-3d btn-ghost flex h-9 w-9 items-center justify-center !rounded-full !border-b-2" aria-label="英文朗讀">
+                {save.settings.speech ? <Mic size={15} className="text-sky-200" /> : <MicOff size={15} className="opacity-40" />}
+              </button>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <button onClick={() => setCodexTab('words')} className="flex-1 rounded-xl border border-amber-300/40 bg-panel2 px-3 py-2 text-left">
-              <div className="text-sm font-bold">📖 檢定單字手冊</div>
-              <div className="text-[11px] text-slate-300">{unlocked} / {vocab.length}</div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-700">
-                <div className="h-full bg-amber-300" style={{ width: `${vocab.length ? (unlocked / vocab.length) * 100 : 0}%` }} />
+
+          {/* 快捷入口：單字手冊 + 排行榜 + 出戰夥伴 */}
+          <div className="grid grid-cols-3 gap-2">
+            <button onClick={() => { sfx.click(); setCodexTab('words') }} className="card-paper col-span-2 px-3 py-2 text-left active:scale-[.98]">
+              <div className="flex items-center justify-between text-xs font-black text-ink">
+                <span>📖 檢定單字手冊</span>
+                <span className="text-ink2">{unlocked}/{vocab.length}</span>
+              </div>
+              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-700">
+                <div className="h-full rounded-full bg-gradient-to-r from-[#F8BBD0] via-[#FFE082] to-[#A5D6A7]" style={{ width: `${vocab.length ? (unlocked / vocab.length) * 100 : 0}%` }} />
               </div>
             </button>
-            <button onClick={() => setLb(true)} className="rounded-xl border border-amber-300/40 bg-panel2 px-3 py-2 text-xs font-bold leading-tight">🏆<br />討伐排行榜</button>
+            <button onClick={() => { sfx.click(); setLb(true) }} className="btn-3d btn-butter flex flex-col items-center justify-center px-2 py-1.5 text-xs leading-tight">
+              <span>🏆</span>
+              <span>討伐排行</span>
+            </button>
           </div>
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-black/30 p-1">
-            <button onClick={() => switchMode('noob')} className={`rounded-lg py-2 text-xs font-black ${mode === 'noob' ? 'bg-emerald-500 text-black' : 'text-slate-300'}`}>🌿 日常討伐篇</button>
-            <button onClick={() => switchMode('toeic')} className={`rounded-lg py-2 text-xs font-black ${mode === 'toeic' ? 'bg-sky-400 text-black' : 'text-slate-300'}`}>📋 除草檢定＆特級委託</button>
-          </div>
+
+          {/* 出戰夥伴快捷條 */}
           <button
             onClick={() => { sfx.click(); setShowPartners(true) }}
-            className="flex w-full items-center justify-between gap-2 rounded-xl border border-pink-300/35 bg-panel2/80 px-2.5 py-2 text-left text-xs active:scale-[.98]"
+            className="card-paper flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left text-xs active:scale-[.98]"
           >
             <div className="flex min-w-0 items-center gap-2">
               <AvatarBadge id={activeChar.id} size={32} />
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5 font-black text-pink-200">
-                  <span>出戰小可愛：{activeChar.name}</span>
-                  <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[10px] text-amber-200">{activeChar.shortBadge}</span>
+                <div className="flex items-center gap-1.5 font-black text-ink">
+                  <span>{activeChar.name}</span>
+                  <span className="chip">{activeChar.shortBadge}</span>
                 </div>
-                <div className="truncate text-[10px] text-slate-400">已招募夥伴 {unlockedCharCount}/{CHARACTERS.length}・點擊切換或招募新夥伴</div>
+                <div className="truncate text-[10px] font-bold text-ink2">已招募 {unlockedCharCount}/{CHARACTERS.length} 位夥伴</div>
               </div>
             </div>
-            <span className="shrink-0 rounded-lg bg-pink-400 px-2.5 py-1 text-[11px] font-black text-black">切換／招募</span>
+            <span className="btn-3d btn-pink shrink-0 px-2.5 py-1 text-[11px]">切換／招募</span>
           </button>
+
+          {/* 圓角 Segmented Control 模式切換 */}
+          <div className="segmented grid-cols-2">
+            <button data-on={mode === 'noob'} className="seg-grass" onClick={() => switchMode('noob')}>
+              🌿 日常討伐篇
+            </button>
+            <button data-on={mode === 'toeic'} className="seg-sky" onClick={() => switchMode('toeic')}>
+              📋 除草檢定＆特級委託
+            </button>
+          </div>
         </div>
 
         <div className="space-y-3.5 p-3">
-          {/* 每日食物湧出地 */}
-          <button
-            onClick={exploreFoodSpring}
-            disabled={springClaimed}
-            className={`flex w-full items-center gap-3 rounded-2xl border-2 p-2.5 text-left transition active:scale-[.98] ${
-              springClaimed
-                ? 'border-white/10 bg-panel2/60 opacity-75'
-                : 'border-amber-300/70 bg-gradient-to-r from-amber-500/20 via-pink-500/15 to-sky-500/20 shadow'
-            }`}
-          >
-            <img src="/assets/scenes/food_spring_1.png" alt="食物湧出地" className="h-12 w-16 shrink-0 rounded-xl border border-white/20 object-cover" />
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-black text-amber-200">✨ 探索今日食物湧出地（湧きドコロ）</div>
-              <div className="text-[11px] text-slate-300">
-                {springClaimed ? '今日已探索完畢，明天再來尋寶吧！' : '點擊領取今日限定美食驚喜（報酬或補給道具）'}
-              </div>
+          {/* 每日食物湧出地（已領取收合為低調一行） */}
+          {springClaimed ? (
+            <div className="card-paper flex items-center justify-between px-3 py-2 text-xs opacity-80">
+              <span className="font-bold text-ink2">✨ 今日食物湧出地已探索完畢</span>
+              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-black text-ink2">明天再來</span>
             </div>
-            <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-black ${springClaimed ? 'bg-white/10 text-slate-400' : 'bg-amber-400 text-black'}`}>
-              {springClaimed ? '已領取' : '去看看'}
-            </span>
-          </button>
+          ) : (
+            <button
+              onClick={exploreFoodSpring}
+              className="btn-3d btn-butter flex w-full items-center gap-3 p-2.5 text-left"
+            >
+              <img src="/assets/scenes/food_spring_1.png" alt="食物湧出地" className="h-12 w-16 shrink-0 rounded-xl border-2 border-[#D8A93A] object-cover" />
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-black">✨ 探索今日食物湧出地！</div>
+                <div className="text-[11px] opacity-85">免費領取今日美食報酬或補給道具</div>
+              </div>
+              <span className="shrink-0 rounded-full bg-white/80 px-2.5 py-1 text-[11px] font-black text-[#5C4520]">去看看</span>
+            </button>
+          )}
 
           {/* 除草檢定西裝考官橫幅 */}
           {mode === 'toeic' && (
-            <div className="flex items-center gap-3 rounded-2xl border border-sky-400/40 bg-panel2 p-2.5">
-              <img
-                src="/assets/characters/office_examiner.png"
-                alt="西裝考官"
-                className="h-14 w-14 shrink-0 rounded-full border-2 border-sky-300/70 bg-[#FFF9EE] object-contain p-1"
-              />
+            <div className="card-paper flex items-center gap-3 p-3">
+              <span className="avatar-cream flex h-13 w-13 shrink-0 items-center justify-center overflow-hidden p-1">
+                <img src="/assets/characters/office_examiner.png" alt="西裝考官" className="h-12 w-12 object-contain" />
+              </span>
               <div className="min-w-0 flex-1 text-xs">
-                <div className="font-black text-sky-200">📋 除草檢定＆特級委託考場</div>
-                <p className="mt-0.5 text-slate-300">西裝考官：「請專心作答，合格後即可至受理處領取證書與高額報酬。」</p>
+                <div className="font-black text-ink">📋 除草檢定＆特級委託考場</div>
+                <p className="mt-0.5 text-ink2">西裝考官：「專心作答，合格後即可至受理處領取證書與高額報酬。」</p>
               </div>
             </div>
           )}
 
+          {/* 布告欄委託紙卡 */}
           {chapters.map((c, i) => {
             const open = chapterOpen(i)
             const st = save.stars[c.id] ?? [0, 0, 0, 0, 0]
             const scenePool = mode === 'noob' ? NOOB_SCENES : TOEIC_SCENES
             const sceneImg = scenePool[(c.index - 1) % scenePool.length]
             return (
-              <div key={c.id} className={`overflow-hidden rounded-2xl border ${open ? 'border-white/15 bg-panel/80' : 'border-white/5 bg-panel/40 opacity-60'}`}>
-                <div className="relative h-16 w-full">
+              <div key={c.id} className={`card-paper overflow-hidden ${open ? '' : 'opacity-65'}`}>
+                <div className="relative h-20 w-full">
                   <img src={sceneImg} alt={c.title} className={`h-full w-full object-cover ${open ? '' : 'grayscale'}`} />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
-                  <div className="absolute inset-x-3 bottom-1.5 flex items-center justify-between">
-                    <h3 className="truncate font-black text-white" style={{ textShadow: '0 1px 3px #000' }}>
-                      {open ? '' : '🔒 '}{c.title}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
+                  <div className="absolute inset-x-3 bottom-2 flex items-center justify-between gap-2">
+                    <h3 className="truncate text-sm font-black text-white" style={{ textShadow: '0 1px 3px rgba(0,0,0,.7)' }}>
+                      {open ? '📌 ' : '🔒 '}{c.title}
                     </h3>
-                    <span className="shrink-0 rounded-full bg-black/50 px-2 py-0.5 text-[11px] font-bold text-amber-300">
+                    <span className="shrink-0 rounded-full bg-black/55 px-2.5 py-0.5 text-[11px] font-black text-[#FFE082]">
                       ⭐ {st.reduce((a, b) => a + b, 0)}/15
                     </span>
                   </div>
                 </div>
                 <div className="p-3">
-                  <p className="mb-2.5 text-xs text-slate-400">{c.intro[0]}</p>
+                  <p className="mb-3 text-xs leading-relaxed text-ink2">{c.intro[0]}</p>
                   <div className="grid grid-cols-5 gap-2">
                     {([1, 2, 3, 4, 5] as StageNo[]).map((s) => {
                       const ok = stageOpen(c, i, s)
@@ -234,7 +252,9 @@ export default function MapScreen({ onStart, battleReturnSeq = 0 }: { onStart: (
                           key={s}
                           disabled={!ok}
                           onClick={() => { sfx.click(); onStart({ type: 'stage', chapterId: c.id, stage: s }) }}
-                          className={`flex flex-col items-center rounded-xl border-2 py-2 text-center active:scale-95 ${ok ? (boss ? 'border-rose-400/70 bg-rose-900/30' : 'border-sky-400/50 bg-sky-900/20') : 'border-white/5 bg-black/20 opacity-50'}`}
+                          className={`btn-3d flex flex-col items-center py-2 text-center ${
+                            ok ? (boss ? 'btn-pink' : 'btn-sky') : 'btn-ghost opacity-55'
+                          }`}
                         >
                           <div className="flex h-8 items-center justify-center">
                             {ok ? (
@@ -244,16 +264,16 @@ export default function MapScreen({ onStart, battleReturnSeq = 0 }: { onStart: (
                                 <WeaponSvg id={save.equippedWeapon ?? 'wood'} size={28} />
                               )
                             ) : (
-                              <Lock size={20} className="mx-auto" />
+                              <Lock size={18} className="mx-auto opacity-70" />
                             )}
                           </div>
-                          <div className="text-[10px] font-bold">第{s}關</div>
+                          <div className="text-[10px] font-black">第{s}關</div>
                           <div className="text-[10px] tracking-tighter">{[1, 2, 3].map((n) => <span key={n} className={n <= st[s - 1] ? '' : 'opacity-25 grayscale'}>⭐</span>)}</div>
                         </button>
                       )
                     })}
                   </div>
-                  <p className="mt-2 text-[10px] text-slate-500">第1·2·4關：擬態怪連斬（各10新字）｜第3關小Boss 100HP｜第5關大Boss 160HP</p>
+                  <p className="mt-2.5 text-[10px] font-bold text-ink2">第1·2·4關：擬態怪連斬（各10字）｜第3關小Boss｜第5關大Boss</p>
                 </div>
               </div>
             )

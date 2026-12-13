@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Lock } from 'lucide-react'
 import { CHARACTERS, STARTER_CHARACTERS, isCharacterId } from '../data/characters'
 import type { CharacterId } from '../types'
 import { sfx } from '../utils/sfx'
@@ -26,21 +27,26 @@ export default function CharacterForm({
 
   const allowedIds = onboarding ? STARTER_CHARACTERS : (unlockedIds ?? STARTER_CHARACTERS)
   const list = CHARACTERS.filter((c) => allowedIds.includes(c.id))
+  const lockedPreview = CHARACTERS.filter((c) => !STARTER_CHARACTERS.includes(c.id))
 
   return (
     <div className="space-y-4">
-      <h2 className="text-center text-2xl font-black text-amber-300">{title}</h2>
+      <div className="text-center">
+        <h2 className="text-2xl font-black text-ink">{title}</h2>
+        <p className="mt-1 text-xs font-bold text-ink2">填上你的名字，挑選一起出發的小可愛吧！</p>
+      </div>
+
       <input
         value={name}
         maxLength={12}
         onChange={(e) => setName(e.target.value)}
         placeholder="除草新人"
-        className="w-full rounded-xl border-2 border-white/20 bg-panel2 px-4 py-3 text-lg outline-none focus:border-amber-300"
+        className="card-paper w-full px-4 py-3 text-lg font-bold outline-none focus:ring-2 focus:ring-pink-300"
       />
 
-      <div className="space-y-2">
-        <div className="text-xs font-bold text-slate-300">
-          {onboarding ? '選擇你的初始討伐夥伴（免費）' : '選擇已解鎖的出戰夥伴'}
+      <div className="space-y-2.5">
+        <div className="text-xs font-black text-ink2">
+          {onboarding ? '✨ 選擇你的初始討伐夥伴（免費）' : '選擇已解鎖的出戰夥伴'}
         </div>
         {list.map((c) => {
           const on = avatar === c.id
@@ -48,36 +54,51 @@ export default function CharacterForm({
             <button
               key={c.id}
               onClick={() => { sfx.click(); setAvatar(c.id) }}
-              className={`flex w-full items-center gap-3 rounded-2xl border-2 p-3 text-left transition active:scale-[.98] ${
-                on ? 'border-amber-300 bg-amber-400/15 ring-2 ring-amber-300/40' : 'border-white/15 bg-panel2'
+              className={`card-paper flex w-full items-center gap-3 p-3 text-left transition active:scale-[.98] ${
+                on ? 'ring-2 ring-pink-400' : 'opacity-90'
               }`}
+              style={on ? { borderColor: '#D9849F' } : undefined}
             >
-              <AvatarBadge id={c.id} size={54} />
+              <AvatarBadge id={c.id} size={56} />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-base font-black">{c.name}</span>
-                  <span className="rounded-full bg-pink-400/20 px-2 py-0.5 text-[10px] font-bold text-pink-200">
-                    {c.skillName}
-                  </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-base font-black text-ink">{c.name}</span>
+                  <span className="chip">{c.skillName}</span>
                 </div>
-                <p className="mt-0.5 text-xs text-slate-300">{c.skillDesc}</p>
+                <p className="mt-0.5 text-xs leading-snug text-ink2">{c.skillDesc}</p>
               </div>
-              {on && <span className="shrink-0 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-black text-black">✓</span>}
+              {on && (
+                <span className="btn-pink shrink-0 rounded-full border px-2.5 py-1 text-xs font-black">
+                  已選 ✓
+                </span>
+              )}
             </button>
           )
         })}
       </div>
 
       {onboarding && (
-        <p className="rounded-xl bg-white/5 px-3 py-2 text-center text-xs leading-relaxed text-slate-400">
-          ✨ 還有風獅爺、栗子饅頭、古本屋、飛鼠、海獺師父等 5 位夥伴，可在遊戲中用報酬招募！
-        </p>
+        <div className="card-paper p-3 text-center">
+          <div className="mb-2 flex justify-center gap-2">
+            {lockedPreview.map((c) => (
+              <div key={c.id} className="relative">
+                <AvatarBadge id={c.id} size={40} className="opacity-65 grayscale" />
+                <span className="absolute -bottom-1 -right-1 rounded-full bg-[#5C4D44] p-0.5 text-white">
+                  <Lock size={9} />
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] font-bold leading-relaxed text-ink2">
+            還有風獅爺、栗子饅頭、古本屋、飛鼠、海獺師父等 5 位夥伴，可在遊戲中用報酬招募！
+          </p>
+        </div>
       )}
 
       <button
         disabled={!name.trim()}
         onClick={() => onSave({ nickname: name.trim(), avatar })}
-        className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 py-3.5 text-lg font-black text-black shadow-lg disabled:opacity-40 active:scale-[.98]"
+        className="btn-3d btn-pink w-full py-3.5 text-base shadow-md"
       >
         {submitLabel}
       </button>

@@ -42,18 +42,20 @@ export default function MistakesScreen({ onStart }: { onStart: (c: BattleConfig)
 
   return (
     <div className="scroll-y h-full bg-rpg p-3">
-      <div className="mb-2 flex items-center gap-3">
-        <img src="/assets/characters/rakko.png" alt="海獺師父" className="h-14 w-14 shrink-0 rounded-full border-2 border-amber-300/60 bg-[#FFF9EE] object-contain p-1 shadow" />
+      <div className="card-paper mb-3 flex items-center gap-3 p-3">
+        <span className="avatar-cream flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden p-1">
+          <img src="/assets/characters/rakko.png" alt="海獺師父" className="h-full w-full object-contain" />
+        </span>
         <div>
-          <h2 className="text-xl font-black text-rose-300">師父特訓場</h2>
-          <p className="text-xs text-slate-400">共 {entries.length} 題・還沒練熟 {todo.length} 題。特訓討伐雙倍報酬，連對 3 次自動掌握。</p>
+          <h2 className="text-lg font-black text-ink">師父特訓場</h2>
+          <p className="text-xs font-bold text-ink2">共 {entries.length} 題・還沒練熟 {todo.length} 題。特訓討伐雙倍報酬，連對 3 次自動掌握。</p>
         </div>
       </div>
-      <div className="mb-3 grid gap-2">
-        <button disabled={!entries.length} onClick={() => { sfx.click(); setPicker(true) }} className="rounded-2xl bg-gradient-to-r from-rose-600 to-orange-500 py-4 text-lg font-black shadow-lg disabled:opacity-40">
+      <div className="mb-3 grid gap-2.5">
+        <button disabled={!entries.length} onClick={() => { sfx.click(); setPicker(true) }} className="btn-3d btn-pink py-3.5 text-base shadow">
           ⚔️ 開始特訓討伐（雙倍報酬）
         </button>
-        <button disabled={!entries.length} onClick={() => { sfx.click(); startHot() }} className="rounded-2xl bg-gradient-to-r from-fuchsia-600 to-purple-600 py-3 font-black disabled:opacity-40">
+        <button disabled={!entries.length} onClick={() => { sfx.click(); startHot() }} className="btn-3d btn-butter py-3 text-sm">
           🎯 集中特訓高頻弱點
         </button>
       </div>
@@ -109,9 +111,11 @@ export default function MistakesScreen({ onStart }: { onStart: (c: BattleConfig)
           </div>
         ))}
         {list.length === 0 && (
-          <div className="flex flex-col items-center gap-2 rounded-2xl border border-white/10 bg-panel2/60 px-4 py-8 text-center">
-            <img src="/assets/characters/rakko.png" alt="海獺師父" className="h-24 w-24 rounded-full border-2 border-amber-300/60 bg-[#FFF9EE] object-contain p-1.5 shadow" />
-            <p className="text-sm font-bold text-amber-200">
+          <div className="card-paper flex flex-col items-center gap-2.5 px-4 py-8 text-center">
+            <span className="avatar-cream flex h-24 w-24 items-center justify-center overflow-hidden p-1.5">
+              <img src="/assets/characters/rakko.png" alt="海獺師父" className="h-full w-full object-contain" />
+            </span>
+            <p className="text-sm font-black text-ink">
               {entries.length ? '沒有符合條件的題目' : '海獺師父：「目前沒有破綻，繼續保持！」'}
             </p>
           </div>

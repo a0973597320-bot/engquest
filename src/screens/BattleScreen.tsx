@@ -528,26 +528,33 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
         <Hearts hp={hearts} max={maxHearts} breaking={heartBreak} />
       </div>
 
-      {/* arena */}
-      <div className={`relative mx-3 overflow-hidden rounded-2xl border border-white/10 bg-black/30 ${shake === 'shake' ? 'shake' : ''} ${shake === 'rage-shake' ? 'rage-shake' : ''} ${combo >= 10 ? 'frame-neon' : combo >= 5 ? 'frame-fire' : ''}`}>
+      {/* arena with soft meadow/forest scene backdrop */}
+      <div
+        className={`card-paper relative mx-3 overflow-hidden ${shake === 'shake' ? 'shake' : ''} ${shake === 'rage-shake' ? 'rage-shake' : ''} ${raged ? 'rage-frame' : combo >= 10 ? 'frame-neon' : combo >= 5 ? 'frame-fire' : ''}`}
+      >
+        <img
+          src={isBoss ? '/assets/scenes/forest.png' : '/assets/scenes/meadow.png'}
+          alt=""
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
+        />
         <ComboBadge combo={combo} broken={broken} />
         {isBoss ? (
-          <div className="px-3 pt-2">
+          <div className="relative z-10 px-3 pt-2">
             <div className="flex items-center justify-between text-xs">
-              <span className={`font-bold ${raged ? 'text-rose-400' : 'text-slate-200'}`}>{raged ? '😡 ' : ''}{monsterLabel}</span>
-              <span className="text-slate-300">{bossHp}/{bossMax} HP</span>
+              <span className={`font-black ${raged ? 'text-rose-400' : 'text-ink'}`}>{raged ? '😡 ' : ''}{monsterLabel}</span>
+              <span className="font-black text-ink2">{bossHp}/{bossMax} HP</span>
             </div>
-            <div className="h-3 overflow-hidden rounded-full bg-slate-700">
-              <div className={`h-full transition-all duration-500 ${raged ? 'bg-gradient-to-r from-rose-600 to-orange-500' : 'bg-gradient-to-r from-emerald-500 to-lime-400'}`} style={{ width: `${(bossHp / bossMax) * 100}%` }} />
+            <div className="mt-1 h-3.5 overflow-hidden rounded-full border border-white/20 bg-slate-700">
+              <div className={`h-full rounded-full transition-all duration-500 ${raged ? 'bg-gradient-to-r from-rose-600 to-orange-500' : 'bg-gradient-to-r from-[#A5D6A7] to-[#66BB6A]'}`} style={{ width: `${(bossHp / bossMax) * 100}%` }} />
             </div>
           </div>
         ) : (
-          <div className="px-3 pt-2 text-right text-xs text-slate-300">
-            <span className="mr-2 font-bold text-pink-200">{monsterLabel}</span>
+          <div className="relative z-10 px-3 pt-2 text-right text-xs text-ink2">
+            <span className="mr-2 font-black text-pink-200">{monsterLabel}</span>
             {config.type === 'revenge' ? `討伐 ${Math.min(idx + 1, total)} / ${total}` : `第 ${idx + 1} / ${total} 隻`}
-            <div className="mt-1 flex justify-end gap-0.5">
+            <div className="mt-1 flex justify-end gap-1">
               {Array.from({ length: total }, (_, i) => (
-                <span key={i} className={`h-1.5 w-4 rounded-full ${i < idx ? 'bg-emerald-400' : i === idx ? 'bg-amber-300' : 'bg-slate-600'}`} />
+                <span key={i} className={`h-2 w-4 rounded-full ${i < idx ? 'bg-[#A5D6A7]' : i === idx ? 'bg-[#FFE082]' : 'bg-slate-700'}`} />
               ))}
             </div>
           </div>
@@ -603,22 +610,22 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
 
       {/* items */}
       {phase === 'fight' && picked === null && (
-        <div className="absolute inset-x-0 bottom-0 z-20 border-t border-white/10 bg-ink/95 px-2 pb-3 pt-2 safe-b">
+        <div className="absolute inset-x-0 bottom-0 z-20 border-t-2 border-white/10 bg-ink/95 px-2.5 pb-3 pt-2 safe-b">
           <div className="grid grid-cols-4 gap-2">
             {(Object.keys(ITEM_INFO) as ItemKey[]).map((k) => (
               <button
                 key={k}
                 onClick={() => useBattleItem(k)}
                 disabled={save.items[k] <= 0}
-                className={`relative rounded-xl border px-1 py-2 text-center text-[11px] leading-tight ${save.items[k] > 0 ? 'border-white/20 bg-panel2' : 'border-white/5 bg-panel2/40 opacity-40'} ${k === 'double' && doubleOn ? 'ring-2 ring-amber-300' : ''}`}
+                className={`btn-3d btn-ghost relative px-1 py-2 text-center text-[11px] leading-tight ${k === 'double' && doubleOn ? 'ring-2 ring-amber-300' : ''}`}
               >
                 <div className="text-xl">{ITEM_INFO[k].icon}</div>
-                {ITEM_INFO[k].name.replace('藥水', '')}
-                <span className="absolute -right-1 -top-1 rounded-full bg-amber-400 px-1.5 text-[10px] font-black text-black">{save.items[k]}</span>
+                <div className="truncate">{ITEM_INFO[k].name.replace('（大碗全加）', '')}</div>
+                <span className="absolute -right-1 -top-1.5 rounded-full bg-[#FFE082] px-1.5 text-[10px] font-black text-[#5C4520] shadow">{save.items[k]}</span>
               </button>
             ))}
           </div>
-          {doubleOn && <p className="mt-1 text-center text-xs text-amber-300">⚗️ 雙倍傷害待命中！</p>}
+          {doubleOn && <p className="mt-1 text-center text-xs font-black text-amber-300">🍮 巨無霸布丁雙倍傷害待命中！</p>}
         </div>
       )}
 
@@ -640,8 +647,8 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
               <SpeakBtns text={q.skill === 'vocab' ? content.vocabById.get(q.wordId || '')?.example || q.speak : fullSentence(q)} compact />
             </div>
           )}
-          <button onClick={() => { sfx.click(); onNext() }} className="sticky bottom-0 w-full rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 py-3 text-lg font-black text-black active:scale-[.98]">
-            {hearts <= 0 && !lastCorrect ? '💀 …' : '下一題 ▶'}
+          <button onClick={() => { sfx.click(); onNext() }} className="btn-3d btn-butter sticky bottom-0 w-full py-3 text-base">
+            {hearts <= 0 && !lastCorrect ? '💧 前往結算…' : '下一題 ▶'}
           </button>
         </div>
       )}
@@ -728,9 +735,9 @@ function ResultView({
           </div>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-2 border-t border-white/10 bg-ink p-3 safe-b">
-        <button onClick={onRetry} className="rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 py-3 font-black text-black">🔁 再打一次</button>
-        <button onClick={onExit} className="rounded-xl bg-white/10 py-3 font-bold">🗺️ 返回委託板</button>
+      <div className="grid grid-cols-2 gap-2.5 border-t-2 border-white/10 bg-ink p-3 safe-b">
+        <button onClick={onRetry} className="btn-3d btn-butter py-3 text-sm">🔁 再打一次</button>
+        <button onClick={onExit} className="btn-3d btn-ghost py-3 text-sm">🗺️ 返回委託板</button>
       </div>
     </div>
   )
