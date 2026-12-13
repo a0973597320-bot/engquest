@@ -9,8 +9,8 @@ export const noob1 = makeChapter(
     '吉伊：「嗚…咿…！為了報酬要加油…！」',
     '烏薩奇：「呀哈—！嗚啦！（從打招呼、家人與食物開始討伐！）」',
   ],
-  { name: '哥布林小隊', emoji: 'goblin', taunt: '嘿嘿嘿！抓到了！把你們的英文碎片跟零食都交出來！', rage: '可惡！居然敢反抗？哥布林小隊，圍上去！', defeat: '嗚哇——逃跑囉！報酬跟碎片還給你們啦！' },
-  { name: '粉紅大奇美拉', emoji: 'chimera', taunt: '……變成這樣了……跟我一起待在這裡吧……', rage: '變成這樣了…不要啊…別想逃走！！', defeat: '……原來還有回去的路……謝謝你們阻止我……' },
+  { name: '奇美拉小隊', emoji: 'chimera_squad', taunt: '嘿嘿嘿！抓到了！把你們的英文碎片跟零食都交出來！', rage: '可惡！居然敢反抗？奇美拉小隊，圍上去！', defeat: '嗚哇——逃跑囉！報酬跟碎片還給你們啦！' },
+  { name: '那孩子（愛心形態）', emoji: 'anoko_heart', taunt: '……變成這樣了……跟我一起待在這裡吧……', rage: '變成這樣了…不要啊…別想逃走！！', defeat: '……原來還有回去的路……謝謝你們阻止我……' },
   ['tofu', 'janken_rabbit', 'beetle', 'giftbox'],
   [
     // ---- ord ----
@@ -23,13 +23,13 @@ export const noob1 = makeChapter(
     ord(c, '你餓了嗎？', 'Are you hungry?', ['Is'], 'you 搭配 are，放在句首就變問句。'),
     ord(c, '米飯很好吃。', 'The rice is good.', ['are'], 'rice 是一個東西，用 is。'),
     // ---- g ----
-    g(c, 'My mother ___ a teacher.', ['is', 'am', 'are', 'be'], 'is', '她、他、它的單數用 is。'),
-    g(c, 'I ___ hungry.', ['am', 'is', 'are', 'do'], 'am', '我搭配 am。'),
-    g(c, 'They ___ my friends.', ['are', 'is', 'am', 'be'], 'are', '他們是複數，用 are。'),
-    g(c, '___ you like tea?', ['Do', 'Does', 'Is', 'Are'], 'Do', '問你喜不喜歡，用 Do 開頭。'),
-    g(c, 'She ___ milk every day.', ['drinks', 'drink', 'drinking', 'to drink'], 'drinks', '她做一件事，動詞後面加 s。'),
-    g(c, 'I have ___ apple.', ['an', 'a', 'are', 'to'], 'an', 'apple 以母音 a 開頭，前面用 an。'),
-    g(c, 'He ___ a small family.', ['has', 'have', 'is', 'are'], 'has', '他擁有，要用 has。'),
+    g(c, 'My mother ___ a teacher.', ['is', 'am', 'are', 'be'], 'is', 'My mother 是第三人稱單數（等同 she），be 動詞要搭配 is。', '我的媽媽是一位老師。'),
+    g(c, 'I ___ hungry.', ['am', 'is', 'are', 'do'], 'am', '主詞是「我（I）」時，現在式的 be 動詞固定搭配 am。', '我很餓。'),
+    g(c, 'They ___ my friends.', ['are', 'is', 'am', 'be'], 'are', '主詞 They（他們）是複數，be 動詞要搭配 are。', '他們是我的朋友。'),
+    g(c, '___ you like tea?', ['Do', 'Does', 'Is', 'Are'], 'Do', '句中有一般動詞 like，且主詞是 you，形成問句要用助動詞 Do 放句首。', '你喜歡喝茶嗎？'),
+    g(c, 'She ___ milk every day.', ['drinks', 'drink', 'drinking', 'to drink'], 'drinks', '主詞 She 是第三人稱單數，加上 every day 表示習慣，現在式動詞 drink 要加 s 變成 drinks。', '她每天都喝牛奶。'),
+    g(c, 'I have ___ apple.', ['an', 'a', 'are', 'to'], 'an', 'apple 開頭發母音 /æ/，前面的不定冠詞要用 an 而非 a。', '我有一顆蘋果。'),
+    g(c, 'He ___ a small family.', ['has', 'have', 'is', 'are'], 'has', '主詞 He 是第三人稱單數，「擁有」的動詞 have 要改成 has。', '他有一個小家庭。'),
     // ---- l ----
     l(c, 'Hello! My name is Amy.', '她說了什麼？', ['她的名字是艾咪', '她要去上學', '她很餓', '她要說再見'], '她的名字是艾咪', 'name 是名字，Amy 是她的名字。', '你好！我的名字是艾咪。'),
     l(c, 'I am hungry. I want bread.', '他想要什麼？', ['牛奶', '麵包', '蘋果', '茶'], '麵包', '最後一句 I want bread 就是想要麵包。', '我餓了。我想要麵包。'),

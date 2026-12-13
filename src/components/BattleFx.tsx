@@ -21,16 +21,16 @@ export function comboTier(c: number): { cls: string; label: string; frame: strin
 export function ComboBadge({ combo, broken }: { combo: number; broken: number }) {
   if (broken > 0 && combo === 0)
     return (
-      <div key={'b' + broken} className="combo-break absolute left-3 top-3 z-20 rounded-lg bg-slate-500 px-3 py-1 text-sm font-black text-white">
+      <div key={'b' + broken} className="combo-break absolute left-2.5 top-14 z-20 rounded-lg bg-slate-500 px-2.5 py-0.5 text-xs font-black text-white">
         💔 COMBO BREAK
       </div>
     )
   if (combo <= 0) return null
   const t = comboTier(combo)
   return (
-    <div key={combo} className={`combo-pop absolute left-3 top-3 z-20 rounded-xl px-3 py-1 text-center font-black ${t.cls}`}>
-      <div className="text-lg leading-none">{combo} COMBO</div>
-      {t.label && <div className="text-[11px] leading-tight">{t.label}</div>}
+    <div key={combo} className={`combo-pop absolute left-2.5 top-14 z-20 rounded-xl px-2.5 py-1 text-center font-black ${t.cls}`}>
+      <div className="text-sm leading-none">{combo} COMBO</div>
+      {t.label && <div className="text-[10px] leading-tight">{t.label}</div>}
     </div>
   )
 }
@@ -163,19 +163,19 @@ function WeaponSlashSvg({ weapon, slashKey }: { weapon: WeaponId; slashKey: numb
   )
 }
 
-const MINI_BOSS_IMGS = ['/assets/monsters/anoko_heart.png', '/assets/monsters/siren.png', '/assets/monsters/anoko_ramen.png']
-const BIG_BOSS_IMGS = ['/assets/monsters/chimera_squad.png', '/assets/monsters/chimera_party.png', '/assets/monsters/chimera_trio.png']
+const BOSS_IMG_MAP: Record<string, string> = {
+  siren: '/assets/monsters/siren.png',
+  anoko_heart: '/assets/monsters/anoko_heart.png',
+  anoko_ramen: '/assets/monsters/anoko_ramen.png',
+  chimera_squad: '/assets/monsters/chimera_squad.png',
+  chimera_party: '/assets/monsters/chimera_party.png',
+  chimera_trio: '/assets/monsters/chimera_trio.png',
+  chimera_rage: '/assets/monsters/chimera_rage.png',
+}
 
-export function getBossImage(stage: number, chapterIndex: number, rage = false): string | undefined {
-  if (stage === 3) {
-    if (chapterIndex === 2) return '/assets/monsters/siren.png'
-    return MINI_BOSS_IMGS[(chapterIndex - 1) % MINI_BOSS_IMGS.length]
-  }
-  if (stage === 5) {
-    if (rage) return '/assets/monsters/chimera_rage.png'
-    return BIG_BOSS_IMGS[(chapterIndex - 1) % BIG_BOSS_IMGS.length]
-  }
-  return undefined
+export function getBossImage(emojiKey: string, isBig = false, rage = false): string | undefined {
+  if (isBig && rage) return '/assets/monsters/chimera_rage.png'
+  return BOSS_IMG_MAP[emojiKey]
 }
 
 const PCOLORS = ['#fbbf24', '#f9a8d4', '#7dd3fc', '#c4b5fd', '#86efac', '#fde047']

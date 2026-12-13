@@ -3,20 +3,22 @@ import { speak, speakDialog } from '../utils/speech'
 import type { DialogLine } from '../types'
 import { sfx } from '../utils/sfx'
 
-export function SpeakBtns({ text, lines, compact }: { text?: string; lines?: DialogLine[]; compact?: boolean }) {
+export function SpeakBtns({ text, lines, compact, mini }: { text?: string; lines?: DialogLine[]; compact?: boolean; mini?: boolean }) {
   const play = (rate: number) => {
     sfx.click()
     if (lines && lines.length > 1) speakDialog(lines, rate, true)
     else speak(lines && lines.length ? lines[0].text : text || '', rate, true)
   }
-  const cls = `inline-flex items-center gap-1 rounded-full border border-sky-400/50 bg-sky-500/15 text-sky-200 active:scale-95 ${compact ? 'px-2 py-1 text-xs' : 'px-3 py-2 text-sm'}`
+  const cls = mini
+    ? 'inline-flex items-center gap-1 rounded-full border border-sky-400/50 bg-sky-500/15 px-2.5 py-1 text-[11px] font-bold text-sky-200 active:scale-95'
+    : `inline-flex items-center gap-1 rounded-full border border-sky-400/50 bg-sky-500/15 text-sky-200 active:scale-95 ${compact ? 'px-2 py-1 text-xs' : 'px-3 py-2 text-sm'}`
   return (
-    <span className="inline-flex gap-2">
-      <button className={cls} onClick={(e) => { e.stopPropagation(); play(1.0) }} aria-label="正常速">
-        <Volume2 size={compact ? 14 : 16} /> 正常速 (1.0x)
+    <span className="inline-flex gap-1.5">
+      <button className={cls} onClick={(e) => { e.stopPropagation(); play(1.0) }} aria-label="聽整句">
+        <Volume2 size={mini ? 12 : compact ? 14 : 16} /> {mini ? '聽整句' : '正常速 (1.0x)'}
       </button>
       <button className={cls} onClick={(e) => { e.stopPropagation(); play(0.75) }} aria-label="慢速">
-        <Turtle size={compact ? 14 : 16} /> 慢速 (0.75x)
+        <Turtle size={mini ? 12 : compact ? 14 : 16} /> {mini ? '慢速' : '慢速 (0.75x)'}
       </button>
     </span>
   )

@@ -23,9 +23,17 @@ let counter = 0
 const nid = (c: Ctx, k: string) => `${c.mode}${c.ch}-${k}${++counter}`
 
 /** 文法選擇題（填空） */
-export function g(c: Ctx, prompt: string, options: string[], answer: string, explain: string, hint?: string): Question {
+export function g(
+  c: Ctx,
+  prompt: string,
+  options: string[],
+  answer: string,
+  explain: string,
+  sentenceZh?: string,
+  hint?: string,
+): Question {
   return {
-    id: nid(c, 'g'), mode: c.mode, skill: 'grammar', kind: 'choice', prompt, options, answer, explain, hint,
+    id: nid(c, 'g'), mode: c.mode, skill: 'grammar', kind: 'choice', prompt, options, answer, explain, sentenceZh, hint,
     speak: prompt.replace(/_{2,}/g, ' ... '),
   }
 }

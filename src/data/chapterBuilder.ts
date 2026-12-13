@@ -9,16 +9,16 @@ const MIMICS_ROTATE = [
 ]
 
 const MINI_BOSSES: Boss[] = [
-  { name: '惡夢貘', emoji: 'baku', taunt: '呼呼呼…把剛背起來的單字都吃進惡夢裡吧…', rage: '不准醒過來！惡夢泡泡全部炸開！！', defeat: '咕嚕…好清脆的發音…惡夢散開了…' },
-  { name: '哥布林小隊', emoji: 'goblin', taunt: '嘿嘿嘿！抓到了！把討伐報酬跟單字交出來！', rage: '可惡！居然敢反抗？哥布林小隊，衝上去！', defeat: '嗚哇——快逃啊！報酬還給你們啦！' },
-  { name: '賽蓮海妖', emoji: 'siren', taunt: '♪ 聽聽我的歌聲吧…你能聽懂這段英文嗎？', rage: '♫ 高音共振！！讓你的耳朵嗡嗡作響！！', defeat: '♪ 居然沒被歌聲迷惑…你的聽力真厲害…' },
-  { name: '飛天大強', emoji: 'cockroach', taunt: '嗡嗡嗡！！這片區域都是我的地盤，敢過來嗎！？', rage: '振翅起飛！！我要全速往你衝過去啦！！', defeat: '啪唧……我飛出窗外了……' },
+  { name: '奇美拉小隊', emoji: 'chimera_squad', taunt: '嘿嘿嘿！抓到了！把剛背起來的單字跟報酬交出來！', rage: '可惡！居然敢反抗？奇美拉小隊，圍上去！', defeat: '嗚哇——逃跑囉！報酬還給你們啦！' },
+  { name: '賽蓮海妖', emoji: 'siren', taunt: '♪ 聽聽我的歌聲吧…你能聽懂海風裡的英文嗎？', rage: '♫ 高音共振！！讓你的耳朵嗡嗡作響！！', defeat: '♪ 居然沒被歌聲迷惑…你的聽力真厲害…' },
+  { name: '奇妙生物群', emoji: 'chimera_party', taunt: '嘰嘰喳喳！整片森林的奇妙生物都聚集過來了！', rage: '大家一起撲上去！！別讓他們過關！', defeat: '呼…大家一哄而散了…' },
+  { name: '三隻奇美拉', emoji: 'chimera_trio', taunt: '我們三個聯手，你撐得住這一輪連擊嗎？', rage: '三倍壓迫感！！休想輕易過去！！', defeat: '咕嗚…居然被一一擊破了…' },
 ]
 
 const BIG_BOSSES: Boss[] = [
-  { name: '粉紅大奇美拉', emoji: 'chimera', taunt: '……變成這樣了……跟我一起待在這裡吧……', rage: '變成這樣了…不要啊…別想逃走！！', defeat: '……原來還有回去的路……謝謝你們阻止我……' },
-  { name: '大鳥怪', emoji: 'bigbird', taunt: '嘎啊啊啊！！在天空俯衝的我，才不會輸給討伐棒！', rage: '嘎——！！狂風俯衝！把你們全都吹跑！！', defeat: '咕嗚…羽毛都掉了…我飛走了啦…' },
-  { name: '失語異變大魔王', emoji: 'aphasia_lord', taunt: '……忘掉所有英文單字吧……開口說不出來對吧……', rage: '變成這樣了…不要啊…語言碎片全都歸我！！', defeat: '……語言的光芒回來了……我被淨化了……' },
+  { name: '那孩子（愛心形態）', emoji: 'anoko_heart', taunt: '……變成這樣了……跟我一起待在這裡玩吧……', rage: '變成這樣了…不要啊…別想逃走！！', defeat: '……原來還有回去的路……謝謝你們阻止我……' },
+  { name: '那孩子（拉麵形態）', emoji: 'anoko_ramen', taunt: '……好香的拉麵……可是吃了就會忘記單字喔……', rage: '變成這樣了…不要啊…全都留給我！！', defeat: '……吃飽了……討伐報酬就交給你們吧……' },
+  { name: '狂暴奇美拉軍團', emoji: 'chimera_trio', taunt: '……忘掉所有英文單字吧……開口說不出來對吧……', rage: '變成這樣了…不要啊…語言碎片全都歸我！！', defeat: '……語言的光芒回來了……我們撤退了……' },
 ]
 
 export const NOOB_CHAPTER_TITLES: Record<number, string> = {
@@ -169,10 +169,11 @@ function buildAutoQuestions(mode: Mode, chIdx: number, words: VocabWord[]): Ques
       mode,
       skill: 'grammar',
       kind: 'choice',
-      prompt: `${stem}\n（${w.exampleZh}）`,
+      prompt: stem,
       options,
       answer: exactMatch,
-      explain: `這句要填「${w.word}」(${w.pos})，意思是「${w.zh}」。完整句：${w.example}`,
+      explain: `這句要填入「${w.word}」(${w.pos}，意思是「${w.zh}」)，符合前後文語意。`,
+      sentenceZh: w.exampleZh,
       hint: `中文意思是「${w.zh}」，開頭字母是「${w.word[0]}」。`,
       speak: w.example,
       chapterKey,

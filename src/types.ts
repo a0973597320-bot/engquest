@@ -31,6 +31,7 @@ export interface Question {
   answer: string // correct option text, or the correct sentence for 'order'
   orderWords?: string[] // order: cards (already includes distractors, will be shuffled by UI)
   explain: string // 一句話白話解析
+  sentenceZh?: string // 完整句子的繁體中文翻譯
   hint?: string // 白話小抄
   speak?: string // text spoken by the 🔊 buttons (en)
   speakHidden?: boolean // listening: prompt is hidden until answered

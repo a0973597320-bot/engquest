@@ -121,8 +121,9 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
     bubbleTimer.current = window.setTimeout(() => setHeroBubble(null), ms)
   }
 
-  const bossImgNormal = chapter && isBoss ? getBossImage(stage, chapter.index, false) : undefined
-  const bossImgCurrent = chapter && isBoss ? getBossImage(stage, chapter.index, raged) : undefined
+  const bossObj = chapter && isBoss ? (isBig ? chapter.big : chapter.mini) : undefined
+  const bossImgNormal = bossObj ? getBossImage(bossObj.emoji, isBig, false) : undefined
+  const bossImgCurrent = bossObj ? getBossImage(bossObj.emoji, isBig, raged) : undefined
 
   // ---- story ----
   const intro: StoryLine[] = useMemo(() => {
@@ -630,28 +631,58 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
       )}
 
       {/* feedback drawer */}
-      {phase === 'fight' && picked !== null && q && (
-        <div className="drawer-up absolute inset-x-0 bottom-0 z-30 max-h-[60%] overflow-y-auto rounded-t-3xl border-t-2 border-white/20 bg-panel p-4 pb-5 shadow-2xl safe-b">
-          <div className={`mb-1 text-lg font-black ${lastCorrect ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {lastCorrect ? (combo >= 3 ? `✨ 哇——！漂亮討伐！${combo} 連擊！` : '✨ 哇——！答對了！') : '💧 嗚呀…差一點點！別灰心再試試！'}
-          </div>
-          {!lastCorrect && (
-            <p className="text-sm">
-              正確答案：<b className="text-emerald-400">{q.answer}</b>
-            </p>
-          )}
-          <p className="my-2 rounded-lg bg-white/5 p-2 text-[15px]">💡 {q.explain}</p>
-          {(q.skill === 'grammar' || q.skill === 'vocab') && (
-            <div className="mb-2 text-sm text-slate-300">
-              {q.skill === 'grammar' && <p className="mb-1">完整句子：{fullSentence(q)}</p>}
-              <SpeakBtns text={q.skill === 'vocab' ? content.vocabById.get(q.wordId || '')?.example || q.speak : fullSentence(q)} compact />
+      {phase === 'fight' && picked !== null && q && (() => {
+        const vocabObj = q.wordId ? content.vocabById.get(q.wordId) : undefined
+        const sentenceZh = q.sentenceZh || (q.kind === 'order' ? q.prompt : vocabObj?.exampleZh)
+        const grammarParts = q.skill === 'grammar' && q.kind === 'choice' ? q.prompt.split(/_{2,}/) : null
+        return (
+          <div className="drawer-up absolute inset-x-0 bottom-0 z-30 max-h-[54%] overflow-y-auto rounded-t-3xl border-t-2 border-white/20 bg-panel px-4 pb-4 pt-3 shadow-2xl safe-b">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <div className={`text-base font-black ${lastCorrect ? 'text-emerald-400' : 'text-rose-400'}`}>
+                {lastCorrect ? (combo >= 3 ? `✨ 哇——！漂亮討伐！${combo} 連擊！` : '✨ 哇——！答對了！') : '💧 嗚呀…差一點點！別灰心再試試！'}
+              </div>
+              {(q.skill === 'grammar' || q.skill === 'vocab') && (
+                <SpeakBtns text={q.skill === 'vocab' ? vocabObj?.example || q.speak : fullSentence(q)} mini />
+              )}
             </div>
-          )}
-          <button onClick={() => { sfx.click(); onNext() }} className="btn-3d btn-butter sticky bottom-0 w-full py-3 text-base">
-            {hearts <= 0 && !lastCorrect ? '💧 前往結算…' : '下一題 ▶'}
-          </button>
-        </div>
-      )}
+
+            {!lastCorrect && (
+              <p className="mb-1.5 text-xs font-bold">
+                正確答案：<span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 font-black text-emerald-400">{q.answer}</span>
+              </p>
+            )}
+
+            {(q.skill === 'grammar' || (q.skill === 'vocab' && vocabObj)) && (
+              <div className="mb-2 rounded-xl bg-white/5 px-3 py-2 text-sm">
+                <p className="font-bold leading-snug text-ink">
+                  {grammarParts && grammarParts.length > 1 ? (
+                    <>
+                      {grammarParts[0]}
+                      <span className="mx-0.5 inline-block rounded-md bg-[#A5D6A7]/40 px-1.5 py-0.5 font-black text-emerald-400">
+                        {q.answer}
+                      </span>
+                      {grammarParts.slice(1).join('')}
+                    </>
+                  ) : q.skill === 'vocab' && vocabObj ? (
+                    vocabObj.example
+                  ) : (
+                    fullSentence(q)
+                  )}
+                </p>
+                {sentenceZh && <p className="mt-0.5 text-xs font-bold text-ink2">{sentenceZh}</p>}
+              </div>
+            )}
+
+            <p className="mb-2.5 rounded-xl bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-ink">
+              💡 {q.explain}
+            </p>
+
+            <button onClick={() => { sfx.click(); onNext() }} className="btn-3d btn-butter sticky bottom-0 w-full py-2.5 text-base">
+              {hearts <= 0 && !lastCorrect ? '💧 前往結算…' : '下一題 ▶'}
+            </button>
+          </div>
+        )
+      })()}
 
       {phase === 'intro' && intro.length > 0 && <StoryDialog lines={intro} tone={isBoss ? 'boss' : 'normal'} onDone={startFight} />}
       {phase === 'outro' && <StoryDialog lines={outro} onDone={() => setPhase('result')} />}

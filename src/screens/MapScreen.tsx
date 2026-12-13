@@ -246,7 +246,7 @@ export default function MapScreen({ onStart, battleReturnSeq = 0 }: { onStart: (
                     {([1, 2, 3, 4, 5] as StageNo[]).map((s) => {
                       const ok = stageOpen(c, i, s)
                       const boss = s === 3 || s === 5
-                      const bossThumb = boss ? getBossImage(s, c.index, false) : undefined
+                      const bossThumb = boss ? getBossImage(s === 5 ? c.big.emoji : c.mini.emoji, s === 5, false) : undefined
                       return (
                         <button
                           key={s}
