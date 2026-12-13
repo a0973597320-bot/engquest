@@ -187,8 +187,8 @@ function LandmarkPin({
   return (
     <button
       onClick={onClick}
-      className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1 whitespace-nowrap rounded-full border-2 border-b-[3.5px] border-[#6B4E3D] px-3 py-1 text-xs font-black text-[#4A3728] shadow-md transition active:translate-y-[calc(-50%+2px)] active:border-b-2 ${
-        highlight ? 'bg-[#FFFBE6]/96 ring-2 ring-[#A5D6A7]' : 'bg-[#FFFDF6]/95'
+      className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1 whitespace-nowrap rounded-full border-2 border-b-[3.5px] border-[#6B4E3D] bg-[#FFF8E9] px-3 py-1 text-xs font-black text-[#4A3728] shadow-md transition active:translate-y-[calc(-50%+2px)] active:border-b-2 ${
+        highlight ? 'ring-2 ring-[#A5D6A7]' : ''
       } ${className}`}
     >
       <span>{label}</span>
