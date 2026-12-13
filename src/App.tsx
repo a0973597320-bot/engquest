@@ -8,7 +8,7 @@ import MistakesScreen from './screens/MistakesScreen'
 import ShopScreen from './screens/ShopScreen'
 import SettingsScreen from './screens/SettingsScreen'
 import BattleScreen, { type BattleConfig } from './screens/BattleScreen'
-import { getActive, listProfiles, saveProfiles, setActive } from './utils/storage'
+import { listProfiles, saveProfiles, setActive } from './utils/storage'
 import { supabase } from './lib/supabase'
 import { initSpeech } from './utils/speech'
 import { sfx } from './utils/sfx'
@@ -28,7 +28,8 @@ interface Session {
 }
 
 export default function App() {
-  const [session, setSession] = useState<Session | null | undefined>(undefined)
+  // Always start at Title Splash -> Reception Counter on page load/refresh
+  const [session, setSession] = useState<Session | null>(null)
 
   useEffect(() => {
     try {
@@ -50,23 +51,6 @@ export default function App() {
     }
   }, [])
 
-  useEffect(() => {
-    void (async () => {
-      const id = getActive()
-      if (!id) return setSession(null)
-      if (id.startsWith('sb_')) {
-        const { data } = (await supabase?.auth.getSession()) ?? { data: { session: null } }
-        const u = data.session?.user
-        if (u && `sb_${u.id}` === id) return setSession({ profileId: id, cloudUserId: u.id })
-        setActive(null)
-        return setSession(null)
-      }
-      if (listProfiles().some((p) => p.id === id)) return setSession({ profileId: id, cloudUserId: null })
-      setActive(null)
-      setSession(null)
-    })()
-  }, [])
-
   const pick = (profileId: string, cloudUserId: string | null) => {
     setActive(profileId)
     setSession({ profileId, cloudUserId })
@@ -80,12 +64,7 @@ export default function App() {
 
   return (
     <div className="mx-auto h-[100dvh] max-w-md overflow-hidden border-x border-white/5 bg-ink text-slate-100 shadow-2xl">
-      {session === undefined ? (
-        <div className="flex h-full flex-col items-center justify-center gap-3 bg-rpg p-6 text-center">
-          <img src="/assets/characters/chiikawa.png" alt="" className="hero-idle h-20 w-20 object-contain" />
-          <p className="text-sm font-bold text-amber-200">鎧甲先生正在準備委託板…</p>
-        </div>
-      ) : session === null ? (
+      {session === null ? (
         <AuthScreen onPick={pick} />
       ) : (
         // key => hard reset of every piece of state when the profile changes

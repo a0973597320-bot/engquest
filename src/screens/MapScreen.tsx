@@ -117,11 +117,11 @@ export default function MapScreen({
   return (
     <div className={`relative h-full ${mode === 'noob' ? 'bg-rpg' : 'bg-rpg-toeic'}`}>
       <div className="scroll-y h-full pb-5">
-        {/* 緊湊手遊頂部玩家 HUD */}
-        <div className="sticky top-0 z-10 space-y-2 border-b-2 border-white/10 bg-ink/95 px-3 pb-2.5 pt-2.5 backdrop-blur">
+        {/* 輕量化單一緊湊 HUD（去卡片堆疊，讓木框委託牆成為視覺主角） */}
+        <div className="sticky top-0 z-10 space-y-1.5 border-b border-white/10 bg-ink/95 px-3 pb-2 pt-2 backdrop-blur">
           <div className="flex items-center gap-2">
             <button onClick={() => { sfx.click(); setLoadoutTab('partner') }} aria-label="切換或招募夥伴" className="active:scale-95">
-              <AvatarBadge id={activeChar.id} size={44} />
+              <AvatarBadge id={activeChar.id} size={40} />
             </button>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
@@ -134,79 +134,72 @@ export default function MapScreen({
                   {rank.badge} {rank.title}
                 </button>
               </div>
-              <div className="mt-0.5 flex items-center gap-2 text-[11px] font-bold">
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/15 px-2 py-0.5 text-orange-400">
+              <div className="mt-0.5 flex items-center gap-2.5 text-[11px] font-bold">
+                <span className="inline-flex items-center gap-0.5 text-orange-400">
                   <Flame size={12} /> {save.streak.count}天
                 </span>
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-pink-400/20 px-2 py-0.5 font-black text-pink-200">
+                <span className="inline-flex items-center gap-0.5 font-black text-pink-200">
                   👝 {save.coins}
                 </span>
               </div>
             </div>
             <div className="flex shrink-0 gap-1">
-              <button onClick={() => g.setSettings({ bgm: !(save.settings.bgm ?? true) })} className="btn-3d btn-ghost flex h-8 w-8 items-center justify-center !rounded-full !border-b-2" aria-label="背景音樂">
-                <Music size={14} className={save.settings.bgm ?? true ? 'text-pink-200' : 'opacity-40'} />
+              <button onClick={() => g.setSettings({ bgm: !(save.settings.bgm ?? true) })} className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 active:scale-90" aria-label="背景音樂">
+                <Music size={13} className={save.settings.bgm ?? true ? 'text-pink-200' : 'opacity-40'} />
               </button>
-              <button onClick={() => g.setSettings({ sfx: !save.settings.sfx })} className="btn-3d btn-ghost flex h-8 w-8 items-center justify-center !rounded-full !border-b-2" aria-label="遊戲音效">
-                {save.settings.sfx ? <Volume2 size={14} className="text-amber-200" /> : <VolumeX size={14} className="opacity-40" />}
+              <button onClick={() => g.setSettings({ sfx: !save.settings.sfx })} className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 active:scale-90" aria-label="遊戲音效">
+                {save.settings.sfx ? <Volume2 size={13} className="text-amber-200" /> : <VolumeX size={13} className="opacity-40" />}
               </button>
-              <button onClick={() => g.setSettings({ speech: !save.settings.speech })} className="btn-3d btn-ghost flex h-8 w-8 items-center justify-center !rounded-full !border-b-2" aria-label="英文朗讀">
-                {save.settings.speech ? <Mic size={14} className="text-sky-200" /> : <MicOff size={14} className="opacity-40" />}
+              <button onClick={() => g.setSettings({ speech: !save.settings.speech })} className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 active:scale-90" aria-label="英文朗讀">
+                {save.settings.speech ? <Mic size={13} className="text-sky-200" /> : <MicOff size={13} className="opacity-40" />}
               </button>
             </div>
           </div>
 
-          {/* 單字手冊 + 排行榜 + 夥伴整備快捷列 */}
-          <div className="grid grid-cols-3 gap-1.5">
-            <button onClick={() => { sfx.click(); setCodexTab('words') }} className="card-paper col-span-2 px-2.5 py-1.5 text-left active:scale-[.98]">
-              <div className="flex items-center justify-between text-[11px] font-black text-ink">
-                <span>📖 檢定單字手冊</span>
-                <span className="text-ink2">{unlocked}/{vocab.length}</span>
-              </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-700">
+          {/* 合併單行：單字手冊進度條 + 排行 */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => { sfx.click(); setCodexTab('words') }}
+              className="flex flex-1 items-center gap-2 rounded-full bg-white/10 px-2.5 py-1 text-left active:scale-[.98]"
+            >
+              <span className="shrink-0 text-[11px] font-black text-ink">📖 手冊 {unlocked}/{vocab.length}</span>
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-700">
                 <div className="h-full rounded-full bg-gradient-to-r from-[#F8BBD0] via-[#FFE082] to-[#A5D6A7]" style={{ width: `${vocab.length ? (unlocked / vocab.length) * 100 : 0}%` }} />
               </div>
             </button>
-            <button onClick={() => { sfx.click(); setLb(true) }} className="btn-3d btn-butter flex items-center justify-center gap-1 px-2 py-1.5 text-xs">
+            <button
+              onClick={() => { sfx.click(); setLb(true) }}
+              className="shrink-0 rounded-full bg-[#FFE082] px-2.5 py-1 text-[11px] font-black text-[#5C4520] active:scale-95"
+            >
               🏆 排行
             </button>
           </div>
 
-          {/* 出戰整備快捷列：左邊夥伴 / 右邊目前裝備討伐叉 */}
+          {/* 緊湊雙膠囊快捷條：出戰夥伴 + 討伐裝備 */}
           <div className="grid grid-cols-2 gap-1.5">
             <button
               onClick={() => { sfx.click(); setLoadoutTab('partner') }}
-              className="card-paper flex items-center gap-2 px-2 py-1.5 text-left active:scale-[.98]"
+              className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2 py-1 text-left active:scale-[.98]"
             >
-              <AvatarBadge id={activeChar.id} size={30} />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[11px] font-black text-ink">{activeChar.name}</div>
-                <div className="truncate text-[10px] font-bold text-ink2">夥伴 {unlockedCharCount}/{CHARACTERS.length}</div>
-              </div>
+              <AvatarBadge id={activeChar.id} size={22} />
+              <span className="truncate text-[11px] font-black text-ink">{activeChar.name}</span>
+              <span className="ml-auto shrink-0 text-[10px] font-bold text-ink2">{unlockedCharCount}/{CHARACTERS.length}</span>
             </button>
             <button
               onClick={() => { sfx.click(); setLoadoutTab('weapon') }}
-              className="card-paper flex items-center gap-2 px-2 py-1.5 text-left active:scale-[.98]"
+              className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2 py-1 text-left active:scale-[.98]"
             >
-              <span className="avatar-cream flex h-8 w-8 shrink-0 items-center justify-center p-0.5">
-                <WeaponSvg id={equippedWeaponId} size={24} />
+              <span className="avatar-cream flex h-5 w-5 shrink-0 items-center justify-center">
+                <WeaponSvg id={equippedWeaponId} size={16} />
               </span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[11px] font-black text-ink">{equippedWeapon.name}</div>
-                <div className="truncate text-[10px] font-bold text-ink2">點擊切換裝備</div>
-              </div>
+              <span className="truncate text-[11px] font-black text-ink">{equippedWeapon.name}</span>
             </button>
           </div>
         </div>
 
         <div className="space-y-3 p-3">
-          {/* 每日食物湧出地 */}
-          {springClaimed ? (
-            <div className="card-paper flex items-center justify-between px-3 py-1.5 text-xs opacity-80">
-              <span className="font-bold text-ink2">✨ 今日食物湧出地已探索完畢</span>
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-black text-ink2">明天再來</span>
-            </div>
-          ) : (
+          {/* 每日食物湧出地：未領取時顯示；已領取直接隱藏不佔空間 */}
+          {!springClaimed && (
             <button onClick={exploreFoodSpring} className="btn-3d btn-butter flex w-full items-center gap-2.5 p-2 text-left">
               <img src="/assets/scenes/food_spring_1.png" alt="食物湧出地" className="h-11 w-14 shrink-0 rounded-xl border-2 border-[#D8A93A] object-cover" />
               <div className="min-w-0 flex-1">

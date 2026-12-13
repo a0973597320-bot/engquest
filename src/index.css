@@ -142,6 +142,20 @@ input { font-family: inherit; }
 
 @keyframes soft-float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
 .soft-float { animation: soft-float 2.6s ease-in-out infinite; }
+@keyframes splash-breathe {
+  0%, 100% { opacity: 1; transform: translateY(0) scale(1); }
+  50% { opacity: 0.58; transform: translateY(-4px) scale(0.98); }
+}
+.splash-breathe { animation: splash-breathe 2.2s ease-in-out infinite; }
+.splash-tap-text {
+  color: #C85A17;
+  text-shadow:
+    -2px -2px 0 #FFFFFF, 2px -2px 0 #FFFFFF,
+    -2px  2px 0 #FFFFFF, 2px  2px 0 #FFFFFF,
+     0px -2.5px 0 #FFFFFF, 0px 2.5px 0 #FFFFFF,
+    -2.5px 0px 0 #FFFFFF, 2.5px 0px 0 #FFFFFF,
+     0px 4px 10px rgba(92, 64, 51, .35);
+}
 @keyframes rage-frame { 0%,100% { box-shadow: 0 0 0 2px #7f1d1d, 0 0 18px 4px rgba(185, 28, 28, .55) } 50% { box-shadow: 0 0 0 3px #b91c1c, 0 0 30px 8px rgba(220, 38, 38, .7) } }
 .rage-frame { animation: rage-frame 1s ease-in-out infinite; }
 

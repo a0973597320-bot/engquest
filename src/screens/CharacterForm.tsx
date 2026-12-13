@@ -66,7 +66,7 @@ export default function CharacterForm({
               <button
                 key={c.id}
                 onClick={() => { sfx.click(); setAvatar(c.id) }}
-                className={`card-paper relative flex flex-col items-center gap-1.5 p-2.5 text-center transition active:scale-95 ${
+                className={`card-paper relative flex flex-col items-center gap-1 p-2 pt-2.5 text-center transition active:scale-95 ${
                   on ? 'ring-2 ring-pink-400' : 'opacity-85'
                 }`}
                 style={on ? { borderColor: '#D9849F' } : undefined}
@@ -76,7 +76,13 @@ export default function CharacterForm({
                     ✓
                   </span>
                 )}
-                <AvatarBadge id={c.id} size={52} />
+                <div className="flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-[#FFF9EE]/70 p-1">
+                  <img
+                    src={c.img}
+                    alt={c.name}
+                    className={`h-16 w-16 ${c.crop ? 'rounded-full object-cover scale-105' : 'object-contain'}`}
+                  />
+                </div>
                 <span className="text-xs font-black text-ink">{c.name}</span>
               </button>
             )
@@ -98,7 +104,7 @@ export default function CharacterForm({
           <div className="mb-1.5 flex justify-center gap-2">
             {lockedPreview.map((c) => (
               <div key={c.id} className="relative">
-                <AvatarBadge id={c.id} size={34} className="opacity-65 grayscale" />
+                <AvatarBadge id={c.id} size={36} className="opacity-65" />
                 <span className="absolute -bottom-1 -right-1 rounded-full bg-[#5C4D44] p-0.5 text-white">
                   <Lock size={8} />
                 </span>

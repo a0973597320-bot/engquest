@@ -92,7 +92,7 @@ export default function PartnerDrawer({
                 )}
 
                 <div className="relative mt-1">
-                  <AvatarBadge id={c.id} size={64} className={isUnlocked ? '' : 'opacity-75 grayscale'} />
+                  <AvatarBadge id={c.id} size={64} className={isUnlocked ? '' : 'opacity-65'} />
                   {!isUnlocked && (
                     <span className="absolute -bottom-1 -right-1 rounded-full bg-[#5C4D44] p-1 text-white shadow">
                       <Lock size={11} />
