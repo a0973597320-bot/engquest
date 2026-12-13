@@ -11,6 +11,7 @@ interface Props {
   onGoMap: () => void
   onGoShop: () => void
   onOpenWeeding: () => void
+  onOpenRoom: () => void
   onOpenSettings: () => void
 }
 
@@ -20,7 +21,7 @@ interface LandmarkNotice {
   accent: string
 }
 
-export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpenSettings }: Props) {
+export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpenRoom, onOpenSettings }: Props) {
   const g = useGame()
   const { save, profileId } = g
   const [notice, setNotice] = useState<LandmarkNotice | null>(null)
@@ -100,15 +101,7 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
         <LandmarkPin
           className="left-[23%] top-[30%]"
           label="我的小屋"
-          onClick={() =>
-            tap(() =>
-              setNotice({
-                title: '我的小屋',
-                message: '小屋裝潢準備中！敬請期待 🏠',
-                accent: '#F8BBD0',
-              }),
-            )
-          }
+          onClick={() => tap(onOpenRoom)}
         />
 
         {/* 2. Top-Right: Clover & dandelion hill -> 除草草原 (打工) */}
@@ -212,6 +205,7 @@ function LandmarkPin({
   return (
     <button
       onClick={onClick}
+      style={{ backgroundColor: '#FFF8E9' }}
       className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1 whitespace-nowrap rounded-full border-2 border-b-[3.5px] border-[#6B4E3D] bg-[#FFF8E9] px-3 py-1 text-xs font-black text-[#4A3728] shadow-md transition active:translate-y-[calc(-50%+2px)] active:border-b-2 ${
         highlight ? 'ring-2 ring-[#A5D6A7]' : dot ? 'ring-2 ring-[#FFE082]' : ''
       } ${className}`}
