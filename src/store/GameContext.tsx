@@ -1,0 +1,273 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { HeroId, ItemKey, Mode, Question, Save, Settings, VocabWord, Chapter, WeaponId } from '../types'
+import { buildContent, type Content } from '../data'
+import { defaultSave, loadSave, todayStr, totalStars, writeSave } from '../utils/storage'
+import { pullProgress, pushLeaderboard, pushProgress } from '../lib/supabase'
+import { sfx } from '../utils/sfx'
+import { bgm } from '../utils/bgm'
+import { setSpeechEnabled, setSpeechRate } from '../utils/speech'
+
+export const ITEM_INFO: Record<ItemKey, { name: string; icon: string; price: number; desc: string }> = {
+  fifty: { name: '海獺師父的指點', icon: '🦦', price: 30, desc: '刪掉 2 個錯誤選項' },
+  hint: { name: '小八的考前筆記', icon: '📓', price: 20, desc: '顯示白話提示，不扣血' },
+  heal: { name: '郎拉麵（大碗全加）', icon: '🍜', price: 40, desc: '回復 1 顆愛心' },
+  double: { name: '巨無霸布丁', icon: '🍮', price: 50, desc: '下次答對傷害 ×2' },
+}
+
+export const WEAPON_INFO: Record<WeaponId, { name: string; icon: string; price: number; desc: string; color: string }> = {
+  wood: { name: '練習用木製討伐叉', icon: '🪵', price: 0, desc: '討伐練習基本款・暖木揮擊特效', color: '#f59e0b' },
+  iron: { name: '小八的藍柄討伐叉', icon: '🔱', price: 120, desc: '雙叉銳利連擊・藍銀雙軌斬擊特效', color: '#38bdf8' },
+  star: { name: '吉伊的粉紅討伐叉', icon: '🌟', price: 250, desc: '粉嫩勇氣爆發・粉金星芒散射特效', color: '#f472b6' },
+  golden: { name: '烏薩奇的火藥討伐棒', icon: '👑', price: 450, desc: '呀哈！最高階神兵・金虹三連爆裂斬', color: '#facc15' },
+}
+
+interface Ctx {
+  save: Save
+  content: Content
+  profileId: string
+  cloudUserId: string | null
+  syncState: 'local' | 'syncing' | 'synced' | 'error'
+  update: (fn: (s: Save) => Save) => void
+  addCoins: (n: number) => void
+  spendCoins: (n: number) => boolean
+  useItem: (k: ItemKey) => boolean
+  buyItem: (k: ItemKey) => boolean
+  buyWeapon: (w: WeaponId) => boolean
+  equipWeapon: (w: WeaponId) => void
+  setHero: (h: HeroId) => void
+  unlockWord: (id: string) => void
+  setStars: (chapterId: string, stage: number, stars: number) => void
+  recordMistake: (q: Question, picked: string) => void
+  recordRevengeCorrect: (q: Question) => void
+  setMastered: (qid: string, v: boolean) => void
+  touchStreak: () => void
+  setMode: (m: Mode) => void
+  setSettings: (p: Partial<Settings>) => void
+  addCustom: (vocab: VocabWord[], chapters: Chapter[]) => void
+  replaceSave: (next: Save) => void
+  resetProgress: () => void
+  syncLeaderboard: () => void
+  forcePush: () => Promise<void>
+  logout: () => void
+}
+
+const GameCtx = createContext<Ctx | null>(null)
+export const useGame = () => {
+  const c = useContext(GameCtx)
+  if (!c) throw new Error('GameProvider missing')
+  return c
+}
+
+export function GameProvider({ profileId, cloudUserId, onLogout, children }: { profileId: string; cloudUserId: string | null; onLogout: () => void; children: ReactNode }) {
+  // Lazy init: reads ONLY this profile's slot. Provider is re-keyed by profileId so state is fully reset on switch.
+  const [save, setSave] = useState<Save>(() => loadSave(profileId))
+  const saveRef = useRef(save)
+  const [syncState, setSyncState] = useState<Ctx['syncState']>(cloudUserId ? 'syncing' : 'local')
+  const ready = useRef(!cloudUserId)
+  const pushTimer = useRef<number | undefined>(undefined)
+
+  const schedulePush = useCallback(() => {
+    if (!cloudUserId || !ready.current) return
+    window.clearTimeout(pushTimer.current)
+    pushTimer.current = window.setTimeout(async () => {
+      setSyncState('syncing')
+      const ok = await pushProgress(cloudUserId, saveRef.current)
+      setSyncState(ok ? 'synced' : 'error')
+    }, 1500)
+  }, [cloudUserId])
+
+  const update = useCallback(
+    (fn: (s: Save) => Save) => {
+      const next = { ...fn(saveRef.current), updatedAt: Date.now() }
+      saveRef.current = next
+      writeSave(profileId, next)
+      setSave(next)
+      schedulePush()
+    },
+    [profileId, schedulePush],
+  )
+
+  // cloud pull (last-write-wins)
+  useEffect(() => {
+    if (!cloudUserId) return
+    let dead = false
+    void (async () => {
+      const remote = await pullProgress(cloudUserId)
+      if (dead) return
+      const local = saveRef.current
+      if (remote && remote.updatedAt > local.updatedAt) {
+        const def = defaultSave()
+        const merged: Save = {
+          ...def,
+          ...remote,
+          items: { ...def.items, ...(remote.items || {}) },
+          settings: { ...def.settings, ...(remote.settings || {}) },
+        }
+        saveRef.current = merged
+        writeSave(profileId, merged)
+        setSave(merged)
+        setSyncState('synced')
+      } else if (local.profile) {
+        const ok = await pushProgress(cloudUserId, local)
+        setSyncState(ok ? 'synced' : 'error')
+      } else setSyncState('synced')
+      ready.current = true
+    })()
+    return () => {
+      dead = true
+      window.clearTimeout(pushTimer.current)
+    }
+  }, [cloudUserId, profileId])
+
+  useEffect(() => {
+    sfx.setEnabled(save.settings.sfx)
+    sfx.setVoiceEnabled(save.settings.voice ?? true)
+    setSpeechEnabled(save.settings.speech)
+    setSpeechRate(save.settings.speechRate ?? 1.0)
+    bgm.configure({
+      enabled: save.settings.bgm ?? true,
+      volume: save.settings.bgmVolume ?? 0.4,
+      track: save.settings.bgmTrack ?? 'pajama',
+    })
+    const theme = save.settings.theme ?? 'dark'
+    document.documentElement.dataset.theme = theme
+    try {
+      localStorage.setItem('engquest_theme', theme)
+    } catch {
+      /* ignore */
+    }
+  }, [save.settings])
+
+  const content = useMemo(() => buildContent(save.custom.vocab, save.custom.chapters), [save.custom])
+
+  const addCoins = useCallback((n: number) => update((s) => ({ ...s, coins: Math.max(0, s.coins + n) })), [update])
+  const spendCoins = (n: number) => {
+    if (saveRef.current.coins < n) return false
+    update((s) => ({ ...s, coins: s.coins - n }))
+    return true
+  }
+  const useItem = (k: ItemKey) => {
+    if (saveRef.current.items[k] <= 0) return false
+    update((s) => ({ ...s, items: { ...s.items, [k]: s.items[k] - 1 } }))
+    return true
+  }
+  const buyItem = (k: ItemKey) => {
+    const p = ITEM_INFO[k].price
+    if (saveRef.current.coins < p) return false
+    update((s) => ({ ...s, coins: s.coins - p, items: { ...s.items, [k]: s.items[k] + 1 } }))
+    sfx.buy()
+    sfx.playVoice('armor_shop')
+    return true
+  }
+  const buyWeapon = (w: WeaponId) => {
+    const owned = saveRef.current.weapons ?? ['wood']
+    if (owned.includes(w)) {
+      update((s) => ({ ...s, equippedWeapon: w }))
+      sfx.click()
+      return true
+    }
+    const p = WEAPON_INFO[w].price
+    if (saveRef.current.coins < p) return false
+    update((s) => ({ ...s, coins: s.coins - p, weapons: [...(s.weapons ?? ['wood']), w], equippedWeapon: w }))
+    sfx.buy()
+    sfx.playVoice('armor_shop')
+    return true
+  }
+  const equipWeapon = (w: WeaponId) => {
+    if (!(saveRef.current.weapons ?? ['wood']).includes(w)) return
+    update((s) => ({ ...s, equippedWeapon: w }))
+    sfx.click()
+  }
+  const setHero = (h: HeroId) => {
+    update((s) => ({ ...s, hero: h }))
+    sfx.click()
+  }
+  const unlockWord = (id: string) => {
+    if (saveRef.current.unlocked[id]) return
+    update((s) => ({ ...s, unlocked: { ...s.unlocked, [id]: true } }))
+  }
+  const setStars = (chapterId: string, stage: number, stars: number) =>
+    update((s) => {
+      const arr = [...(s.stars[chapterId] ?? [0, 0, 0, 0, 0])]
+      arr[stage - 1] = Math.max(arr[stage - 1] ?? 0, stars)
+      return { ...s, stars: { ...s.stars, [chapterId]: arr } }
+    })
+  const recordMistake = (q: Question, picked: string) =>
+    update((s) => {
+      const old = s.mistakes[q.id]
+      return {
+        ...s,
+        mistakes: {
+          ...s.mistakes,
+          [q.id]: { q, wrongCount: (old?.wrongCount ?? 0) + 1, lastWrongAt: Date.now(), lastPicked: picked, mastered: false, streak: 0 },
+        },
+      }
+    })
+  const recordRevengeCorrect = (q: Question) =>
+    update((s) => {
+      const old = s.mistakes[q.id]
+      if (!old) return s
+      const streak = old.streak + 1
+      return { ...s, mistakes: { ...s.mistakes, [q.id]: { ...old, streak, mastered: old.mastered || streak >= 3 } } }
+    })
+  const setMastered = (qid: string, v: boolean) =>
+    update((s) => {
+      const old = s.mistakes[qid]
+      if (!old) return s
+      return { ...s, mistakes: { ...s.mistakes, [qid]: { ...old, mastered: v, streak: v ? old.streak : 0 } } }
+    })
+  const touchStreak = () =>
+    update((s) => {
+      const today = todayStr()
+      if (s.streak.last === today) return s
+      const y = new Date()
+      y.setDate(y.getDate() - 1)
+      const count = s.streak.last === todayStr(y) ? s.streak.count + 1 : 1
+      return { ...s, streak: { count, last: today } }
+    })
+  const setMode = (m: Mode) => update((s) => ({ ...s, mode: m }))
+  const setSettings = (p: Partial<Settings>) => update((s) => ({ ...s, settings: { ...s.settings, ...p } }))
+  const addCustom = (vocab: VocabWord[], chapters: Chapter[]) =>
+    update((s) => {
+      const vm = new Map(s.custom.vocab.map((v) => [v.id, v]))
+      vocab.forEach((v) => vm.set(v.id, v))
+      const cm = new Map(s.custom.chapters.map((c) => [c.id, c]))
+      chapters.forEach((c) => cm.set(c.id, c))
+      return { ...s, custom: { vocab: [...vm.values()], chapters: [...cm.values()] } }
+    })
+  const replaceSave = (next: Save) => {
+    const def = defaultSave()
+    update(() => ({
+      ...def,
+      ...next,
+      items: { ...def.items, ...(next.items || {}) },
+      settings: { ...def.settings, ...(next.settings || {}) },
+    }))
+  }
+  const resetProgress = () => {
+    update((s) => ({
+      ...defaultSave(),
+      profile: s.profile,
+      hero: s.hero,
+      settings: s.settings,
+    }))
+  }
+  const syncLeaderboard = () => {
+    if (cloudUserId) void pushLeaderboard(cloudUserId, saveRef.current)
+  }
+  const forcePush = async () => {
+    if (!cloudUserId) return
+    setSyncState('syncing')
+    const ok = await pushProgress(cloudUserId, saveRef.current)
+    await pushLeaderboard(cloudUserId, saveRef.current)
+    setSyncState(ok ? 'synced' : 'error')
+  }
+
+  const value: Ctx = {
+    save, content, profileId, cloudUserId, syncState, update, addCoins, spendCoins, useItem, buyItem, buyWeapon, equipWeapon, setHero, unlockWord, setStars,
+    recordMistake, recordRevengeCorrect, setMastered, touchStreak, setMode, setSettings, addCustom, replaceSave, resetProgress, syncLeaderboard, forcePush,
+    logout: onLogout,
+  }
+  void totalStars
+  return <GameCtx.Provider value={value}>{children}</GameCtx.Provider>
+}
