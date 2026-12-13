@@ -45,10 +45,10 @@ export default function StoryDialog({
         style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(28,22,18,0.38) 100%)' }}
       />
 
-      {/* Top-right Skip button */}
-      <div className="relative z-20 flex justify-end px-4 pt-4">
+      {/* Top-right Skip button — protected by iPhone Safe Area */}
+      <div className="safe-t relative z-20 flex justify-end px-4">
         <button
-          className="rounded-full border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 px-4 py-1.5 text-xs font-black text-[#5C4D44] shadow-md active:scale-95"
+          className="min-h-[40px] rounded-full border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 px-4 py-1.5 text-xs font-black text-[#5C4D44] shadow-md active:scale-95"
           onClick={(e) => {
             e.stopPropagation()
             onDone()

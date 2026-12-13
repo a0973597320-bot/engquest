@@ -123,7 +123,7 @@ export default function AuthScreen({ onPick }: { onPick: (profileId: string, clo
             toggleTheme()
           }}
           aria-label="切換外觀主題"
-          className="btn-3d btn-butter absolute right-3.5 top-3.5 z-10 flex h-10 w-10 items-center justify-center !rounded-full text-base shadow-md"
+          className="btn-3d btn-butter safe-top-pos absolute right-3.5 z-10 flex h-11 w-11 items-center justify-center !rounded-full text-base shadow-md"
         >
           {isPastel ? '🌸' : '🌃'}
         </button>

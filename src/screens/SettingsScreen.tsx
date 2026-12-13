@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useGame } from '../store/GameContext'
 import CharacterForm from './CharacterForm'
 import { Modal } from './CodexModal'
@@ -9,7 +9,14 @@ import { download } from '../engine/importer'
 import type { BgmTrack, Save } from '../types'
 import { supabaseEnabled } from '../lib/supabase'
 import { getRankTitle } from '../utils/storage'
-import { speak } from '../utils/speech'
+import {
+  getSpeechSnapshot,
+  resetSpeechService,
+  setPreferredVoiceURI,
+  speak,
+  subscribeSpeech,
+  type SpeechSnapshot,
+} from '../utils/speech'
 import { sfx } from '../utils/sfx'
 
 export default function SettingsScreen() {
@@ -19,6 +26,9 @@ export default function SettingsScreen() {
   const [showPartners, setShowPartners] = useState(false)
   const [log, setLog] = useState<{ ok: boolean; lines: string[] } | null>(null)
   const [resetStep, setResetStep] = useState<0 | 1>(0)
+  const [speechSnap, setSpeechSnap] = useState<SpeechSnapshot>(() => getSpeechSnapshot())
+
+  useEffect(() => subscribeSpeech(setSpeechSnap), [])
 
   const st = save.settings
   const bgmOn = st.bgm ?? true
@@ -140,25 +150,87 @@ export default function SettingsScreen() {
 
         <Toggle label="🐹 角色原聲語音" sub="吉伊／烏薩奇／小八／鎧甲先生配音" on={voiceOn} set={(v) => g.setSettings({ voice: v })} />
         <Toggle label="⚔️ 復古戰鬥音效（SFX）" sub="斬擊、連擊升調、報酬音效" on={st.sfx} set={(v) => g.setSettings({ sfx: v })} />
-        <Toggle label="🗣️ 英文語音朗讀" on={st.speech} set={(v) => g.setSettings({ speech: v })} />
+        <Toggle label="🗣️ 英文語音朗讀" sub="與遊戲音效獨立控制，關閉音效不影響英文發音" on={st.speech} set={(v) => g.setSettings({ speech: v })} />
         <Toggle label="▶️ 出題自動朗讀" on={st.autoSpeak} set={(v) => g.setSettings({ autoSpeak: v })} />
 
-        <div className="rounded-xl bg-black/25 px-3.5 py-2.5">
-          <div className="mb-2 flex items-center justify-between">
+        {/* 英文語音試聽、語音選擇與診斷 */}
+        <div className="space-y-2.5 rounded-xl bg-black/25 px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-slate-200">🐢 預設朗讀語速</span>
-            <button
-              onClick={() => speak('Hello! Let us go on an English quest together!', speechRate, true)}
-              className="rounded-full border border-sky-400/50 bg-sky-500/20 px-3 py-1 text-xs font-bold text-sky-200 active:scale-95"
-            >
-              🔊 試聽發音
-            </button>
+            <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-300">
+              {speechSnap.status === 'speaking'
+                ? '🔊 播放中…'
+                : speechSnap.status === 'error'
+                  ? '⚠️ 播放失敗'
+                  : speechSnap.status === 'unsupported'
+                    ? '❌ 不支援語音'
+                    : '✅ 待命中'}
+            </span>
           </div>
+
           <div className="flex gap-2">
             <button className={seg(speechRate === 1.0)} onClick={() => g.setSettings({ speechRate: 1.0 })}>
               正常 (1.0x)
             </button>
             <button className={seg(speechRate === 0.75)} onClick={() => g.setSettings({ speechRate: 0.75 })}>
               慢速 (0.75x)
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => speak('Hello! Nice to meet you.', 1.0, true)}
+              className="min-h-[40px] rounded-xl border border-sky-400/50 bg-sky-500/20 px-2.5 py-1.5 text-xs font-black text-sky-200 active:scale-95"
+            >
+              🔊 試聽正常速
+            </button>
+            <button
+              type="button"
+              onClick={() => speak('Hello! Nice to meet you.', 0.75, true)}
+              className="min-h-[40px] rounded-xl border border-sky-400/50 bg-sky-500/20 px-2.5 py-1.5 text-xs font-black text-sky-200 active:scale-95"
+            >
+              🐢 試聽慢速
+            </button>
+          </div>
+
+          {/* Available English voices selector */}
+          <div className="space-y-1">
+            <label className="block text-[11px] font-bold text-slate-400">
+              目前裝置可用英文語音（{speechSnap.englishVoices.length} 個）
+            </label>
+            <select
+              value={speechSnap.preferredVoiceURI ?? ''}
+              onChange={(e) => setPreferredVoiceURI(e.target.value || null)}
+              className="w-full rounded-xl border border-white/15 bg-panel px-2.5 py-2 text-xs font-bold text-ink"
+            >
+              <option value="">
+                系統自動選擇（{speechSnap.selectedVoiceName ? `${speechSnap.selectedVoiceName} / ${speechSnap.selectedVoiceLang}` : '預設 en-US'}）
+              </option>
+              {speechSnap.englishVoices.map((v) => (
+                <option key={v.voiceURI} value={v.voiceURI}>
+                  {v.name} ({v.lang}){v.localService ? ' ・本機' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {speechSnap.lastError && (
+            <p className="rounded-lg bg-rose-500/15 px-2.5 py-1.5 text-[11px] font-bold text-rose-400">
+              ⚠️ {speechSnap.lastError}
+            </p>
+          )}
+
+          <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] text-slate-400">
+            <span>
+              模式：{speechSnap.standalonePwa ? 'PWA 滿版' : '瀏覽器'}・語音總數 {speechSnap.voiceCount}
+            </span>
+            <button
+              type="button"
+              onClick={() => resetSpeechService()}
+              className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-slate-200 active:scale-95"
+            >
+              🔄 重新初始化語音
             </button>
           </div>
         </div>

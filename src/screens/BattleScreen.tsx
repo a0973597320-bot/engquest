@@ -628,14 +628,14 @@ export default function BattleScreen({
           style={{ background: 'linear-gradient(180deg, rgba(22,18,28,0.48) 0%, rgba(22,18,28,0.16) 65%, rgba(0,0,0,0) 100%)' }}
         />
 
-        {/* Top bar integrated into stage */}
-        <div className="relative z-10 flex items-center gap-2 px-3 pb-1 pt-2.5">
+        {/* Top bar integrated into stage — protected by iPhone Safe Area */}
+        <div className="safe-t relative z-10 flex items-center gap-2 px-3 pb-1">
           <button
-            className="rounded-full bg-black/35 p-1.5 text-white backdrop-blur-[2px] active:scale-95"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-[2px] active:scale-95"
             onClick={() => setShowQuit(true)}
             aria-label="離開"
           >
-            <X size={17} />
+            <X size={18} />
           </button>
           <div
             className="min-w-0 flex-1 truncate text-xs font-black text-white"
@@ -798,7 +798,7 @@ export default function BattleScreen({
             : []
 
         return (
-          <div className="drawer-up absolute inset-x-0 bottom-0 z-30 flex max-h-[62%] flex-col rounded-t-3xl border-t-2 border-white/20 bg-panel px-4 pb-3 pt-3 shadow-2xl safe-b">
+          <div className="drawer-up absolute inset-x-0 bottom-0 z-30 flex max-h-[62dvh] flex-col rounded-t-3xl border-t-2 border-white/20 bg-panel px-4 pt-3 shadow-2xl safe-b">
             {/* Scrollable explanation & distractor comparison body */}
             <div className="scroll-y min-h-0 flex-1 pb-2">
               <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -863,11 +863,8 @@ export default function BattleScreen({
                       <button
                         key={it.word}
                         type="button"
-                        onClick={() => {
-                          sfx.click()
-                          speak(it.word, 1.0, true)
-                        }}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-white/15 bg-panel px-2.5 py-1.5 text-left transition active:scale-[0.98]"
+                        onClick={() => speak(it.word, 1.0, true)}
+                        className="flex min-h-[40px] items-center justify-between gap-2 rounded-lg border border-white/15 bg-panel px-2.5 py-1.5 text-left transition active:scale-[0.98]"
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-1.5">
                           <span className="shrink-0 text-xs font-black text-ink">{it.word}</span>
@@ -1064,7 +1061,7 @@ function ResultView({
               className="pointer-events-none absolute inset-x-0 bottom-0 h-10"
               style={{ background: 'linear-gradient(180deg, rgba(255,249,238,0) 0%, rgba(255,249,238,0.65) 100%)' }}
             />
-            <div className="absolute inset-x-0 top-3.5 flex flex-col items-center px-4 text-center">
+            <div className="safe-t absolute inset-x-0 top-0 flex flex-col items-center px-4 text-center">
               <h2 className="victory-title-stroke text-[28px] font-black leading-none tracking-wider">
                 討伐成功！
               </h2>

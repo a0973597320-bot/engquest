@@ -21,14 +21,14 @@ export function comboTier(c: number): { cls: string; label: string; frame: strin
 export function ComboBadge({ combo, broken }: { combo: number; broken: number }) {
   if (broken > 0 && combo === 0)
     return (
-      <div key={'b' + broken} className="combo-break pointer-events-none absolute left-3 top-[5.25rem] z-20 rounded-lg bg-slate-600/90 px-2.5 py-0.5 text-[11px] font-black text-white shadow">
+      <div key={'b' + broken} className="combo-break pointer-events-none absolute left-3 top-[calc(var(--sat)+5.6rem)] z-20 rounded-lg bg-slate-600/90 px-2.5 py-0.5 text-[11px] font-black text-white shadow">
         💔 COMBO BREAK
       </div>
     )
   if (combo <= 0) return null
   const t = comboTier(combo)
   return (
-    <div key={combo} className={`combo-pop pointer-events-none absolute left-3 top-[5.25rem] z-20 rounded-xl px-2.5 py-1 text-center font-black ${t.cls}`}>
+    <div key={combo} className={`combo-pop pointer-events-none absolute left-3 top-[calc(var(--sat)+5.6rem)] z-20 rounded-xl px-2.5 py-1 text-center font-black ${t.cls}`}>
       <div className="text-xs leading-none">{combo} COMBO</div>
       {t.label && <div className="text-[10px] leading-tight">{t.label}</div>}
     </div>

@@ -82,7 +82,7 @@ export default function CompanionSelector({
       onClick={onClose}
     >
       <div
-        className="drawer-up flex max-h-[82%] w-full flex-col rounded-t-3xl border-t-2 border-[#6B4E3D] bg-[#FFFDF6] text-[#4A3728] shadow-2xl safe-b"
+        className="drawer-up flex max-h-[calc(100dvh-var(--sat)-24px)] w-full flex-col rounded-t-3xl border-t-2 border-[#6B4E3D] bg-[#FFFDF6] text-[#4A3728] shadow-2xl safe-b"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

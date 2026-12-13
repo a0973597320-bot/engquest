@@ -100,8 +100,8 @@ export default function MapScreen({
     <div className={`relative h-full ${mode === 'noob' ? 'bg-rpg' : 'bg-rpg-toeic'}`}>
       <div className="scroll-y h-full pb-5">
         {/* 輕量化單一緊湊 HUD（去卡片堆疊，讓木框委託牆成為視覺主角） */}
-        <div className="sticky top-0 z-10 space-y-1.5 border-b border-white/10 bg-ink/95 px-3 pb-2 pt-2 backdrop-blur">
-          <div className="flex items-center gap-2">
+        <div className="safe-t sticky top-0 z-10 space-y-1.5 border-b border-white/10 bg-ink/95 px-3 pb-2 backdrop-blur">
+          <div className="flex items-center gap-2 pr-11">
             <button onClick={() => { sfx.click(); setLoadoutTab('partner') }} aria-label="切換或招募夥伴" className="active:scale-95">
               <AvatarBadge id={activeChar.id} size={40} />
             </button>

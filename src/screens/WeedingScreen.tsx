@@ -593,16 +593,16 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
         )}
 
         {/* ==================== TOP COMPACT TOOLBAR + SKY INFO ==================== */}
-        <div className="relative z-30 space-y-1.5 px-3 pt-2.5">
+        <div className="safe-t relative z-30 space-y-1.5 px-3">
           <div className="flex items-center justify-between gap-2">
             <button
               onClick={() => {
                 sfx.click()
                 onBack()
               }}
-              className="inline-flex items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF8E9] px-3 py-1 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5 active:border-b-2"
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF8E9] px-3.5 py-1 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5 active:border-b-2"
             >
-              <ArrowLeft size={14} /> 生活村
+              <ArrowLeft size={15} /> 生活村
             </button>
 
             <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9] px-3 py-1 text-xs font-black text-[#4A3728] shadow-md">
@@ -959,7 +959,7 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
       {/* ==================== FORMAL WORK RECEIPT SETTLEMENT MODAL (3-Zone Clean Layout) ==================== */}
       {settlement && (
         <div
-          className="fade-in absolute inset-0 z-40 flex flex-col justify-center bg-[#FFFDF6]/28 p-4 backdrop-blur-[2px] safe-b"
+          className="fade-in safe-t safe-b absolute inset-0 z-40 flex flex-col justify-center bg-[#FFFDF6]/28 px-4 backdrop-blur-[2px]"
           onClick={() => setSkipAnim(true)}
         >
           <div

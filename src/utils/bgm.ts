@@ -7,6 +7,7 @@ const TRACK_URL: Record<BgmTrack, string> = {
 
 let enabled = true
 let volume = 0.4
+let ducked = false
 let track: BgmTrack = 'pajama'
 let inBattle = false
 let audio: HTMLAudioElement | null = null
@@ -202,9 +203,17 @@ export const bgm = {
       fadeInPlay(300)
     } else if (audio && !audio.paused) {
       clearFade()
-      audio.volume = volume
+      audio.volume = ducked ? volume * 0.22 : volume
     } else {
       fadeInPlay(300)
+    }
+  },
+
+  setDucked(v: boolean) {
+    ducked = v
+    if (audio && !audio.paused) {
+      clearFade()
+      audio.volume = ducked ? volume * 0.22 : volume
     }
   },
 

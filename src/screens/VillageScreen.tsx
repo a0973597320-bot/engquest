@@ -74,14 +74,14 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
         className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
       />
 
-      {/* Top HUD overlaid cleanly on the blue sky area */}
-      <div className="relative z-20 flex items-center justify-between gap-2 px-3 pt-3">
+      {/* Top HUD overlaid cleanly on the blue sky area — protected by iPhone Safe Area */}
+      <div className="safe-t relative z-20 flex items-center justify-between gap-2 px-3">
         {/* Left: clickable daily partner avatar + nickname + rank -> opens Global CompanionSelector */}
         <button
           type="button"
           onClick={() => tap(() => setShowPartners(true))}
           aria-label="管理我的夥伴"
-          className="flex min-w-0 items-center gap-2 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6]/95 py-1 pl-1.5 pr-2.5 text-left shadow-md transition active:translate-y-0.5 active:border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B4E3D]"
+          className="flex min-h-[42px] min-w-0 items-center gap-2 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6]/95 py-1 pl-1.5 pr-2.5 text-left shadow-md transition active:translate-y-0.5 active:border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B4E3D]"
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#DFC7AE] bg-[#FFF8E9] p-0.5">
             <img src={DAILY_CHAR_IMG[dailyPartnerId]} alt="" className="h-full w-full object-contain" />
@@ -101,9 +101,9 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
           <button
             onClick={() => tap(onOpenSettings)}
             aria-label="設定與同步"
-            className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6]/95 text-[#5C4D44] shadow-md active:translate-y-0.5 active:border-b-2"
+            className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6]/95 text-[#5C4D44] shadow-md active:translate-y-0.5 active:border-b-2"
           >
-            <Settings size={17} strokeWidth={2.4} />
+            <Settings size={18} strokeWidth={2.4} />
           </button>
         </div>
       </div>

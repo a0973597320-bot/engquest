@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, BookOpen, Check, Lock, Moon, Paintbrush, Sparkles, Sun, Users, X } from 'lucide-react'
 import type { CharacterId } from '../types'
 import { useGame } from '../store/GameContext'
@@ -37,7 +37,17 @@ interface RoomState {
   greetDate?: string
 }
 
-const IDLE_STATUSES = ['💤 發呆', '📖 看書', '🍮 想吃布丁', '🎵 哼歌', '🍵 喝熱茶', '✨ 伸懶腰']
+/** Exact idle status matched to each character's actual daily/ artwork pose */
+const DAILY_IDLE_STATUS: Record<CharacterId, string> = {
+  chiikawa: '💗 抱著抱枕',
+  hachiware: '📖 專心看書',
+  usagi: '🍮 享用布丁',
+  shisa: '✨ 精神滿滿',
+  kurimanju: '🍵 悠閒品茶',
+  furuhonya: '📚 翻閱繪本',
+  momonga: '✨ 撒嬌討誇',
+  rakko: '🍵 靜心休憩',
+}
 
 const ROOM_QUOTES: Record<CharacterId, string[]> = {
   chiikawa: ['わァ…（開心地搖搖尾巴）', 'フ！（拍拍軟綿綿的抱枕）', 'えへ…（小口喝著溫牛奶）', 'ヤ！（拿出小筆記本翻看）'],
@@ -117,6 +127,7 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
   const [bubbles, setBubbles] = useState<Record<string, string>>({})
   const [bouncing, setBouncing] = useState<Record<string, number>>({})
   const [greetToast, setGreetToast] = useState<string | null>(null)
+  const [showIdlePills, setShowIdlePills] = useState(true)
   const quoteCursor = useRef<Record<string, number>>({})
   const bubbleTimers = useRef<Record<string, number>>({})
 
@@ -134,6 +145,13 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
     const valid = room.visitors.filter((id) => unlockedChars.includes(id))
     return valid.length ? valid.slice(0, 2) : defaultVisitors
   }, [room.visitMode, room.visitors, randomPair, unlockedChars, defaultVisitors])
+
+  const visitorsKey = activeVisitors.join(',')
+  useEffect(() => {
+    setShowIdlePills(true)
+    const t = window.setTimeout(() => setShowIdlePills(false), 4500)
+    return () => window.clearTimeout(t)
+  }, [timeOfDay, visitorsKey])
 
   const showBubble = (id: CharacterId, text: string, ms = 2400) => {
     window.clearTimeout(bubbleTimers.current[id])
@@ -309,23 +327,23 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
         </div>
       </div>
 
-      {/* Top Compact Toolbar */}
-      <div className="relative z-20 flex items-center justify-between gap-2 px-3 pt-3">
+      {/* Top Compact Toolbar — protected by iPhone Safe Area */}
+      <div className="safe-t relative z-20 flex items-center justify-between gap-2 px-3">
         <button
           onClick={() => {
             sfx.click()
             onBack()
           }}
-          className="inline-flex items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF8E9] px-3 py-1 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5 active:border-b-2"
+          className="inline-flex min-h-[40px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF8E9] px-3.5 py-1 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5 active:border-b-2"
         >
-          <ArrowLeft size={14} /> 生活村
+          <ArrowLeft size={15} /> 生活村
         </button>
 
-        <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9]/95 px-3.5 py-1 text-xs font-black text-[#4A3728] shadow-md">
+        <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9]/95 px-3.5 py-1.5 text-xs font-black text-[#4A3728] shadow-md">
           我的小屋・{timeOfDay === 'day' ? '☀️ 白天' : '🌙 夜晚'}
         </div>
 
-        <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-1 text-xs font-black text-[#6B4E3D] shadow-md">
+        <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-1.5 text-xs font-black text-[#6B4E3D] shadow-md">
           👝 {save.coins.toLocaleString()}
         </div>
       </div>
@@ -357,17 +375,17 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
               : '💤 呼呼…'
             : isNight
               ? '🌙 靜靜休息'
-              : IDLE_STATUSES[(idx * 2 + 1) % IDLE_STATUSES.length]
+              : DAILY_IDLE_STATUS[cid]
           const isBouncing = !isSleeping && (bouncing[cid] ?? 0) > 0
           const scale = getCharacterVisualScale(cid, isSleeping ? 'sleep' : 'daily')
 
-          // Natural room rug / cushion coordinates (not pinned to the very bottom!)
+          // Natural room rug / round cushion coordinates (positioned right around cushion, not below it)
           const posStyle =
             activeVisitors.length === 1
-              ? { left: '50%', bottom: isSleeping ? '11%' : '15%' }
+              ? { left: '50%', bottom: isSleeping ? '16%' : '20%' }
               : idx === 0
-                ? { left: '29%', bottom: isSleeping ? '12%' : '16%' }
-                : { left: '72%', bottom: isSleeping ? '10%' : '14%' }
+                ? { left: '30%', bottom: isSleeping ? '17%' : '21%' }
+                : { left: '70%', bottom: isSleeping ? '15%' : '19%' }
 
           return (
             <button
@@ -375,17 +393,19 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
               type="button"
               onClick={() => tapPartner(cid)}
               style={posStyle}
-              className="absolute -translate-x-1/2 flex flex-col items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B4E3D] rounded-2xl"
+              className="absolute -translate-x-1/2 flex flex-col items-center rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B4E3D]"
               aria-label={`與${ch.name}互動`}
             >
               {/* Speech Bubble anchored snug above character head */}
               {bubble ? (
-                <div className="speech-bubble fade-in pointer-events-none absolute bottom-[calc(100%+2px)] left-1/2 z-30 w-max max-w-[168px] -translate-x-1/2 px-3 py-1.5 text-center text-[11px] font-black leading-snug shadow-lg">
+                <div className="speech-bubble fade-in pointer-events-none absolute bottom-[calc(100%-2px)] left-1/2 z-30 w-max max-w-[168px] -translate-x-1/2 px-3 py-1.5 text-center text-[11px] font-black leading-snug shadow-lg">
                   {bubble}
                 </div>
               ) : (
                 <div
-                  className={`pointer-events-none mb-0.5 rounded-full border px-2 py-0.5 text-[10px] font-black shadow-sm transition-colors duration-500 ${
+                  className={`pointer-events-none mb-0.5 rounded-full border px-2 py-0.5 text-[10px] font-black shadow-sm transition-opacity duration-700 ${
+                    showIdlePills ? 'opacity-100' : 'opacity-0'
+                  } ${
                     isNight
                       ? 'border-amber-200/40 bg-[#261E46]/80 text-amber-100'
                       : 'border-[#6B4E3D]/35 bg-[#FFFDF6]/90 text-[#6B5344]'
@@ -451,7 +471,7 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
           onClick={() => setDrawer(null)}
         >
           <div
-            className="drawer-up flex max-h-[76%] w-full flex-col rounded-t-3xl border-t-2 border-[#6B4E3D] bg-[#FFFDF6] text-[#4A3728] shadow-2xl safe-b"
+            className="drawer-up flex max-h-[calc(100dvh-var(--sat)-24px)] w-full flex-col rounded-t-3xl border-t-2 border-[#6B4E3D] bg-[#FFFDF6] text-[#4A3728] shadow-2xl safe-b"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Drawer Header */}

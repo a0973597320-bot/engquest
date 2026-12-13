@@ -20,6 +20,10 @@
   --butter: #FFE082;
   --grass: #A5D6A7;
   --shadow: 0 4px 0 rgba(0, 0, 0, .28), 0 10px 22px rgba(0, 0, 0, .25);
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
 }
 [data-theme="pastel"] {
   color-scheme: light;
@@ -45,7 +49,12 @@ body {
 }
 button { touch-action: manipulation; font-family: inherit; }
 input { font-family: inherit; }
-.safe-b { padding-bottom: max(env(safe-area-inset-bottom), 0px); }
+.safe-t { padding-top: calc(var(--sat) + 8px); }
+.safe-t-0 { padding-top: var(--sat); }
+.safe-b { padding-bottom: calc(var(--sab) + 8px); }
+.safe-x { padding-left: var(--sal); padding-right: var(--sar); }
+.safe-top-pos { top: calc(var(--sat) + 10px); }
+.touch-44 { min-width: 44px; min-height: 44px; }
 .scroll-y { overflow-y: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .scroll-y::-webkit-scrollbar { display: none; }
 

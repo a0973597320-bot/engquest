@@ -9,13 +9,13 @@ import CertificateWall from '../components/CertificateWall'
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="fade-in absolute inset-0 z-[80] flex flex-col bg-ink">
-      <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+      <div className="safe-t flex items-center justify-between border-b border-white/10 px-4 pb-3">
         <h2 className="text-lg font-black text-amber-300">{title}</h2>
-        <button onClick={onClose} className="rounded-full bg-white/10 p-2" aria-label="關閉">
+        <button onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10" aria-label="關閉">
           <X size={18} />
         </button>
       </div>
-      <div className="scroll-y flex-1 p-3">{children}</div>
+      <div className="scroll-y safe-b flex-1 p-3">{children}</div>
     </div>
   )
 }

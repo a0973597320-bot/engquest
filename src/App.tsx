@@ -173,15 +173,15 @@ function Shell() {
   if (showSettings)
     return (
       <div className="flex h-full flex-col bg-rpg">
-        <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-ink px-3.5 py-2.5">
+        <div className="safe-t flex shrink-0 items-center justify-between border-b border-white/10 bg-ink px-3.5 pb-2.5">
           <button
             onClick={() => {
               sfx.click()
               setShowSettings(false)
             }}
-            className="inline-flex items-center gap-1 rounded-full border-2 border-[#6B4E3D] bg-[#FFFDF6] px-3 py-1 text-xs font-black text-[#4A3728] shadow-sm active:scale-95"
+            className="inline-flex min-h-[40px] items-center gap-1 rounded-full border-2 border-[#6B4E3D] bg-[#FFFDF6] px-3.5 py-1 text-xs font-black text-[#4A3728] shadow-sm active:scale-95"
           >
-            <ArrowLeft size={14} /> 返回
+            <ArrowLeft size={15} /> 返回
           </button>
           <span className="text-sm font-black text-ink">⚙️ 設定與同步</span>
           <span className="w-14" />
@@ -204,9 +204,9 @@ function Shell() {
             setShowSettings(true)
           }}
           aria-label="設定與同步"
-          className="absolute right-3 top-3 z-30 flex h-8 w-8 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6]/95 text-[#5C4D44] shadow-md active:translate-y-0.5 active:border-b-2"
+          className="safe-top-pos absolute right-3 z-30 flex h-10 w-10 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6]/95 text-[#5C4D44] shadow-md active:translate-y-0.5 active:border-b-2"
         >
-          <Settings size={15} strokeWidth={2.4} />
+          <Settings size={17} strokeWidth={2.4} />
         </button>
       )}
 

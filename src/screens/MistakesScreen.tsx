@@ -41,7 +41,7 @@ export default function MistakesScreen({ onStart }: { onStart: (c: BattleConfig)
   const chip = (a: boolean) => `rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap ${a ? 'bg-amber-400 text-black' : 'bg-white/10 text-slate-300'}`
 
   return (
-    <div className="scroll-y h-full bg-rpg p-3">
+    <div className="scroll-y safe-t h-full bg-rpg px-3 pb-6">
       <div className="card-paper mb-3 flex items-center gap-3 p-3">
         <span className="avatar-cream flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden p-1">
           <img src="/assets/characters/rakko.png" alt="海獺師父" className="h-full w-full object-contain" />
