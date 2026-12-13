@@ -12,7 +12,7 @@ import MistakesScreen from './screens/MistakesScreen'
 import ShopScreen from './screens/ShopScreen'
 import SettingsScreen from './screens/SettingsScreen'
 import BattleScreen, { type BattleConfig } from './screens/BattleScreen'
-import { listProfiles, saveProfiles, setActive } from './utils/storage'
+import { getActive, listProfiles, saveProfiles, setActive } from './utils/storage'
 import { supabase } from './lib/supabase'
 import { initSpeech } from './utils/speech'
 import { sfx } from './utils/sfx'
@@ -31,9 +31,39 @@ interface Session {
   cloudUserId: string | null
 }
 
+function resolveInitialLocalSession(): Session | null {
+  try {
+    const activeId = getActive()
+    if (!activeId || activeId.startsWith('sb_')) return null
+    const exists = listProfiles().some((p) => p.id === activeId)
+    return exists ? { profileId: activeId, cloudUserId: null } : null
+  } catch {
+    return null
+  }
+}
+
 export default function App() {
-  // Always start at Title Splash -> Reception Counter on page load/refresh
-  const [session, setSession] = useState<Session | null>(null)
+  // Auto-enter last active local certificate unless the user explicitly logged out / switched
+  const [session, setSession] = useState<Session | null>(() => resolveInitialLocalSession())
+  const [authInitialStage, setAuthInitialStage] = useState<'splash' | 'reception'>('splash')
+
+  // Auto-restore persistent Supabase cloud session if the last active certificate was a cloud account
+  useEffect(() => {
+    if (session !== null || !supabase) return
+    const activeId = getActive()
+    if (!activeId?.startsWith('sb_')) return
+    let alive = true
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!alive) return
+      const u = data.session?.user
+      if (u && `sb_${u.id}` === activeId) {
+        setSession({ profileId: `sb_${u.id}`, cloudUserId: u.id })
+      }
+    })
+    return () => {
+      alive = false
+    }
+  }, [session])
 
   useEffect(() => {
     try {
@@ -62,6 +92,7 @@ export default function App() {
   const logout = async () => {
     const wasCloud = session?.cloudUserId
     setActive(null)
+    setAuthInitialStage('reception')
     setSession(null) // unmounts GameProvider -> all React state of previous player is discarded
     if (wasCloud) await supabase?.auth.signOut()
   }
@@ -69,7 +100,7 @@ export default function App() {
   return (
     <div className="mx-auto h-[100dvh] max-w-md overflow-hidden border-x border-white/5 bg-ink text-slate-100 shadow-2xl">
       {session === null ? (
-        <AuthScreen onPick={pick} />
+        <AuthScreen onPick={pick} initialStage={authInitialStage} />
       ) : (
         // key => hard reset of every piece of state when the profile changes
         <GameProvider key={session.profileId} profileId={session.profileId} cloudUserId={session.cloudUserId} onLogout={() => void logout()}>

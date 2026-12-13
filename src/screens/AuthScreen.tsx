@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { ArrowLeft, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { ArrowLeft, LogOut, Trash2 } from 'lucide-react'
 import type { CharacterId, ProfileMeta, ThemeMode } from '../types'
 import { defaultSave, deleteProfile, getActive, getRankTitle, listProfiles, loadSave, newLocalProfileId, saveProfiles, writeSave } from '../utils/storage'
 import { supabase, supabaseEnabled } from '../lib/supabase'
@@ -8,15 +8,63 @@ import { sfx } from '../utils/sfx'
 import AvatarBadge from '../components/AvatarBadge'
 import CharacterForm from './CharacterForm'
 
-export default function AuthScreen({ onPick }: { onPick: (profileId: string, cloudUserId: string | null) => void }) {
+const REMEMBER_EMAIL_KEY = 'engquest_remembered_email'
+const REMEMBER_PREF_KEY = 'engquest_remember_account'
+
+function readRememberPref(): boolean {
+  try {
+    return localStorage.getItem(REMEMBER_PREF_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+
+function readRememberedEmail(): string {
+  try {
+    if (!readRememberPref()) return ''
+    return localStorage.getItem(REMEMBER_EMAIL_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export default function AuthScreen({
+  onPick,
+  initialStage = 'splash',
+}: {
+  onPick: (profileId: string, cloudUserId: string | null) => void
+  initialStage?: 'splash' | 'reception'
+}) {
   const [profiles, setProfiles] = useState<ProfileMeta[]>(() => listProfiles())
-  const [stage, setStage] = useState<'splash' | 'reception'>('splash')
+  const [stage, setStage] = useState<'splash' | 'reception'>(initialStage)
   const [creating, setCreating] = useState(() => listProfiles().length === 0)
-  const [email, setEmail] = useState('')
+  const [rememberAccount, setRememberAccount] = useState<boolean>(() => readRememberPref())
+  const [email, setEmail] = useState<string>(() => readRememberedEmail())
   const [pw, setPw] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  const [cloudUser, setCloudUser] = useState<{ id: string; email: string } | null>(null)
   const lastActiveId = useMemo(() => getActive(), [])
+
+  // Keep Supabase auth session state synced so logged-in users don't see a blank login form
+  useEffect(() => {
+    if (!supabase) return
+    let alive = true
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!alive) return
+      const u = data.session?.user
+      setCloudUser(u ? { id: u.id, email: u.email || '' } : null)
+    })
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, sess) => {
+      if (!alive) return
+      const u = sess?.user
+      setCloudUser(u ? { id: u.id, email: u.email || '' } : null)
+    })
+    return () => {
+      alive = false
+      sub.subscription.unsubscribe()
+    }
+  }, [])
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
       return localStorage.getItem('engquest_theme') === 'dark' ? 'dark' : 'pastel'
@@ -86,16 +134,62 @@ export default function AuthScreen({ onPick }: { onPick: (profileId: string, clo
     if (rest.length === 0) setCreating(true)
   }
 
+  const toggleRemember = (checked: boolean) => {
+    setRememberAccount(checked)
+    try {
+      localStorage.setItem(REMEMBER_PREF_KEY, checked ? '1' : '0')
+      if (!checked) localStorage.removeItem(REMEMBER_EMAIL_KEY)
+      else if (email.trim()) localStorage.setItem(REMEMBER_EMAIL_KEY, email.trim())
+    } catch {
+      /* ignore */
+    }
+  }
+
   const auth = async (kind: 'in' | 'up') => {
     if (!supabase) return
+    const cleanEmail = email.trim()
+    if (!cleanEmail || pw.length < 6) return
     setBusy(true)
     setMsg('')
-    const r = kind === 'in' ? await supabase.auth.signInWithPassword({ email, password: pw }) : await supabase.auth.signUp({ email, password: pw })
+    try {
+      if (rememberAccount) {
+        localStorage.setItem(REMEMBER_PREF_KEY, '1')
+        localStorage.setItem(REMEMBER_EMAIL_KEY, cleanEmail)
+      } else {
+        localStorage.setItem(REMEMBER_PREF_KEY, '0')
+        localStorage.removeItem(REMEMBER_EMAIL_KEY)
+      }
+    } catch {
+      /* ignore */
+    }
+    const r =
+      kind === 'in'
+        ? await supabase.auth.signInWithPassword({ email: cleanEmail, password: pw })
+        : await supabase.auth.signUp({ email: cleanEmail, password: pw })
     setBusy(false)
     if (r.error) return setMsg(r.error.message)
     const u = r.data.user
     if (kind === 'up' && !r.data.session) return setMsg('註冊成功！請到信箱點擊驗證信後再登入。')
-    if (u) start(() => onPick(`sb_${u.id}`, u.id))
+    if (u) {
+      setCloudUser({ id: u.id, email: u.email || cleanEmail })
+      start(() => onPick(`sb_${u.id}`, u.id))
+    }
+  }
+
+  const handleCloudFormSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    void auth('in')
+  }
+
+  const signOutCloud = async () => {
+    if (!supabase) return
+    sfx.click()
+    setBusy(true)
+    setMsg('')
+    await supabase.auth.signOut()
+    setCloudUser(null)
+    setPw('')
+    setBusy(false)
   }
 
   const isPastel = theme === 'pastel'
@@ -270,15 +364,84 @@ export default function AuthScreen({ onPick }: { onPick: (profileId: string, clo
           )}
 
           {supabaseEnabled && (
-            <div className="mt-4 space-y-2 border-t-2 border-dashed border-[#E8D5C4] pt-4">
+            <div className="mt-4 space-y-2.5 border-t-2 border-dashed border-[#E8D5C4] pt-4">
               <h3 className="text-xs font-black text-ink">☁️ 雲端討伐證同步</h3>
-              <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" placeholder="Email" className="w-full rounded-xl border-2 border-[#E8D5C4] bg-white/10 px-3 py-2 text-sm outline-none" />
-              <input value={pw} onChange={(e) => setPw(e.target.value)} type="password" placeholder="密碼（至少 6 碼）" className="w-full rounded-xl border-2 border-[#E8D5C4] bg-white/10 px-3 py-2 text-sm outline-none" />
-              <div className="grid grid-cols-2 gap-2">
-                <button disabled={busy || !email || pw.length < 6} onClick={() => auth('in')} className="btn-3d btn-sky py-2 text-sm">登入</button>
-                <button disabled={busy || !email || pw.length < 6} onClick={() => auth('up')} className="btn-3d btn-grass py-2 text-sm">註冊</button>
-              </div>
-              {msg && <p className="text-xs font-bold text-amber-300">{msg}</p>}
+
+              {cloudUser ? (
+                <div className="space-y-2 rounded-2xl border-2 border-[#C7DFC9] bg-[#F5FBF5] p-3 text-[#4A3728]">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-black text-[#2F6B3B]">已登入雲端帳號</div>
+                      <div className="truncate text-xs font-bold text-[#5C4D44]">{cloudUser.email}</div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void signOutCloud()}
+                      className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border-2 border-[#DFC7AE] bg-white px-2.5 text-xs font-black text-[#6B4E3D] active:scale-95"
+                    >
+                      <LogOut size={13} /> 登出
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => start(() => onPick(`sb_${cloudUser.id}`, cloudUser.id))}
+                    className="btn-3d btn-sky min-h-[44px] w-full py-2 text-sm"
+                  >
+                    ☁️ 使用此雲端討伐證進入
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleCloudFormSubmit} className="space-y-2">
+                  <input
+                    name="email"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Email"
+                    className="w-full rounded-xl border-2 border-[#E8D5C4] bg-white/80 px-3 py-2 text-sm text-[#4A3728] outline-none focus:border-[#A67B5B]"
+                  />
+                  <input
+                    name="password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={pw}
+                    onChange={(e) => setPw(e.target.value)}
+                    placeholder="密碼（至少 6 碼）"
+                    className="w-full rounded-xl border-2 border-[#E8D5C4] bg-white/80 px-3 py-2 text-sm text-[#4A3728] outline-none focus:border-[#A67B5B]"
+                  />
+                  <label className="flex cursor-pointer items-center gap-2 py-0.5 text-xs font-bold text-ink2 select-none">
+                    <input
+                      type="checkbox"
+                      checked={rememberAccount}
+                      onChange={(e) => toggleRemember(e.target.checked)}
+                      className="h-4 w-4 rounded accent-[#D96B27]"
+                    />
+                    <span>記住登入狀態與帳號</span>
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="submit"
+                      disabled={busy || !email.trim() || pw.length < 6}
+                      className="btn-3d btn-sky min-h-[44px] py-2 text-sm"
+                    >
+                      登入
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || !email.trim() || pw.length < 6}
+                      onClick={() => void auth('up')}
+                      className="btn-3d btn-grass min-h-[44px] py-2 text-sm"
+                    >
+                      註冊
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {msg && <p className="text-xs font-bold text-rose-500">{msg}</p>}
             </div>
           )}
         </div>
