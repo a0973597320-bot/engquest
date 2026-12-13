@@ -5,11 +5,8 @@ import { Modal } from './CodexModal'
 import PartnerDrawer from '../components/PartnerDrawer'
 import AvatarBadge from '../components/AvatarBadge'
 import { CHARACTERS, getCharacter, STARTER_CHARACTERS } from '../data/characters'
-import { autoGenerateChapters } from '../data'
-import {
-  CHAPTER_JSON_TEMPLATE, VOCAB_CSV_TEMPLATE, VOCAB_JSON_TEMPLATE, download, parseVocabText, rowsToVocab, validateChapterJson,
-} from '../engine/importer'
-import type { BgmTrack, Mode, Save } from '../types'
+import { download } from '../engine/importer'
+import type { BgmTrack, Save } from '../types'
 import { supabaseEnabled } from '../lib/supabase'
 import { getRankTitle } from '../utils/storage'
 import { speak } from '../utils/speech'
@@ -17,10 +14,9 @@ import { sfx } from '../utils/sfx'
 
 export default function SettingsScreen() {
   const g = useGame()
-  const { save, content } = g
+  const { save } = g
   const [edit, setEdit] = useState(false)
   const [showPartners, setShowPartners] = useState(false)
-  const [impMode, setImpMode] = useState<Mode>('noob')
   const [log, setLog] = useState<{ ok: boolean; lines: string[] } | null>(null)
   const [resetStep, setResetStep] = useState<0 | 1>(0)
 
@@ -42,44 +38,6 @@ export default function SettingsScreen() {
       r.onerror = () => rej(new Error('讀檔失敗'))
       r.readAsText(f)
     })
-
-  const importVocab = async (f?: File) => {
-    if (!f) return
-    try {
-      const text = await readFile(f)
-      const { ok, errors } = parseVocabText(text, f.name)
-      if (!ok.length) return setLog({ ok: false, lines: errors.length ? errors : ['沒有可匯入的單字'] })
-      const { added, skipped } = rowsToVocab(ok, impMode, save.custom.vocab)
-      const allMode = [...content.vocab.filter((v) => v.mode === impMode), ...added]
-      const gen = autoGenerateChapters(impMode, allMode, content.chapters)
-      g.addCustom([...added, ...gen.vocab], gen.chapters)
-      const pending = added.length + content.vocab.filter((v) => v.mode === impMode && v.chapter === 0).length - gen.vocab.length
-      setLog({
-        ok: true,
-        lines: [
-          `✅ 匯入 ${added.length} 個新字（略過重複 ${skipped}）`,
-          `🏗️ 自動生成 ${gen.chapters.length} 個新章節（每 30 字一章，各含 5 關）`,
-          ...(pending > 0 ? [`⏳ 另有約 ${pending} 字待湊滿 30 字後自動成章`] : []),
-          ...errors.slice(0, 8).map((e) => '⚠️ ' + e),
-        ],
-      })
-    } catch (e) {
-      setLog({ ok: false, lines: [(e as Error).message] })
-    }
-  }
-
-  const importChapter = async (f?: File) => {
-    if (!f) return
-    try {
-      const text = await readFile(f)
-      const { chapters, errors } = validateChapterJson(text, new Set(content.vocab.map((v) => v.id)), content.chapters)
-      if (errors.length) return setLog({ ok: false, lines: errors.slice(0, 12) })
-      g.addCustom([], chapters)
-      setLog({ ok: true, lines: [`✅ 匯入 ${chapters.length} 個章節：${chapters.map((c) => c.id).join(', ')}`] })
-    } catch (e) {
-      setLog({ ok: false, lines: [(e as Error).message] })
-    }
-  }
 
   const exportSave = () => {
     sfx.click()
@@ -127,7 +85,6 @@ export default function SettingsScreen() {
 
   const seg = (active: boolean) => `flex-1 rounded-lg py-2 text-xs font-black transition ${active ? 'bg-amber-400 text-black' : 'bg-black/30 text-slate-300'}`
   const btn = 'rounded-xl bg-white/10 px-3 py-2 text-xs font-bold active:scale-95'
-  const fileBtn = 'block cursor-pointer rounded-xl bg-sky-500 px-3 py-2.5 text-center text-sm font-black text-black active:scale-95'
 
   return (
     <div className="scroll-y h-full bg-rpg p-3 pb-8">
@@ -261,44 +218,21 @@ export default function SettingsScreen() {
         </button>
       </section>
 
-      {/* 4. 📦 題庫與存檔管理 */}
+      {/* 4. 📦 討伐證存檔備份 */}
       <section className="card-paper mb-4 space-y-2.5 p-3">
-        <h3 className="text-sm font-black text-emerald-200">📦 題庫與存檔管理</h3>
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-black/30 p-1">
-          <button onClick={() => setImpMode('noob')} className={`rounded-lg py-1.5 text-xs font-black ${impMode === 'noob' ? 'bg-emerald-500 text-black' : ''}`}>
-            🌿 日常討伐篇
+        <h3 className="text-sm font-black text-ink">📦 討伐證存檔備份</h3>
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            onClick={exportSave}
+            className="btn-3d btn-grass !border-2 !border-b-4 !border-[#6B4E3D] py-2.5 text-xs text-[#5C4D44]"
+          >
+            💾 匯出存檔 (JSON)
           </button>
-          <button onClick={() => setImpMode('toeic')} className={`rounded-lg py-1.5 text-xs font-black ${impMode === 'toeic' ? 'bg-sky-400 text-black' : ''}`}>
-            📋 除草檢定
-          </button>
-        </div>
-        <label className={fileBtn}>
-          📥 匯入單字表（CSV / JSON）— 自動每 30 字成章
-          <input type="file" accept=".csv,.json,.txt" hidden onChange={(e) => { void importVocab(e.target.files?.[0]); e.target.value = '' }} />
-        </label>
-        <label className={fileBtn}>
-          📥 匯入新章節（JSON）
-          <input type="file" accept=".json" hidden onChange={(e) => { void importChapter(e.target.files?.[0]); e.target.value = '' }} />
-        </label>
-        <div className="grid grid-cols-3 gap-2">
-          <button className={btn} onClick={() => download('vocab_template.csv', VOCAB_CSV_TEMPLATE, 'text/csv')}>CSV 範本</button>
-          <button className={btn} onClick={() => download('vocab_template.json', VOCAB_JSON_TEMPLATE, 'application/json')}>單字 JSON</button>
-          <button className={btn} onClick={() => download('chapter_template.json', CHAPTER_JSON_TEMPLATE, 'application/json')}>章節範本</button>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 border-t border-white/10 pt-2.5">
-          <button onClick={exportSave} className="rounded-xl bg-emerald-500/25 py-2.5 text-xs font-black text-emerald-200 active:scale-95">
-            💾 匯出存檔（JSON）
-          </button>
-          <label className="cursor-pointer rounded-xl bg-amber-400/25 py-2.5 text-center text-xs font-black text-amber-200 active:scale-95">
+          <label className="btn-3d btn-butter block cursor-pointer !border-2 !border-b-4 !border-[#6B4E3D] py-2.5 text-center text-xs text-[#5C4D44]">
             📂 還原備份
             <input type="file" accept=".json" hidden onChange={(e) => { void restoreSave(e.target.files?.[0]); e.target.value = '' }} />
           </label>
         </div>
-
-        <p className="text-[11px] text-slate-400">
-          已匯入自訂單字 {save.custom.vocab.length} 個、自訂／生成章節 {save.custom.chapters.length} 章。
-        </p>
 
         {log && (
           <div className={`space-y-1 rounded-xl border p-3 text-xs ${log.ok ? 'border-emerald-400/50 bg-emerald-500/10' : 'border-rose-400/50 bg-rose-500/10'}`}>
