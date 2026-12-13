@@ -5,7 +5,7 @@ import { useGame, ITEM_INFO, WEAPON_INFO } from '../store/GameContext'
 import { getCharacter } from '../data/characters'
 import { VTYPES, buildBossDeck, buildVocabQuestion, fullSentence, isCorrect, shuffle } from '../engine/questions'
 import QuestionView from '../components/QuestionView'
-import { Celebrate, ComboBadge, HachiwareCutIn, Hearts, HeroView, MonsterView, comboTier, getBossImage, type FxItem } from '../components/BattleFx'
+import { Celebrate, ComboBadge, ComboStars, HachiwareCutIn, Hearts, HeroView, MonsterView, comboTier, getBossImage, type FxItem } from '../components/BattleFx'
 import { MIMIC_IDS, MONSTER_NAMES, isMonsterId } from '../components/ChiikawaMonsters'
 import StoryDialog, { type StoryLine } from '../components/StoryDialog'
 import WrongCard from '../components/WrongCard'
@@ -21,6 +21,19 @@ interface Wrong {
 }
 
 const STAGE_RANGE: Record<number, [number, number]> = { 1: [0, 10], 2: [10, 20], 4: [20, 30] }
+
+function getBattleBg(mode: 'noob' | 'toeic', chapter: Chapter | undefined, isBig: boolean): string {
+  if (mode === 'toeic') return '/assets/scenes/battle_exam.png'
+  if (
+    isBig ||
+    chapter?.index === 2 ||
+    chapter?.index === 3 ||
+    /夜|惡夢|怪歌聲|奇美拉|危險/.test(chapter?.title ?? '')
+  ) {
+    return '/assets/scenes/battle_night.png'
+  }
+  return '/assets/scenes/battle_forest.png'
+}
 
 export default function BattleScreen({ config, onExit, onRetry }: { config: BattleConfig; onExit: () => void; onRetry: () => void }) {
   const g = useGame()
@@ -82,6 +95,9 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
   const [enterKey, setEnterKey] = useState(0)
   const [heroAtkKey, setHeroAtkKey] = useState(0)
   const [heroHurtKey, setHeroHurtKey] = useState(0)
+  const [heroCheerKey, setHeroCheerKey] = useState(0)
+  const [heroSkillKey, setHeroSkillKey] = useState(0)
+  const [comboStarKey, setComboStarKey] = useState(0)
   const [wrongFlash, setWrongFlash] = useState(false)
   const [cutIn, setCutIn] = useState<{ key: number; label: string } | null>(null)
   const [heroBubble, setHeroBubble] = useState<string | null>(null)
@@ -110,7 +126,7 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
     setItems((l) => [...l, { id, kind, text, crit }])
     window.setTimeout(() => setItems((l) => l.filter((x) => x.id !== id)), 1100)
   }
-  const doShake = (cls: string, ms = 450) => {
+  const doShake = (cls: string, ms = 320) => {
     setShake(cls)
     window.setTimeout(() => setShake(''), ms)
   }
@@ -208,6 +224,8 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
     // Momonga passive: first wrong answer in battle -> tantrum, 0 HP lost, retry same question!
     if (!ok && activeCharId === 'momonga' && momongaDodgeLeft > 0) {
       setMomongaDodgeLeft(0)
+      setHeroSkillKey((k) => k + 1)
+      window.setTimeout(() => setHeroSkillKey(0), 350)
       sfx.heal()
       sayBubble(activeChar.quotes.passive, 2200)
       spawn('pop', '快誇我可愛ッ！重答！')
@@ -224,10 +242,19 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
       setWrongFlash(false)
       setHeroHurtKey(0)
       setHeroAtkKey((k) => k + 1)
-      window.setTimeout(() => setHeroAtkKey(0), 540)
+      window.setTimeout(() => setHeroAtkKey(0), 330)
       const crit = nc >= 3
+      const isMilestone = nc === 3 || nc === 5 || nc === 10
       const usagiPassiveCrit = activeCharId === 'usagi' && Math.random() < 0.25
       const isCritHit = crit || usagiPassiveCrit
+
+      if (isMilestone) {
+        setComboStarKey((k) => k + 1)
+        window.setTimeout(() => {
+          setHeroCheerKey((k) => k + 1)
+          window.setTimeout(() => setHeroCheerKey(0), 330)
+        }, 160)
+      }
 
       if (nc === 5) {
         triggerCutIn('🔥 幹勁全開!! 衝啊!!')
@@ -239,7 +266,7 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
       } else if (activeCharId === 'chiikawa') {
         sfx.playVoice('chiikawa_ok')
         if (nc % 2 === 1 || crit) sayBubble(activeChar.quotes.attack[nc % activeChar.quotes.attack.length])
-      } else if (crit || nc === 1) {
+      } else if (crit || nc === 1 || isMilestone) {
         sayBubble(activeChar.quotes.attack[nc % activeChar.quotes.attack.length])
       }
 
@@ -268,7 +295,7 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
       if (revenge) g.recordRevengeCorrect(q)
       const coinMult = revenge ? 2 : 1
       if (isBoss) {
-        window.setTimeout(() => setMonHitVisual(false), 550)
+        window.setTimeout(() => setMonHitVisual(false), 320)
         const dmg = Math.round((15 + 3 * (nc - 1)) * totalMult)
         const nhp = Math.max(0, bossHp - dmg)
         setBossHp(nhp)
@@ -320,7 +347,7 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
           setMonHitVisual(false)
           setDead(true)
           setKillKey((k) => k + 1)
-        }, 280)
+        }, 150)
       }
     } else {
       setCombo(0)
@@ -328,6 +355,8 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
       // Chiikawa passive: 30% chance to dodge heart loss
       const chiikawaDodged = activeCharId === 'chiikawa' && Math.random() < 0.3
       if (chiikawaDodged) {
+        setHeroSkillKey((k) => k + 1)
+        window.setTimeout(() => setHeroSkillKey(0), 350)
         sfx.heal()
         sayBubble(activeChar.quotes.passive, 2200)
         spawn('pop', 'わァ…躲開了！')
@@ -338,8 +367,8 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
         setHeroAtkKey(0)
         setHeroHurtKey((k) => k + 1)
         setWrongFlash(true)
-        window.setTimeout(() => setHeroHurtKey(0), 580)
-        doShake('shake-x')
+        window.setTimeout(() => setHeroHurtKey(0), 330)
+        doShake('shake-x', 320)
         sfx.hurt()
         sfx.playVoice(activeCharId === 'usagi' ? 'usagi_fail' : 'chiikawa_fail')
         sayBubble(activeChar.quotes.fail, 1800)
@@ -506,6 +535,8 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
   const tier = comboTier(combo)
   const title = config.type === 'revenge' ? `⚔️ ${config.label}` : `${chapter!.title}・第 ${stage} 關${isBoss ? (isBig ? '（大 Boss）' : '（小 Boss）') : ''}`
   const isNervous = hearts <= 1 || wrongFlash
+  const battleBg = getBattleBg(mode, chapter, isBig)
+  const isStoryPhase = (phase === 'intro' && intro.length > 0) || phase === 'outro'
 
   if (phase === 'result')
     return (
@@ -518,67 +549,123 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
       />
     )
 
+  if (isStoryPhase) {
+    return (
+      <div className="relative flex h-full flex-col overflow-hidden bg-ink">
+        {phase === 'outro' && <Celebrate />}
+        {phase === 'intro' && intro.length > 0 && (
+          <StoryDialog lines={intro} bgImg={battleBg} tone={isBoss ? 'boss' : 'normal'} onDone={startFight} />
+        )}
+        {phase === 'outro' && (
+          <StoryDialog lines={outro} bgImg={battleBg} onDone={() => setPhase('result')} />
+        )}
+      </div>
+    )
+  }
+
   return (
-    <div className={`relative flex h-full flex-col overflow-hidden ${isBoss ? 'bg-gradient-to-b from-[#2a0f1f] to-ink' : mode === 'noob' ? 'bg-rpg' : 'bg-rpg-toeic'} ${shake === 'shake-x' ? 'shake-x' : ''}`}>
+    <div className={`relative flex h-full flex-col overflow-hidden ${mode === 'noob' ? 'bg-rpg' : 'bg-rpg-toeic'} ${shake === 'shake-x' ? 'shake-x' : ''}`}>
       {hurt > 0 && <div key={'hv' + hurt} className="hurt-vignette" />}
       {rageFlash > 0 && <div key={'rf' + rageFlash} className="rage-flash" />}
       {blast > 0 && <div key={'bl' + blast} className="white-blast" />}
       {cutIn && <HachiwareCutIn key={cutIn.key} label={cutIn.label} />}
-      {phase === 'outro' && <Celebrate />}
 
-      {/* top bar */}
-      <div className="flex items-center gap-2 px-3 pb-1 pt-3">
-        <button className="rounded-full bg-white/10 p-2" onClick={() => setShowQuit(true)} aria-label="離開">
-          <X size={18} />
-        </button>
-        <div className="min-w-0 flex-1 truncate text-sm font-bold text-slate-200">{title}</div>
-        <Hearts hp={hearts} max={maxHearts} breaking={heartBreak} />
-      </div>
-
-      {/* arena with soft meadow/forest scene backdrop */}
+      {/* Full-bleed top battle stage with clean natural scenery */}
       <div
-        className={`card-paper relative mx-3 overflow-hidden ${shake === 'shake' ? 'shake' : ''} ${shake === 'rage-shake' ? 'rage-shake' : ''} ${raged ? 'rage-frame' : combo >= 10 ? 'frame-neon' : combo >= 5 ? 'frame-fire' : ''}`}
+        className={`relative w-full shrink-0 overflow-hidden rounded-b-[1.75rem] border-b-2 border-[#6B4E3D]/30 shadow-md ${shake === 'shake' ? 'shake' : ''} ${shake === 'rage-shake' ? 'rage-shake' : ''} ${raged ? 'rage-frame' : combo >= 10 ? 'frame-neon' : combo >= 5 ? 'frame-fire' : ''}`}
       >
         <img
-          src={isBoss ? '/assets/scenes/forest.png' : '/assets/scenes/meadow.png'}
+          src={battleBg}
           alt=""
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-bottom"
         />
-        <ComboBadge combo={combo} broken={broken} />
+        {/* Gentle top-only gradient so HUD text & hearts stay crisp without washing out scenery */}
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 h-24"
+          style={{ background: 'linear-gradient(180deg, rgba(22,18,28,0.48) 0%, rgba(22,18,28,0.16) 65%, rgba(0,0,0,0) 100%)' }}
+        />
+
+        {/* Top bar integrated into stage */}
+        <div className="relative z-10 flex items-center gap-2 px-3 pb-1 pt-2.5">
+          <button
+            className="rounded-full bg-black/35 p-1.5 text-white backdrop-blur-[2px] active:scale-95"
+            onClick={() => setShowQuit(true)}
+            aria-label="離開"
+          >
+            <X size={17} />
+          </button>
+          <div
+            className="min-w-0 flex-1 truncate text-xs font-black text-white"
+            style={{ textShadow: '0 1px 3px rgba(0,0,0,0.75)' }}
+          >
+            {title}
+          </div>
+          <Hearts hp={hearts} max={maxHearts} breaking={heartBreak} />
+        </div>
+
+        {/* Monster HP / Stage progress bar */}
         {isBoss ? (
-          <div className="relative z-10 px-3 pt-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className={`font-black ${raged ? 'text-rose-400' : 'text-ink'}`}>{raged ? '😡 ' : ''}{monsterLabel}</span>
-              <span className="font-black text-ink2">{bossHp}/{bossMax} HP</span>
+          <div className="relative z-10 px-3 pt-0.5">
+            <div className="flex items-center justify-between text-[11px] font-black text-white" style={{ textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>
+              <span className={raged ? 'text-rose-200' : ''}>{raged ? '😡 ' : ''}{monsterLabel}</span>
+              <span>{bossHp}/{bossMax} HP</span>
             </div>
-            <div className="mt-1 h-3.5 overflow-hidden rounded-full border border-white/20 bg-slate-700">
-              <div className={`h-full rounded-full transition-all duration-500 ${raged ? 'bg-gradient-to-r from-rose-600 to-orange-500' : 'bg-gradient-to-r from-[#A5D6A7] to-[#66BB6A]'}`} style={{ width: `${(bossHp / bossMax) * 100}%` }} />
+            <div className="mt-1 h-3 overflow-hidden rounded-full border border-white/40 bg-black/45">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${raged ? 'bg-gradient-to-r from-rose-500 to-orange-400' : 'bg-gradient-to-r from-[#A5D6A7] to-[#66BB6A]'}`}
+                style={{ width: `${(bossHp / bossMax) * 100}%` }}
+              />
             </div>
           </div>
         ) : (
-          <div className="relative z-10 px-3 pt-2 text-right text-xs text-ink2">
-            <span className="mr-2 font-black text-pink-200">{monsterLabel}</span>
+          <div className="relative z-10 px-3 pt-0.5 text-right text-[11px] font-black text-white" style={{ textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>
+            <span className="mr-2 text-[#FFE8F0]">{monsterLabel}</span>
             {config.type === 'revenge' ? `討伐 ${Math.min(idx + 1, total)} / ${total}` : `第 ${idx + 1} / ${total} 隻`}
             <div className="mt-1 flex justify-end gap-1">
               {Array.from({ length: total }, (_, i) => (
-                <span key={i} className={`h-2 w-4 rounded-full ${i < idx ? 'bg-[#A5D6A7]' : i === idx ? 'bg-[#FFE082]' : 'bg-slate-700'}`} />
+                <span
+                  key={i}
+                  className={`h-1.5 w-4 rounded-full shadow-sm ${i < idx ? 'bg-[#A5D6A7]' : i === idx ? 'bg-[#FFE082]' : 'bg-black/35'}`}
+                />
               ))}
             </div>
           </div>
         )}
-        {rageMsg && <div className="absolute inset-x-3 top-14 z-30 rounded-lg bg-rose-700/90 p-2 text-center text-sm font-bold text-white fade-in">😡 {rageMsg}</div>}
-        {phase !== 'intro' ? (
-          <div className="flex items-end justify-between px-2 pb-1">
-            <HeroView characterId={activeCharId} attackKey={heroAtkKey} hurtKey={heroHurtKey} nervous={isNervous} bubble={heroBubble} />
-            <MonsterView
-              emoji={monsterEmoji} bossImg={bossImgCurrent} boss={isBoss} dead={dead} hitVisual={monHitVisual} killKey={killKey} hitKey={hitKey} slashKey={slashKey} enterKey={enterKey} rage={raged} weapon={weapon} items={items}
-            />
-          </div>
-        ) : (
-          <div className="h-36" />
-        )}
-        <div className="flex items-center justify-between gap-1 bg-black/40 px-2 py-1 text-[10px]">
-          <span className="truncate text-amber-200">
+
+        <ComboBadge combo={combo} broken={broken} />
+        <ComboStars burstKey={comboStarKey} />
+        {rageMsg && <div className="fade-in absolute inset-x-3 top-20 z-30 rounded-xl bg-rose-700/90 px-3 py-1.5 text-center text-xs font-black text-white shadow-lg">😡 {rageMsg}</div>}
+
+        {/* Characters standing naturally on ground with elliptical shadows */}
+        <div className="relative z-10 flex items-end justify-between px-3 pb-1.5 pt-2">
+          <HeroView
+            characterId={activeCharId}
+            attackKey={heroAtkKey}
+            hurtKey={heroHurtKey}
+            cheerKey={heroCheerKey}
+            skillKey={heroSkillKey}
+            nervous={isNervous}
+            bubble={heroBubble}
+          />
+          <MonsterView
+            emoji={monsterEmoji}
+            bossImg={bossImgCurrent}
+            boss={isBoss}
+            dead={dead}
+            hitVisual={monHitVisual}
+            killKey={killKey}
+            hitKey={hitKey}
+            slashKey={slashKey}
+            enterKey={enterKey}
+            rage={raged}
+            weapon={weapon}
+            items={items}
+          />
+        </div>
+
+        {/* Slim translucent equipment & skill status bar */}
+        <div className="relative z-10 flex items-center justify-between gap-1 bg-black/45 px-3 py-1 text-[10px] text-white backdrop-blur-[2px]">
+          <span className="truncate font-bold text-[#FFE082]">
             {WEAPON_INFO[weapon].icon} {WEAPON_INFO[weapon].name}
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -586,18 +673,18 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
               <button
                 onClick={useHachiwareFreeHint}
                 disabled={freeHintLeft <= 0 || picked !== null || !!hint}
-                className={`rounded-full px-2 py-0.5 font-black ${freeHintLeft > 0 && picked === null && !hint ? 'bg-sky-400 text-black active:scale-95' : 'bg-white/10 text-slate-400'}`}
+                className={`rounded-full px-2 py-0.5 font-black ${freeHintLeft > 0 && picked === null && !hint ? 'bg-sky-300 text-[#1F4A5A] active:scale-95' : 'bg-white/15 text-white/60'}`}
               >
                 💡 免費提示 ×{freeHintLeft}
               </button>
             )}
             {activeCharId === 'momonga' && (
-              <span className={`rounded-full px-2 py-0.5 font-black ${momongaDodgeLeft > 0 ? 'bg-pink-400 text-black' : 'bg-white/10 text-slate-400'}`}>
+              <span className={`rounded-full px-2 py-0.5 font-black ${momongaDodgeLeft > 0 ? 'bg-pink-300 text-[#5C3443]' : 'bg-white/15 text-white/60'}`}>
                 😈 耍賴機會 ×{momongaDodgeLeft}
               </span>
             )}
             {activeCharId !== 'hachiware' && activeCharId !== 'momonga' && (
-              <span className="rounded-full bg-white/10 px-2 py-0.5 font-bold text-pink-200">
+              <span className="rounded-full bg-white/15 px-2 py-0.5 font-bold text-[#FFE8F0]">
                 ✨ {activeChar.shortBadge}
               </span>
             )}
@@ -609,7 +696,7 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
       </div>
 
       {/* question */}
-      <div className="scroll-y flex-1 px-3 pb-44 pt-3">
+      <div className="scroll-y flex-1 px-4 pb-44 pt-3">
         {q && phase === 'fight' && (
           <QuestionView key={qKey} q={q} picked={picked} eliminated={eliminated} hint={hint} autoSpeak={save.settings.autoSpeak} onAnswer={answer} />
         )}
@@ -641,11 +728,12 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
         const vocabObj = q.wordId ? content.vocabById.get(q.wordId) : undefined
         const sentenceZh = q.sentenceZh || (q.kind === 'order' ? q.prompt : vocabObj?.exampleZh)
         const grammarParts = q.skill === 'grammar' && q.kind === 'choice' ? q.prompt.split(/_{2,}/) : null
+        const showExplainBox = !(q.skill === 'vocab' && vocabObj)
         return (
           <div className="drawer-up absolute inset-x-0 bottom-0 z-30 max-h-[54%] overflow-y-auto rounded-t-3xl border-t-2 border-white/20 bg-panel px-4 pb-4 pt-3 shadow-2xl safe-b">
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <div className={`text-base font-black ${lastCorrect ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {lastCorrect ? (combo >= 3 ? `✨ 哇——！漂亮討伐！${combo} 連擊！` : '✨ 哇——！答對了！') : '💧 嗚呀…差一點點！別灰心再試試！'}
+                {lastCorrect ? (combo >= 3 ? `✨ 漂亮討伐！${combo} 連擊！` : '✨ 答對了！') : '💧 差一點點！別灰心再試試！'}
               </div>
               {(q.skill === 'grammar' || q.skill === 'vocab') && (
                 <SpeakBtns text={q.skill === 'vocab' ? vocabObj?.example || q.speak : fullSentence(q)} mini />
@@ -653,13 +741,21 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
             </div>
 
             {!lastCorrect && (
-              <p className="mb-1.5 text-xs font-bold">
+              <p className="mb-1.5 text-xs font-bold text-ink2">
                 正確答案：<span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 font-black text-emerald-400">{q.answer}</span>
               </p>
             )}
 
+            {q.skill === 'vocab' && vocabObj && (
+              <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-sm">
+                <span className="font-black text-ink">{vocabObj.word}</span>
+                <span className="chip">{vocabObj.pos}</span>
+                <span className="font-bold text-ink2">{vocabObj.zh}</span>
+              </div>
+            )}
+
             {(q.skill === 'grammar' || (q.skill === 'vocab' && vocabObj)) && (
-              <div className="mb-2 rounded-xl bg-white/5 px-3 py-2 text-sm">
+              <div className="mb-2.5 rounded-xl bg-amber-400/10 px-3 py-2 text-sm">
                 <p className="font-bold leading-snug text-ink">
                   {grammarParts && grammarParts.length > 1 ? (
                     <>
@@ -679,19 +775,18 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
               </div>
             )}
 
-            <p className="mb-2.5 rounded-xl bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-ink">
-              💡 {q.explain}
-            </p>
+            {showExplainBox && (
+              <p className="mb-2.5 rounded-xl bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-ink">
+                💡 {q.explain}
+              </p>
+            )}
 
             <button onClick={() => { sfx.click(); onNext() }} className="btn-3d btn-butter sticky bottom-0 w-full py-2.5 text-base">
-              {hearts <= 0 && !lastCorrect ? '💧 前往結算…' : '下一題 ▶'}
+              {hearts <= 0 && !lastCorrect ? '💧 前往結算…' : '繼續討伐 ▶'}
             </button>
           </div>
         )
       })()}
-
-      {phase === 'intro' && intro.length > 0 && <StoryDialog lines={intro} tone={isBoss ? 'boss' : 'normal'} onDone={startFight} />}
-      {phase === 'outro' && <StoryDialog lines={outro} onDone={() => setPhase('result')} />}
 
       {gameOverModal && (
         <div className="fade-in absolute inset-0 z-[70] flex items-center justify-center bg-black/95 p-6">

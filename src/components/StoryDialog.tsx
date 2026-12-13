@@ -12,58 +12,111 @@ function isOpaquePhoto(img: string) {
   return img.includes('/scenes/') || img.includes('chiikawa_nervous.png')
 }
 
-export default function StoryDialog({ lines, onDone, tone = 'normal' }: { lines: StoryLine[]; onDone: () => void; tone?: 'normal' | 'boss' }) {
+export default function StoryDialog({
+  lines,
+  bgImg,
+  onDone,
+  tone = 'normal',
+}: {
+  lines: StoryLine[]
+  bgImg: string
+  onDone: () => void
+  tone?: 'normal' | 'boss'
+}) {
   const [i, setI] = useState(0)
   const ln = lines[i]
   const next = () => (i + 1 >= lines.length ? onDone() : setI(i + 1))
   const opaque = ln.img ? isOpaquePhoto(ln.img) : false
 
   return (
-    <div className="fade-in absolute inset-0 z-[60] flex flex-col justify-end bg-black/88 p-4" onClick={next}>
-      <button
-        className="absolute right-4 top-4 rounded-full border border-white/30 bg-black/60 px-4 py-1.5 text-sm font-bold text-white"
-        onClick={(e) => { e.stopPropagation(); onDone() }}
-      >
-        略過 ⏭
-      </button>
-      <div className="flex flex-1 items-center justify-center" key={i}>
-        <span className="mon-enter relative flex items-center justify-center">
+    <div
+      className="fade-in absolute inset-0 z-[60] flex flex-col justify-between overflow-hidden select-none"
+      onClick={next}
+    >
+      {/* Full clean scenery background at natural saturation */}
+      <img
+        src={bgImg}
+        alt=""
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+      />
+      {/* Subtle bottom vignette only for dialogue box grounding */}
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-44"
+        style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(28,22,18,0.38) 100%)' }}
+      />
+
+      {/* Top-right Skip button */}
+      <div className="relative z-20 flex justify-end px-4 pt-4">
+        <button
+          className="rounded-full border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 px-4 py-1.5 text-xs font-black text-[#5C4D44] shadow-md active:scale-95"
+          onClick={(e) => {
+            e.stopPropagation()
+            onDone()
+          }}
+        >
+          略過劇情 ⏭
+        </button>
+      </div>
+
+      {/* Upper stage: Speaker standing naturally on the ground with soft elliptical shadow */}
+      <div className="relative z-10 flex flex-1 flex-col items-center justify-end pb-7" key={i}>
+        <div className="mon-enter relative flex flex-col items-center">
           {ln.img ? (
             opaque ? (
               <img
                 src={ln.img}
                 alt={ln.name}
-                className="h-44 w-44 rounded-3xl border-2 border-white/70 object-cover shadow-2xl"
+                className="relative z-10 h-40 w-40 rounded-full border-[3px] border-[#FFFDF6] object-cover shadow-xl"
               />
             ) : (
-              <div className="relative flex items-center justify-center">
-                <span className="pointer-events-none absolute h-40 w-40 rounded-full bg-amber-100/15 blur-2xl" />
-                <img
-                  src={ln.img}
-                  alt={ln.name}
-                  className="relative h-48 w-48 object-contain"
-                  style={{ filter: 'drop-shadow(0 0 14px rgba(255,244,214,0.45)) drop-shadow(0 6px 14px rgba(0,0,0,0.45))' }}
-                />
-              </div>
+              <img
+                src={ln.img}
+                alt={ln.name}
+                className="sticker-outline relative z-10 h-48 w-48 object-contain"
+              />
             )
           ) : isMonsterId(ln.emoji) ? (
-            <ChiikawaMonsterSvg id={ln.emoji} state="idle" size={180} />
+            <div className="relative z-10">
+              <ChiikawaMonsterSvg id={ln.emoji} state="idle" size={172} />
+            </div>
           ) : (
-            <span className="text-[112px]">{ln.emoji}</span>
+            <span className="relative z-10 text-[104px] leading-none">{ln.emoji}</span>
           )}
-        </span>
-      </div>
-      <div className={`mb-6 rounded-2xl border-2 p-4 ${tone === 'boss' ? 'border-rose-500/70 bg-rose-950/90' : 'border-amber-300/60 bg-panel/95'}`}>
-        <div className="mb-1 flex items-center gap-2 text-sm font-bold text-amber-300">
-          {ln.img && (
-            <span className="avatar-cream flex h-7 w-7 items-center justify-center overflow-hidden p-0.5">
-              <img src={ln.img} alt="" className={`h-full w-full ${opaque ? 'object-cover' : 'object-contain'}`} />
-            </span>
-          )}
-          <span>{ln.name}</span>
+          <div className="ground-shadow -mt-3 h-4 w-32" />
         </div>
-        <p className="min-h-[3.5rem] text-lg leading-relaxed">{ln.text}</p>
-        <div className="mt-1 text-right text-xs text-slate-400">點擊繼續 ▶ {i + 1}/{lines.length}</div>
+      </div>
+
+      {/* Bottom Japanese RPG Cream Dialogue Box with independent top-left Nameplate */}
+      <div className="relative z-20 px-4 pb-6 safe-b">
+        <div
+          className={`relative rounded-2xl border-2 px-4 pb-3.5 pt-5 shadow-xl ${
+            tone === 'boss'
+              ? 'border-[#C85A6E] bg-[#FFF8F6]/96'
+              : 'border-[#7A5C48] bg-[#FFFDF6]/96'
+          }`}
+        >
+          {/* Independent top-left character nameplate */}
+          <div
+            className={`absolute -top-4 left-4 inline-flex items-center gap-1.5 rounded-full border-2 px-3.5 py-0.5 text-xs font-black shadow-sm ${
+              tone === 'boss'
+                ? 'border-[#C85A6E] bg-[#FFE4EA] text-[#8F283D]'
+                : 'border-[#7A5C48] bg-[#FFE082] text-[#5C4520]'
+            }`}
+          >
+            <span>{ln.name}</span>
+          </div>
+
+          <p className="min-h-[3.75rem] text-[16px] font-bold leading-relaxed text-[#4A3728]">
+            {ln.text}
+          </p>
+
+          <div className="mt-1.5 flex items-center justify-end gap-1 text-[11px] font-black text-[#9A7E6B]">
+            <span>點擊繼續 ▶</span>
+            <span className="rounded-full bg-[#EFE2D4] px-2 py-0.5 text-[10px] text-[#6B5344]">
+              {i + 1} / {lines.length}
+            </span>
+          </div>
+        </div>
       </div>
     </div>
   )

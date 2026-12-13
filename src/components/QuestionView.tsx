@@ -7,6 +7,7 @@ import { speak, speakDialog } from '../utils/speech'
 import { sfx } from '../utils/sfx'
 
 const SKILL_TAG: Record<string, string> = { vocab: '📖 單字', grammar: '⚙️ 文法', listening: '🎧 聽力', reading: '📄 閱讀' }
+const OPTION_LABELS = ['A', 'B', 'C', 'D', 'E', 'F']
 
 export function endPunct(answer: string) {
   const m = answer.match(/[.?!]$/)
@@ -46,31 +47,32 @@ export default function QuestionView({ q, picked, eliminated, hint, autoSpeak, o
   const showSpeakBtns = !!(q.speak || q.audio)
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between text-xs">
-        <span className="rounded-full bg-white/10 px-2 py-0.5 text-slate-300">{SKILL_TAG[q.skill]}</span>
-        {q.mode === 'toeic' && q.audio && <span className="text-amber-300">{q.audio.length > 1 ? 'Part 3/4' : 'Part 2'}</span>}
+    <div className="space-y-2.5">
+      {/* Compact skill tag row */}
+      <div className="flex items-center justify-between text-[11px]">
+        <span className="chip">{SKILL_TAG[q.skill]}</span>
+        {q.mode === 'toeic' && q.audio && <span className="font-bold text-ink2">{q.audio.length > 1 ? 'Part 3/4' : 'Part 2'}</span>}
       </div>
 
       {q.passage && (
-        <div className="rounded-xl border border-white/10 bg-panel2/80">
-          <button className="flex w-full items-center justify-between px-3 py-2 text-sm font-semibold text-amber-200" onClick={() => setOpen(!open)}>
+        <div className="rounded-xl border border-white/15 bg-panel2/80">
+          <button className="flex w-full items-center justify-between px-3 py-2 text-sm font-black text-ink" onClick={() => setOpen(!open)}>
             <span>📜 {q.passageTitle || '閱讀文章'}</span>
             {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
           </button>
           {open && (
-            <div className="space-y-2 px-3 pb-3 text-[15px] leading-relaxed">
+            <div className="space-y-2 px-3 pb-3 text-[15px] leading-relaxed text-ink">
               <p className="whitespace-pre-line">{q.passage}</p>
-              {answered && q.passageZh && <p className="whitespace-pre-line border-t border-white/10 pt-2 text-sm text-slate-400">{q.passageZh}</p>}
+              {answered && q.passageZh && <p className="whitespace-pre-line border-t border-white/10 pt-2 text-xs font-bold text-ink2">{q.passageZh}</p>}
             </div>
           )}
         </div>
       )}
 
       {q.audio && (
-        <div className="rounded-xl border border-white/10 bg-panel2/80 p-3 text-sm">
+        <div className="rounded-xl border border-white/15 bg-panel2/80 p-3 text-sm text-ink">
           {hideText ? (
-            <button className="flex items-center gap-1 text-slate-300 underline" onClick={() => setPeek(true)}>
+            <button className="flex items-center gap-1 font-bold text-ink2 underline" onClick={() => setPeek(true)}>
               <Eye size={14} /> 偷看字幕
             </button>
           ) : (
@@ -82,54 +84,76 @@ export default function QuestionView({ q, picked, eliminated, hint, autoSpeak, o
                   <SpeakIcon text={ln.text} />
                 </div>
               ))}
-              {answered && q.transcriptZh && <p className="border-t border-white/10 pt-1 text-slate-400">{q.transcriptZh}</p>}
+              {answered && q.transcriptZh && <p className="border-t border-white/10 pt-1 text-xs font-bold text-ink2">{q.transcriptZh}</p>}
             </div>
           )}
         </div>
       )}
 
-      <div className="rounded-xl bg-white/5 p-3">
+      {/* Slimmed-down prompt: no heavy outer card box, crisp large cocoa text */}
+      <div className="px-1 py-1">
         {q.speakHidden && q.skill === 'vocab' && !answered ? (
-          <p className="text-center text-xl font-bold text-sky-200">🎧 聽音選字</p>
+          <p className="text-center text-2xl font-black text-ink">🎧 聽音選字</p>
         ) : q.speakHidden && q.skill === 'listening' && !answered ? (
-          <p className="text-[17px] font-semibold leading-snug">{q.prompt}</p>
+          <p className="text-center text-[18px] font-black leading-snug text-ink">{q.prompt}</p>
         ) : q.skill === 'vocab' ? (
-          <p className={`text-center font-black ${q.vtype === 'en2zh' ? 'text-3xl text-amber-200' : 'text-2xl text-amber-200'}`}>{q.vtype === 'listen' ? q.speak : q.prompt}</p>
+          <p className={`text-center font-black tracking-tight text-ink ${q.vtype === 'en2zh' ? 'text-[32px] leading-tight' : 'text-2xl leading-snug'}`}>
+            {q.vtype === 'listen' ? q.speak : q.prompt}
+          </p>
         ) : (
-          <p className={`${q.kind === 'order' ? 'text-lg' : 'text-[17px]'} font-semibold leading-snug whitespace-pre-line`}>
+          <p className={`${q.kind === 'order' ? 'text-lg' : 'text-[18px]'} whitespace-pre-line font-black leading-snug text-ink`}>
             {q.kind === 'order' ? `請排出：${q.prompt}` : q.prompt}
           </p>
         )}
+
         {showSpeakBtns && (
           <div className="mt-2 flex justify-center">
             <SpeakBtns text={q.speak} lines={q.audio} />
           </div>
         )}
-        {hint && !answered && <p className="mt-2 rounded-lg bg-amber-400/15 p-2 text-sm text-amber-200">📜 小抄：{hint}</p>}
+
+        {hint && !answered && (
+          <p className="mt-2 rounded-xl border border-amber-300/60 bg-amber-400/15 px-3 py-1.5 text-xs font-bold text-ink">
+            📜 小八筆記：{hint}
+          </p>
+        )}
       </div>
 
+      {/* Choice options with crisp A/B/C/D rounded badges */}
       {q.kind === 'choice' && (
-        <div className="grid gap-2.5">
-          {q.options!.map((o) => {
+        <div className="grid gap-2">
+          {q.options!.map((o, idx) => {
             const gone = eliminated.has(o)
             const isAns = o === q.answer
-            let cls = 'btn-3d btn-ghost'
+            const isPickedWrong = answered && !isAns && o === picked
+            let cls = 'opt-card'
+            let badgeCls = 'border border-white/15 bg-amber-400/15 text-ink2'
             if (answered) {
-              cls = isAns
-                ? 'btn-3d btn-grass answer-correct'
-                : o === picked
-                  ? 'btn-3d btn-pink answer-wrong'
-                  : 'btn-3d btn-ghost opacity-50'
+              if (isAns) {
+                cls = 'opt-card opt-card-correct answer-correct'
+                badgeCls = 'bg-[#6BAA6E] text-white'
+              } else if (isPickedWrong) {
+                cls = 'opt-card opt-card-wrong answer-wrong'
+                badgeCls = 'bg-[#D97A96] text-white'
+              } else {
+                cls = 'opt-card opacity-45'
+              }
             }
-            if (gone && !answered) cls = 'btn-3d btn-ghost opacity-25 line-through'
+            if (gone && !answered) cls = 'opt-card opacity-25 line-through'
             return (
               <button
                 key={o}
                 disabled={answered || gone}
-                onClick={() => { sfx.click(); onAnswer(o) }}
-                className={`px-4 py-3.5 text-left text-[16px] font-bold ${cls}`}
+                onClick={() => {
+                  sfx.click()
+                  onAnswer(o)
+                }}
+                className={`flex items-center gap-3 px-3.5 py-3 text-left text-[15px] font-bold ${cls}`}
               >
-                {o}
+                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-black ${badgeCls}`}>
+                  {OPTION_LABELS[idx] ?? idx + 1}
+                </span>
+                <span className="flex-1 leading-snug">{o}</span>
               </button>
             )
           })}
@@ -137,15 +161,18 @@ export default function QuestionView({ q, picked, eliminated, hint, autoSpeak, o
       )}
 
       {q.kind === 'order' && (
-        <div className="space-y-3">
-          <div className="flex min-h-[56px] flex-wrap gap-2 rounded-xl border-2 border-dashed border-sky-400/40 bg-black/20 p-2">
-            {chosen.length === 0 && <span className="m-auto text-sm text-slate-500">點下方詞卡拼出句子</span>}
+        <div className="space-y-2.5">
+          <div className="flex min-h-[54px] flex-wrap gap-2 rounded-xl border-2 border-dashed border-sky-400/40 bg-black/20 p-2">
+            {chosen.length === 0 && <span className="m-auto text-sm text-ink2">點下方詞卡拼出句子</span>}
             {chosen.map((ci) => (
               <button
                 key={ci}
                 disabled={answered}
-                onClick={() => { sfx.click(); setChosen(chosen.filter((x) => x !== ci)) }}
-                className="rounded-lg bg-sky-500/30 px-3 py-2 font-semibold text-sky-100 active:scale-95"
+                onClick={() => {
+                  sfx.click()
+                  setChosen(chosen.filter((x) => x !== ci))
+                }}
+                className="rounded-lg bg-sky-500/30 px-3 py-1.5 font-bold text-ink active:scale-95"
               >
                 {cards[ci].w}
               </button>
@@ -156,8 +183,11 @@ export default function QuestionView({ q, picked, eliminated, hint, autoSpeak, o
               <button
                 key={ci}
                 disabled={answered || chosen.includes(ci)}
-                onClick={() => { sfx.click(); setChosen([...chosen, ci]) }}
-                className={`rounded-lg border-2 px-3 py-2 font-semibold active:scale-95 ${chosen.includes(ci) ? 'border-white/5 bg-white/5 text-transparent' : 'border-white/20 bg-panel2'}`}
+                onClick={() => {
+                  sfx.click()
+                  setChosen([...chosen, ci])
+                }}
+                className={`rounded-lg border-2 px-3 py-1.5 font-bold active:scale-95 ${chosen.includes(ci) ? 'border-white/5 bg-white/5 text-transparent' : 'border-white/20 bg-panel2 text-ink'}`}
               >
                 {c.w}
               </button>
@@ -167,7 +197,7 @@ export default function QuestionView({ q, picked, eliminated, hint, autoSpeak, o
             <button
               disabled={chosen.length === 0}
               onClick={() => onAnswer(chosen.map((ci) => cards[ci].w).join(' ') + endPunct(q.answer))}
-              className="btn-3d btn-sky w-full py-3.5 text-base"
+              className="btn-3d btn-sky w-full py-3 text-base"
             >
               ✨ 送出討伐！
             </button>

@@ -21,29 +21,64 @@ export function comboTier(c: number): { cls: string; label: string; frame: strin
 export function ComboBadge({ combo, broken }: { combo: number; broken: number }) {
   if (broken > 0 && combo === 0)
     return (
-      <div key={'b' + broken} className="combo-break absolute left-2.5 top-14 z-20 rounded-lg bg-slate-500 px-2.5 py-0.5 text-xs font-black text-white">
+      <div key={'b' + broken} className="combo-break pointer-events-none absolute left-3 top-[5.25rem] z-20 rounded-lg bg-slate-600/90 px-2.5 py-0.5 text-[11px] font-black text-white shadow">
         💔 COMBO BREAK
       </div>
     )
   if (combo <= 0) return null
   const t = comboTier(combo)
   return (
-    <div key={combo} className={`combo-pop absolute left-2.5 top-14 z-20 rounded-xl px-2.5 py-1 text-center font-black ${t.cls}`}>
-      <div className="text-sm leading-none">{combo} COMBO</div>
+    <div key={combo} className={`combo-pop pointer-events-none absolute left-3 top-[5.25rem] z-20 rounded-xl px-2.5 py-1 text-center font-black ${t.cls}`}>
+      <div className="text-xs leading-none">{combo} COMBO</div>
       {t.label && <div className="text-[10px] leading-tight">{t.label}</div>}
+    </div>
+  )
+}
+
+export function ComboStars({ burstKey }: { burstKey: number }) {
+  const stars = useMemo(
+    () => [
+      { sx: '-44px', sy: '-36px', left: '26%', top: '58%', size: '18px', delay: '0s' },
+      { sx: '12px', sy: '-54px', left: '34%', top: '50%', size: '20px', delay: '.03s' },
+      { sx: '48px', sy: '-34px', left: '42%', top: '56%', size: '16px', delay: '.05s' },
+      { sx: '-36px', sy: '-48px', left: '64%', top: '52%', size: '18px', delay: '.02s' },
+      { sx: '42px', sy: '-44px', left: '72%', top: '56%', size: '20px', delay: '.04s' },
+      { sx: '0px', sy: '-58px', left: '50%', top: '48%', size: '22px', delay: '.01s' },
+    ],
+    [],
+  )
+  if (burstKey <= 0) return null
+  return (
+    <div key={'cs' + burstKey} className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+      {stars.map((s, i) => (
+        <span
+          key={i}
+          className="combo-star"
+          style={{
+            left: s.left,
+            top: s.top,
+            fontSize: s.size,
+            animationDelay: s.delay,
+            ['--sx' as string]: s.sx,
+            ['--sy' as string]: s.sy,
+          }}
+        >
+          {i % 2 === 0 ? '⭐' : '✨'}
+        </span>
+      ))}
     </div>
   )
 }
 
 export function Hearts({ hp, max, breaking }: { hp: number; max: number; breaking: number }) {
   return (
-    <div className="flex gap-1">
+    <div className="flex gap-0.5 rounded-full bg-black/35 px-2 py-1 backdrop-blur-[2px]">
       {Array.from({ length: max }, (_, i) => {
         const full = i < hp
         const justBroke = i === hp && breaking > 0
         return (
           <span key={i + '-' + (justBroke ? breaking : 0)} className={justBroke ? 'heart-break' : ''}>
-            <Heart size={22} className={full ? 'fill-rose-500 text-rose-500' : 'text-slate-600'} fill={full ? undefined : 'none'} />
+            <Heart size={18} className={full ? 'fill-rose-500 text-rose-500 drop-shadow-sm' : 'text-white/40'} fill={full ? undefined : 'none'} />
           </span>
         )
       })}
@@ -55,43 +90,59 @@ export function HeroView({
   characterId,
   attackKey,
   hurtKey,
+  cheerKey = 0,
+  skillKey = 0,
   nervous,
   bubble,
 }: {
   characterId: CharacterId
   attackKey: number
   hurtKey: number
+  cheerKey?: number
+  skillKey?: number
   nervous: boolean
   bubble?: string | null
 }) {
   const ch = getCharacter(characterId)
   const isAttack = attackKey > 0
   const isHurt = hurtKey > 0
-  const animCls = isAttack ? 'hero-attack' : isHurt ? 'hero-hurt' : nervous ? 'hero-nervous' : 'hero-idle'
-  const animKey = isAttack ? `a${attackKey}` : isHurt ? `u${hurtKey}` : 'idle'
+  const isSkill = skillKey > 0
+  const isCheer = cheerKey > 0
+  const animCls = isAttack
+    ? 'hero-attack'
+    : isHurt
+      ? 'hero-hurt'
+      : isSkill
+        ? 'hero-skill-glow'
+        : isCheer
+          ? 'hero-cheer'
+          : nervous
+            ? 'hero-nervous'
+            : 'hero-idle'
+  const animKey = isAttack ? `a${attackKey}` : isHurt ? `u${hurtKey}` : isSkill ? `s${skillKey}` : isCheer ? `c${cheerKey}` : 'idle'
 
-  const showChiikawaNervous = characterId === 'chiikawa' && nervous && !isAttack
+  const showChiikawaNervous = characterId === 'chiikawa' && nervous && !isAttack && !isCheer && !isSkill
 
   return (
-    <div className="relative flex h-36 w-32 items-end justify-center pb-1">
+    <div className="relative flex h-32 w-32 flex-col items-center justify-end pb-1">
       {bubble && (
-        <div className="speech-bubble fade-in pointer-events-none absolute -top-2 left-1 z-30 max-w-[152px] px-2.5 py-1 text-[11px] font-black leading-tight shadow-md">
+        <div className="speech-bubble fade-in pointer-events-none absolute -top-2 left-0 z-30 max-w-[152px] px-2.5 py-1 text-[11px] font-black leading-tight shadow-md">
           {bubble}
         </div>
       )}
       {showChiikawaNervous ? (
-        <div key={animKey} className={`relative ${animCls}`}>
+        <div key={animKey} className={`relative z-10 ${animCls}`}>
           <img
             src="/assets/characters/chiikawa_nervous.png"
             alt="吉伊含淚緊張"
-            className="sticker-outline h-24 w-24 rounded-2xl border-2 border-white/90 object-cover"
+            className="h-24 w-24 rounded-full border-2 border-[#FFFDF6] object-cover shadow-md"
           />
-          <span className="absolute -right-2 -top-2 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-black text-white shadow">💦 わァ…</span>
+          <span className="absolute -right-2 -top-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-black text-white shadow">💦 わァ…</span>
         </div>
       ) : (
-        <div key={animKey} className={animCls}>
+        <div key={animKey} className={`relative z-10 ${animCls}`}>
           {ch.crop ? (
-            <div className="sticker-outline flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-white shadow">
+            <div className="sticker-outline flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-2 border-[#FFFDF6] bg-[#FFFDF6] shadow">
               <img src={ch.img} alt={ch.name} className="h-full w-full scale-110 object-cover object-center" />
             </div>
           ) : (
@@ -103,6 +154,7 @@ export function HeroView({
           )}
         </div>
       )}
+      <div className="ground-shadow -mt-2 h-3.5 w-20" />
     </div>
   )
 }
@@ -200,7 +252,7 @@ export function MonsterView({ emoji, bossImg, boss, dead, hitVisual, killKey, hi
     () =>
       Array.from({ length: 10 + Math.floor(Math.random() * 4) }, (_, i) => {
         const a = (Math.PI * 2 * i) / 11 + Math.random() * 0.4
-        const d = 60 + Math.random() * 55
+        const d = 55 + Math.random() * 50
         return { dx: Math.cos(a) * d, dy: Math.sin(a) * d, c: PCOLORS[i % PCOLORS.length] }
       }),
     [killKey], // eslint-disable-line react-hooks/exhaustive-deps
@@ -209,26 +261,31 @@ export function MonsterView({ emoji, bossImg, boss, dead, hitVisual, killKey, hi
   const isCustomSvg = !bossImg && isMonsterId(emoji)
 
   return (
-    <div className="relative flex h-36 flex-1 items-center justify-center">
-      {(!dead || isCustomSvg) && (
-        <div key={'e' + enterKey} className={boss ? '' : 'mon-enter'}>
-          <div key={'h' + hitKey} className={hitKey && !dead ? 'mon-hit' : ''}>
-            <div className={`${dead ? '' : 'mon-idle'} select-none ${rage && !dead ? 'boss-rage-aura' : ''}`}>
-              {bossImg ? (
-                <img
-                  src={bossImg}
-                  alt="討伐 Boss"
-                  className={`sticker-outline object-contain transition-transform duration-300 ${rage ? 'h-32 w-32 scale-110' : 'h-32 w-32'}`}
-                />
-              ) : isCustomSvg ? (
-                <ChiikawaMonsterSvg id={emoji} state={svgState} size={boss ? 132 : 114} />
-              ) : (
-                <span style={{ fontSize: boss ? 104 : 80, lineHeight: 1 }}>{emoji}</span>
-              )}
-            </div>
+    <div className="relative flex h-32 flex-1 flex-col items-center justify-end pb-1">
+      <div key={'e' + enterKey} className={`relative z-10 ${boss ? '' : 'mon-enter'}`}>
+        <div key={'h' + hitKey} className={dead ? 'mon-vanish' : hitKey ? 'mon-hit' : ''}>
+          <div className={`${dead ? '' : 'mon-idle'} select-none ${rage && !dead ? 'boss-rage-aura' : ''}`}>
+            {bossImg ? (
+              <img
+                src={bossImg}
+                alt="討伐 Boss"
+                className={`sticker-outline object-contain transition-transform duration-300 ${rage ? 'h-32 w-32 scale-105' : 'h-28 w-28'}`}
+              />
+            ) : isCustomSvg ? (
+              <ChiikawaMonsterSvg id={emoji} state={svgState} size={boss ? 124 : 108} />
+            ) : (
+              <span style={{ fontSize: boss ? 96 : 76, lineHeight: 1 }}>{emoji}</span>
+            )}
           </div>
         </div>
-      )}
+      </div>
+
+      {/* Soft ground shadow beneath monster feet */}
+      <div
+        className="ground-shadow -mt-2 h-3.5 w-24 transition-opacity duration-200"
+        style={{ opacity: dead ? 0 : 1 }}
+      />
+
       {dead && (
         <div key={'k' + killKey} className="pointer-events-none absolute inset-0">
           {particles.map((p, i) => (
@@ -239,15 +296,15 @@ export function MonsterView({ emoji, bossImg, boss, dead, hitVisual, killKey, hi
       <WeaponSlashSvg weapon={weapon} slashKey={slashKey} />
       {items.map((it) =>
         it.kind === 'dmg' ? (
-          <span key={it.id} className={`float-up absolute left-1/2 top-2 z-20 font-black ${it.crit ? 'text-4xl text-amber-300' : 'text-3xl text-white'}`} style={{ textShadow: '0 2px 0 #000, 0 0 10px #f59e0b' }}>
+          <span key={it.id} className={`float-up absolute left-1/2 top-0 z-20 font-black ${it.crit ? 'text-4xl text-amber-300' : 'text-3xl text-white'}`} style={{ textShadow: '0 2px 0 #000, 0 0 10px #f59e0b' }}>
             -{it.text}
           </span>
         ) : it.kind === 'coin' ? (
-          <span key={it.id} className="float-up absolute left-[68%] top-12 z-20 text-2xl font-black text-yellow-300" style={{ textShadow: '0 2px 0 #000' }}>
+          <span key={it.id} className="float-up absolute left-[68%] top-10 z-20 text-xl font-black text-yellow-300" style={{ textShadow: '0 2px 0 #000' }}>
             👝 +{it.text}
           </span>
         ) : (
-          <span key={it.id} className="pop-big absolute left-1/2 top-1/3 z-30 whitespace-nowrap text-3xl font-black text-yellow-300">
+          <span key={it.id} className="pop-big absolute left-1/2 top-1/3 z-30 whitespace-nowrap text-2xl font-black text-yellow-300">
             {it.text}
           </span>
         ),
