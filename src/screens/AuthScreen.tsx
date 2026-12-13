@@ -1,14 +1,17 @@
 import { useState } from 'react'
-import { Trash2 } from 'lucide-react'
-import type { ProfileMeta, ThemeMode } from '../types'
-import { deleteProfile, getRankTitle, listProfiles, loadSave, newLocalProfileId, saveProfiles } from '../utils/storage'
+import { ArrowLeft, Trash2 } from 'lucide-react'
+import type { CharacterId, ProfileMeta, ThemeMode } from '../types'
+import { defaultSave, deleteProfile, getRankTitle, listProfiles, loadSave, newLocalProfileId, saveProfiles, writeSave } from '../utils/storage'
 import { supabase, supabaseEnabled } from '../lib/supabase'
 import { initSpeech } from '../utils/speech'
 import { sfx } from '../utils/sfx'
 import AvatarBadge from '../components/AvatarBadge'
+import CharacterForm from './CharacterForm'
 
 export default function AuthScreen({ onPick }: { onPick: (profileId: string, cloudUserId: string | null) => void }) {
   const [profiles, setProfiles] = useState<ProfileMeta[]>(() => listProfiles())
+  const [stage, setStage] = useState<'splash' | 'reception'>('splash')
+  const [creating, setCreating] = useState(() => listProfiles().length === 0)
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [busy, setBusy] = useState(false)
@@ -40,19 +43,36 @@ export default function AuthScreen({ onPick }: { onPick: (profileId: string, clo
     fn()
   }
 
-  const addLocal = () => {
-    const n = profiles.length + 1
-    const meta: ProfileMeta = { id: newLocalProfileId(), nickname: `討伐證 ${n} 號`, avatar: 'chiikawa', kind: 'local' }
+  const enterReception = () => {
+    sfx.unlock()
+    initSpeech()
+    sfx.click()
+    setCreating(profiles.length === 0)
+    setStage('reception')
+  }
+
+  const createAndStart = (p: { nickname: string; avatar: CharacterId }) => {
+    const id = newLocalProfileId()
+    const meta: ProfileMeta = { id, nickname: p.nickname, avatar: p.avatar, kind: 'local' }
     const next = [...profiles, meta]
     saveProfiles(next)
     setProfiles(next)
-    start(() => onPick(meta.id, null))
+    const fresh = defaultSave()
+    fresh.profile = { nickname: p.nickname, avatar: p.avatar }
+    fresh.activeCharacter = p.avatar
+    fresh.hero = p.avatar === 'usagi' ? 'usagi' : 'chiikawa'
+    fresh.settings.theme = theme
+    fresh.updatedAt = Date.now()
+    writeSave(id, fresh)
+    start(() => onPick(id, null))
   }
 
   const del = (p: ProfileMeta) => {
     if (!confirm(`確定刪除「${p.nickname}」的討伐證？此動作無法復原。`)) return
     deleteProfile(p.id)
-    setProfiles(listProfiles())
+    const rest = listProfiles()
+    setProfiles(rest)
+    if (rest.length === 0) setCreating(true)
   }
 
   const auth = async (kind: 'in' | 'up') => {
@@ -69,135 +89,149 @@ export default function AuthScreen({ onPick }: { onPick: (profileId: string, clo
 
   const isPastel = theme === 'pastel'
 
-  return (
-    <div className="scroll-y h-full bg-rpg">
-      <div className="flex min-h-full flex-col justify-center gap-5 px-4 py-7">
-        {/* 頂部草原主視覺卡片（三小隻全透明無白框並排漂浮） */}
-        <div className="card-paper relative overflow-hidden">
-          <div className="relative h-52 w-full">
-            <img src="/assets/scenes/meadow.png" alt="除草大樹草原" className="h-full w-full object-cover" />
-            <div
-              className="absolute inset-0"
-              style={{
-                background: isPastel
-                  ? 'linear-gradient(180deg, rgba(255,249,238,0.12) 0%, rgba(255,249,238,0.58) 60%, rgba(255,253,248,0.98) 100%)'
-                  : 'linear-gradient(180deg, rgba(31,29,54,0.28) 0%, rgba(31,29,54,0.72) 62%, rgba(46,42,74,0.98) 100%)',
-              }}
-            />
+  /* ========== Stage 1: Title Splash（滿版世界觀沉浸入口） ========== */
+  if (stage === 'splash') {
+    return (
+      <div className="fade-in relative h-full w-full overflow-hidden">
+        <img
+          src="/assets/scenes/title_splash.png"
+          alt="吉伊卡哇英文討伐"
+          className="h-full w-full object-cover object-center"
+        />
 
-            {/* 右上角小巧主題切換鈕 */}
-            <button
-              onClick={toggleTheme}
-              aria-label="切換外觀主題"
-              className="btn-3d btn-butter absolute right-3 top-3 z-10 px-3 py-1 text-xs"
-            >
-              {isPastel ? '🌸 粉嫩' : '🌃 深夜'}
-            </button>
-
-            {/* 三小隻全透明去背並排漂浮 */}
-            <div className="absolute inset-x-0 bottom-3 flex items-end justify-center gap-1 px-2">
-              <img
-                src="/assets/characters/chiikawa.png"
-                alt="吉伊卡哇"
-                className="soft-float sticker-outline h-24 w-24 object-contain"
-              />
-              <img
-                src="/assets/characters/hachiware_charge.png"
-                alt="小八貓"
-                className="soft-float sticker-outline mb-1 h-24 w-24 object-contain"
-                style={{ animationDelay: '0.35s' }}
-              />
-              <img
-                src="/assets/characters/usagi.png"
-                alt="烏薩奇"
-                className="soft-float sticker-outline h-24 w-24 object-contain"
-                style={{ animationDelay: '0.7s' }}
-              />
-            </div>
-          </div>
-
-          <div className="px-4 pb-4 pt-2 text-center">
-            <h1 className="text-2xl font-black tracking-wide text-ink">
-              🐾 吉伊卡哇英文討伐
-            </h1>
-            <p className="mt-1 text-xs font-bold text-ink2">
-              領取你的討伐證，今天也要努力除草與背單字！
-            </p>
-          </div>
-        </div>
-
-        {/* 已有討伐證（小可愛工作證樣式） */}
-        {profiles.length > 0 && (
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between px-1">
-              <h3 className="text-sm font-black text-ink">🪪 我的討伐證</h3>
-              <span className="text-[11px] font-bold text-ink2">點擊即可出勤</span>
-            </div>
-            {profiles.map((p) => {
-              const sv = loadSave(p.id)
-              const vocabCount = Object.keys(sv.unlocked || {}).length
-              const rank = getRankTitle(vocabCount)
-              return (
-                <div key={p.id} className="card-paper flex items-center gap-2 p-2.5">
-                  <button
-                    onClick={() => start(() => onPick(p.id, null))}
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left active:scale-[.98]"
-                  >
-                    <AvatarBadge id={sv.activeCharacter || sv.profile?.avatar || p.avatar} size={48} />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-base font-black text-ink">
-                        {sv.profile?.nickname || p.nickname}
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-                        <span className="chip">{rank.badge} {rank.title}</span>
-                        <span className="font-bold text-ink2">📖 {vocabCount} 單</span>
-                      </div>
-                    </div>
-                    <span className="btn-3d btn-sky shrink-0 px-3 py-1.5 text-xs">
-                      出發！
-                    </span>
-                  </button>
-                  <button
-                    onClick={() => del(p)}
-                    aria-label="刪除討伐證"
-                    className="rounded-xl p-2 text-rose-400 active:scale-90"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              )
-            })}
-          </div>
-        )}
-
-        {/* 主行動立體軟萌大按鈕 */}
-        <button onClick={addLocal} className="btn-3d btn-pink w-full py-4 text-base shadow-md">
-          ✨ 領取新討伐證・開始冒險
+        {/* 右上角小巧主題切換圓鈕 */}
+        <button
+          onClick={toggleTheme}
+          aria-label="切換外觀主題"
+          className="btn-3d btn-butter absolute right-3.5 top-3.5 z-10 flex h-10 w-10 items-center justify-center !rounded-full text-base shadow-md"
+        >
+          {isPastel ? '🌸' : '🌃'}
         </button>
 
-        {/* 僅在有設定 Supabase 時才顯示 */}
-        {supabaseEnabled && (
-          <div className="card-paper space-y-2 p-3">
-            <h3 className="text-xs font-black text-ink">☁️ 雲端討伐證同步</h3>
-            <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" placeholder="Email" className="w-full rounded-xl border-2 border-[#E8D5C4] bg-white/10 px-3 py-2 text-sm outline-none" />
-            <input value={pw} onChange={(e) => setPw(e.target.value)} type="password" placeholder="密碼（至少 6 碼）" className="w-full rounded-xl border-2 border-[#E8D5C4] bg-white/10 px-3 py-2 text-sm outline-none" />
-            <div className="grid grid-cols-2 gap-2">
-              <button disabled={busy || !email || pw.length < 6} onClick={() => auth('in')} className="btn-3d btn-sky py-2 text-sm">登入</button>
-              <button disabled={busy || !email || pw.length < 6} onClick={() => auth('up')} className="btn-3d btn-grass py-2 text-sm">註冊</button>
-            </div>
-            {msg && <p className="text-xs font-bold text-amber-300">{msg}</p>}
-          </div>
-        )}
+        {/* 底部草地區懸浮立體粉紅膠囊大按鈕 */}
+        <div className="absolute inset-x-0 bottom-0 z-10 px-6 pb-8 pt-6 safe-b">
+          <button
+            onClick={enterReception}
+            className="btn-3d btn-pink w-full !rounded-full py-4 text-lg tracking-wide shadow-xl"
+          >
+            {profiles.length > 0 ? '繼續冒險・打開討伐證 ▶' : '前往領取討伐證 ▶'}
+          </button>
+        </div>
+      </div>
+    )
+  }
 
-        {/* 底部勞動盔甲人溫馨提示卡（清楚露出盔甲先生） */}
-        <div className="card-paper flex items-center gap-3 p-3">
-          <span className="avatar-cream flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden p-1">
-            <img src="/assets/characters/armor_pochette.png" alt="盔甲先生" className="h-full w-full object-contain" />
-          </span>
-          <p className="text-xs leading-relaxed text-ink2">
-            <b className="text-ink">盔甲先生：</b>
-            「討伐證記得收好喔！完成委託就可以來櫃檯領取滿滿報酬！」
-          </p>
+  /* ========== Stage 2: 任務受理處（領取討伐證與切換存檔） ========== */
+  return (
+    <div className="fade-in scroll-y h-full bg-rpg pb-6">
+      {/* 頂部只裁切上半部約 48% 任務受理處木造攤位與盔甲先生櫃檯 */}
+      <div className="relative h-56 w-full overflow-hidden">
+        <img
+          src="/assets/scenes/reception_counter.png"
+          alt="任務受理處"
+          className="h-full w-full object-cover object-top"
+        />
+        <button
+          onClick={() => { sfx.click(); setStage('splash') }}
+          aria-label="返回標題畫面"
+          className="btn-3d btn-ghost absolute left-3 top-3 z-10 flex items-center gap-1 !rounded-full px-3 py-1.5 text-xs"
+        >
+          <ArrowLeft size={14} /> 首頁
+        </button>
+        <button
+          onClick={toggleTheme}
+          aria-label="切換外觀主題"
+          className="btn-3d btn-butter absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center !rounded-full text-sm"
+        >
+          {isPastel ? '🌸' : '🌃'}
+        </button>
+      </div>
+
+      {/* 下半部無縫銜接手繪風奶油手帳紙卡片 */}
+      <div className="relative z-10 -mt-6 px-3.5">
+        <div className="notebook-card px-4 pb-5 pt-6">
+          {/* 緞帶小標題 */}
+          <div className="-mt-10 mb-4 flex justify-center">
+            <span className="btn-butter rounded-full border-2 px-5 py-1.5 text-base font-black shadow-sm">
+              {creating ? '🎀 領取討伐證' : '🪪 選擇討伐證'}
+            </span>
+          </div>
+
+          {creating ? (
+            <div className="space-y-3">
+              <CharacterForm
+                title="領取討伐證"
+                hideHeader
+                defaultName="除草新人"
+                submitLabel="🐾 領取討伐證，出發！"
+                onSave={createAndStart}
+              />
+              {profiles.length > 0 && (
+                <button
+                  onClick={() => { sfx.click(); setCreating(false) }}
+                  className="w-full py-2 text-center text-xs font-black text-ink2 underline"
+                >
+                  ← 返回已有的討伐證清單
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {profiles.map((p) => {
+                const sv = loadSave(p.id)
+                const vocabCount = Object.keys(sv.unlocked || {}).length
+                const rank = getRankTitle(vocabCount)
+                return (
+                  <div key={p.id} className="card-paper flex items-center gap-2 p-2.5">
+                    <button
+                      onClick={() => start(() => onPick(p.id, null))}
+                      className="flex min-w-0 flex-1 items-center gap-3 text-left active:scale-[.98]"
+                    >
+                      <AvatarBadge id={sv.activeCharacter || sv.profile?.avatar || p.avatar} size={48} />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-base font-black text-ink">
+                          {sv.profile?.nickname || p.nickname}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="chip">{rank.badge} {rank.title}</span>
+                          <span className="font-bold text-ink2">📖 {vocabCount} 單</span>
+                        </div>
+                      </div>
+                      <span className="btn-3d btn-sky shrink-0 px-3 py-1.5 text-xs">出發！</span>
+                    </button>
+                    <button
+                      onClick={() => del(p)}
+                      aria-label="刪除討伐證"
+                      className="rounded-xl p-2 text-rose-400 active:scale-90"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                )
+              })}
+
+              <button
+                onClick={() => { sfx.click(); setCreating(true) }}
+                className="btn-3d btn-pink w-full !rounded-full py-3.5 text-sm shadow"
+              >
+                ＋ 辦理新討伐證
+              </button>
+            </div>
+          )}
+
+          {/* 僅在真正設定 Supabase 時顯示 */}
+          {supabaseEnabled && (
+            <div className="mt-4 space-y-2 border-t-2 border-dashed border-[#E8D5C4] pt-4">
+              <h3 className="text-xs font-black text-ink">☁️ 雲端討伐證同步</h3>
+              <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" placeholder="Email" className="w-full rounded-xl border-2 border-[#E8D5C4] bg-white/10 px-3 py-2 text-sm outline-none" />
+              <input value={pw} onChange={(e) => setPw(e.target.value)} type="password" placeholder="密碼（至少 6 碼）" className="w-full rounded-xl border-2 border-[#E8D5C4] bg-white/10 px-3 py-2 text-sm outline-none" />
+              <div className="grid grid-cols-2 gap-2">
+                <button disabled={busy || !email || pw.length < 6} onClick={() => auth('in')} className="btn-3d btn-sky py-2 text-sm">登入</button>
+                <button disabled={busy || !email || pw.length < 6} onClick={() => auth('up')} className="btn-3d btn-grass py-2 text-sm">註冊</button>
+              </div>
+              {msg && <p className="text-xs font-bold text-amber-300">{msg}</p>}
+            </div>
+          )}
         </div>
       </div>
     </div>

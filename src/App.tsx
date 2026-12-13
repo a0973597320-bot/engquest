@@ -121,22 +121,32 @@ function Shell() {
 
   if (!save.profile)
     return (
-      <div className="scroll-y h-full bg-rpg p-5 pt-10">
-        <p className="mb-4 text-center text-slate-300">歡迎！先領取你的討伐證 ✨</p>
-        <CharacterForm
-          title="🐾 領取討伐證"
-          defaultName="除草新人"
-          submitLabel="🐾 領取討伐證，出發！"
-          onSave={(p) => {
-            g.update((s) => ({
-              ...s,
-              profile: p,
-              activeCharacter: p.avatar,
-              hero: p.avatar === 'usagi' ? 'usagi' : 'chiikawa',
-            }))
-            g.syncLeaderboard()
-          }}
-        />
+      <div className="scroll-y h-full bg-rpg pb-6">
+        <div className="h-52 w-full overflow-hidden">
+          <img src="/assets/scenes/reception_counter.png" alt="任務受理處" className="h-full w-full object-cover object-top" />
+        </div>
+        <div className="relative z-10 -mt-6 px-3.5">
+          <div className="notebook-card px-4 pb-5 pt-6">
+            <div className="-mt-10 mb-4 flex justify-center">
+              <span className="btn-butter rounded-full border-2 px-5 py-1.5 text-base font-black shadow-sm">🎀 領取討伐證</span>
+            </div>
+            <CharacterForm
+              title="領取討伐證"
+              hideHeader
+              defaultName="除草新人"
+              submitLabel="🐾 領取討伐證，出發！"
+              onSave={(p) => {
+                g.update((s) => ({
+                  ...s,
+                  profile: p,
+                  activeCharacter: p.avatar,
+                  hero: p.avatar === 'usagi' ? 'usagi' : 'chiikawa',
+                }))
+                g.syncLeaderboard()
+              }}
+            />
+          </div>
+        </div>
       </div>
     )
 

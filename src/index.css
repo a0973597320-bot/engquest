@@ -145,6 +145,64 @@ input { font-family: inherit; }
 @keyframes rage-frame { 0%,100% { box-shadow: 0 0 0 2px #7f1d1d, 0 0 18px 4px rgba(185, 28, 28, .55) } 50% { box-shadow: 0 0 0 3px #b91c1c, 0 0 30px 8px rgba(220, 38, 38, .7) } }
 .rage-frame { animation: rage-frame 1s ease-in-out infinite; }
 
+/* ---------- Diegetic Wooden Notice Board & Paper Slips ---------- */
+.wood-board {
+  background-color: #31263B;
+  background-image:
+    radial-gradient(rgba(255, 224, 178, .12) 1px, transparent 1.5px),
+    linear-gradient(180deg, #3A2C44 0%, #2C2236 100%);
+  background-size: 14px 14px, 100% 100%;
+  border: 6px solid #6B4A35;
+  box-shadow: inset 0 3px 10px rgba(0, 0, 0, .4), 0 5px 0 #4A3224, 0 10px 22px rgba(0, 0, 0, .3);
+  border-radius: 1.5rem;
+}
+[data-theme="pastel"] .wood-board {
+  background-color: #E7CCA8;
+  background-image:
+    radial-gradient(rgba(139, 94, 60, .18) 1px, transparent 1.6px),
+    radial-gradient(rgba(255, 248, 232, .35) 1px, transparent 1.6px),
+    linear-gradient(180deg, #EDD5B3 0%, #DFC097 100%);
+  background-size: 16px 16px, 23px 23px, 100% 100%;
+  background-position: 0 0, 8px 9px, 0 0;
+  border: 7px solid #9A6B47;
+  box-shadow: inset 0 3px 8px rgba(92, 58, 33, .22), 0 5px 0 #754E32, 0 10px 20px rgba(117, 78, 50, .2);
+}
+.wood-sign {
+  background: linear-gradient(180deg, #B9875E 0%, #9A6B47 100%);
+  border: 2.5px solid #6D482E;
+  box-shadow: 0 3px 0 #5C3B24, inset 0 1px 0 rgba(255, 245, 225, .4);
+  color: #FFFDF7;
+  text-shadow: 0 1px 2px rgba(74, 48, 28, .65);
+}
+.quest-slip {
+  background: #FFFDF8;
+  color: #5C4D44;
+  border: 2px solid #D9C3AC;
+  border-radius: 1rem;
+  box-shadow: 0 3px 0 rgba(92, 64, 51, .22), 0 6px 12px rgba(92, 64, 51, .14);
+  transition: transform .18s cubic-bezier(.22, 1, .36, 1), box-shadow .18s ease;
+}
+.quest-slip:hover, .quest-slip:active {
+  transform: rotate(0deg) translateY(-3px) scale(1.02) !important;
+  box-shadow: 0 6px 0 rgba(92, 64, 51, .24), 0 10px 18px rgba(92, 64, 51, .2);
+}
+.quest-slip-locked {
+  background: #EFE4D4;
+  color: #8C7A6B;
+  border: 2px dashed #C7B29B;
+  box-shadow: 0 2px 0 rgba(92, 64, 51, .14);
+}
+.notebook-card {
+  background: var(--card);
+  border: 2.5px solid var(--line);
+  border-radius: 1.75rem;
+  box-shadow: var(--shadow);
+}
+[data-theme="pastel"] .notebook-card {
+  background: #FFFDF7;
+  border-color: #D8BFA8;
+}
+
 /* ---------- Battle FX ---------- */
 @keyframes slash-draw { 0% { stroke-dashoffset: 220; opacity: 1 } 70% { opacity: 1 } 100% { stroke-dashoffset: 0; opacity: 0 } }
 .fx-slash { stroke-dasharray: 220; animation: slash-draw .38s ease-out forwards; filter: drop-shadow(0 0 6px #7dd3fc) drop-shadow(0 0 14px #38bdf8); }
