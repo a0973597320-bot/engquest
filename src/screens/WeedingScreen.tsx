@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, FileText, Info, Sparkles, Users, X } from 'lucide-react'
+import { ArrowLeft, FileText, HelpCircle, Info, Sparkles, Users, X } from 'lucide-react'
 import type { CharacterId } from '../types'
 import { useGame } from '../store/GameContext'
 import { STARTER_CHARACTERS, getCharacter } from '../data/characters'
 import CompanionSelector from '../components/CompanionSelector'
+import { InteractiveTutorialBar, type GuideStep } from '../components/TutorialOverlay'
 import {
   getCharacterVisualScale,
   getEffectiveWeedingPartner,
@@ -16,11 +17,12 @@ import { sfx } from '../utils/sfx'
 import {
   MAX_DAILY_ROUNDS,
   TOTAL_TUFTS,
-  createFormalJob,
   generateTufts,
   getCollectibleDef,
+  getWeedingQuota,
   readWeedingStore,
   settleFormalJob,
+  startOrResumeWeedingJob,
   writeWeedingStore,
   type GrassOpType,
   type SettlementResult,
@@ -28,6 +30,7 @@ import {
   type WeedingStore,
   type WeedingTuft,
 } from '../utils/weedingStore'
+import { setTutorialStatus, shouldAutoStartTutorial } from '../utils/tutorialStore'
 
 interface Props {
   onBack: () => void
@@ -105,6 +108,66 @@ const GRASS_IMG: Record<GrassOpType, string> = {
 
 const DEEP_HOLD_MS = 680
 
+function createTutorialTufts(): WeedingTuft[] {
+  return [
+    { id: 'tut_normal', x: 26, y: 57, scale: 1.02, opType: 'normal', rewardKind: 'weed', coins: 4, pulled: false },
+    { id: 'tut_deep', x: 52, y: 56, scale: 1.05, opType: 'deep', rewardKind: 'weed', coins: 5, pulled: false },
+    {
+      id: 'tut_cluster',
+      x: 76,
+      y: 57,
+      scale: 1.05,
+      opType: 'cluster',
+      rewardKind: 'clover',
+      coins: 15,
+      surpriseText: '示範發現！幸運四葉草！',
+      collectibleId: 'clover',
+      pulled: false,
+    },
+  ]
+}
+
+const WEEDING_TUTORIAL_STEPS: GuideStep[] = [
+  {
+    title: '普通雜草',
+    text: '歡迎來到除草草原！先試著「輕點」發亮的普通雜草把它拔起來吧！',
+    speaker: '小八貓',
+    avatarImg: '/assets/characters/daily/hachiware_daily.png',
+    gesture: 'tap',
+    hintBadge: '👆 點擊發亮的普通雜草',
+  },
+  {
+    title: '深根高草',
+    text: '做得好！接下來是根很深的雜草，請「按住不放約 0.7 秒」直到拔起來！',
+    speaker: '小八貓',
+    avatarImg: '/assets/characters/daily/hachiware_daily.png',
+    gesture: 'hold',
+    hintBadge: '👇 長按深根高草約 0.7 秒',
+  },
+  {
+    title: '成簇大片草',
+    text: '最後是大片草叢！請「快速滑過」或「連續點 3 下」把整叢草清乾淨！',
+    speaker: '小八貓',
+    avatarImg: '/assets/characters/daily/hachiware_daily.png',
+    gesture: 'swipe',
+    hintBadge: '👉 滑過或連點 3 下大片草',
+  },
+  {
+    title: '幸運四葉草與收集籃',
+    text: '拔草時有機會發現幸運四葉草、驚喜小物與小屋收藏品，全部會收進左下角的木頭收集籃喔！',
+    speaker: '小八貓',
+    avatarImg: '/assets/characters/daily/hachiware_daily.png',
+    gesture: 'none',
+  },
+  {
+    title: '正式工資與悠閒散步',
+    text: '正式除草每日最多 2 次（每輪 12 株），可享除草檢定加成；額度用完後也能隨時「悠閒散步」不限次數（無正式工資）。',
+    speaker: '小八貓',
+    avatarImg: '/assets/characters/daily/hachiware_daily.png',
+    gesture: 'none',
+  },
+]
+
 export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
   const g = useGame()
   const { save, content, profileId } = g
@@ -121,35 +184,38 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
   }, [content, save.stars])
   const bonusPct = Math.min(50, clearedToeicChapters * 10)
 
-  // Persistent store per profileId
-  const [store, setStore] = useState<WeedingStore>(() => readWeedingStore(profileId))
-
-  const remaining = Math.max(0, MAX_DAILY_ROUNDS - store.dailyCompleted)
-
-  // Determine initial mode: resume active formal job, or start formal job if quota remains, else leisure walk
-  const [mode, setMode] = useState<'formal' | 'leisure'>(() => {
-    const init = readWeedingStore(profileId)
-    if (init.activeJob) return 'formal'
-    return Math.max(0, MAX_DAILY_ROUNDS - init.dailyCompleted) > 0 ? 'formal' : 'leisure'
-  })
-
-  // Active formal job (persisted) or leisure tufts (ephemeral)
-  const [formalJob, setFormalJob] = useState<WeedingJob | null>(() => {
-    const init = readWeedingStore(profileId)
-    if (init.activeJob) return init.activeJob
-    if (Math.max(0, MAX_DAILY_ROUNDS - init.dailyCompleted) > 0) {
-      const job = createFormalJob()
-      writeWeedingStore(profileId, { ...init, activeJob: job })
-      return job
+  // Initial startup: never overwrite an active formal job for tutorial; reserve quota on formal start!
+  const initialBoot = useMemo(() => {
+    const cur = readWeedingStore(profileId)
+    if (cur.activeJob) {
+      return { mode: 'formal' as const, store: cur, job: cur.activeJob, tutStep: 0 }
     }
-    return null
-  })
+    if (shouldAutoStartTutorial(profileId, 'weeding')) {
+      setTutorialStatus(profileId, 'weeding', 'in_progress')
+      return { mode: 'tutorial' as const, store: cur, job: null, tutStep: 0 }
+    }
+    const res = startOrResumeWeedingJob(profileId)
+    if (res.ok && res.job) {
+      return { mode: 'formal' as const, store: res.store, job: res.job, tutStep: 0 }
+    }
+    return { mode: 'leisure' as const, store: res.store, job: null, tutStep: 0 }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileId])
+
+  const [store, setStore] = useState<WeedingStore>(initialBoot.store)
+  const [mode, setMode] = useState<'formal' | 'leisure' | 'tutorial'>(initialBoot.mode)
+  const [formalJob, setFormalJob] = useState<WeedingJob | null>(initialBoot.job)
   const [leisureTufts, setLeisureTufts] = useState<WeedingTuft[]>(() => generateTufts(false))
+  const [tutorialTufts, setTutorialTufts] = useState<WeedingTuft[]>(() => createTutorialTufts())
+  const [tutStep, setTutStep] = useState(initialBoot.tutStep)
+  const [tutDoneModal, setTutDoneModal] = useState(false)
+
+  const quota = getWeedingQuota(store)
+  const remaining = quota.remaining
 
   // UI & FX states
   const [showCertInfo, setShowCertInfo] = useState(false)
   const [showCompanionPicker, setShowCompanionPicker] = useState(false)
-  const [showTutorial, setShowTutorial] = useState(() => !readWeedingStore(profileId).tutorialSeen)
   const [companionBubble, setCompanionBubble] = useState<string | null>(null)
   const [companionReaction, setCompanionReaction] = useState<'idle' | 'tug' | 'cheer'>('idle')
   const [leisurePulling, setLeisurePulling] = useState(false)
@@ -205,7 +271,7 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
   const companionSpriteUrl = resolveCharacterSprite(companionId, companionScene)
   const companionScale = getCharacterVisualScale(companionId, companionScene)
 
-  const tufts = mode === 'formal' ? (formalJob?.tufts ?? []) : leisureTufts
+  const tufts = mode === 'formal' ? (formalJob?.tufts ?? []) : mode === 'tutorial' ? tutorialTufts : leisureTufts
   const pulledCount = tufts.filter((t) => t.pulled).length
   const pendingBaseCoins = mode === 'formal' ? tufts.filter((t) => t.pulled).reduce((s, t) => s + t.coins, 0) : 0
   const pendingTotalCoins = mode === 'formal' ? pendingBaseCoins + Math.round(pendingBaseCoins * (bonusPct / 100)) : 0
@@ -277,11 +343,33 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
     return () => cancelAnimationFrame(raf)
   }, [settlement, skipAnim])
 
-  const dismissTutorial = () => {
-    if (!showTutorial) return
-    setShowTutorial(false)
-    if (!store.tutorialSeen) {
-      updateStore((prev) => ({ ...prev, tutorialSeen: true }))
+  const openInteractiveTutorial = () => {
+    sfx.click()
+    setTutorialTufts(createTutorialTufts())
+    setTutStep(0)
+    setTutDoneModal(false)
+    setClusterTaps({})
+    setFadedSoilIds(new Set())
+    setTutorialStatus(profileId, 'weeding', 'in_progress')
+    setMode('tutorial')
+  }
+
+  const finishOrSkipTutorial = (status: 'completed' | 'skipped') => {
+    setTutorialStatus(profileId, 'weeding', status)
+    updateStore((prev) => ({ ...prev, tutorialSeen: true }))
+    if (status === 'completed') {
+      setTutDoneModal(true)
+      return
+    }
+    setTutDoneModal(false)
+    const cur = readWeedingStore(profileId)
+    setStore(cur)
+    if (cur.activeJob) {
+      setFormalJob(cur.activeJob)
+      setMode('formal')
+    } else {
+      setMode('leisure')
+      setLeisureTufts(generateTufts(false))
     }
   }
 
@@ -306,7 +394,29 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
   /** Completes pulling a single tuft (strictly once per tuft). */
   const completeTuft = (tuft: WeedingTuft) => {
     if (tuft.pulled || settlement || leisureDone) return
-    dismissTutorial()
+
+    // Isolated tutorial mode: zero quota consumed, zero real coins/collectibles credited!
+    if (mode === 'tutorial') {
+      const expectedId = tutStep === 0 ? 'tut_normal' : tutStep === 1 ? 'tut_deep' : tutStep === 2 ? 'tut_cluster' : null
+      if (tuft.id !== expectedId) return
+      sfx.weedPop()
+      if (tuft.opType === 'cluster') sfx.collectibleChime()
+      setTutorialTufts((prev) => prev.map((t) => (t.id === tuft.id ? { ...t, pulled: true } : t)))
+      const fxId = ++fxCounter.current
+      setFxList((prev) => [
+        ...prev,
+        {
+          id: fxId,
+          x: tuft.x,
+          y: tuft.y,
+          collectibleImg: tuft.collectibleId ? getCollectibleDef(tuft.collectibleId).img : undefined,
+          label: tuft.surpriseText ?? '示範成功！',
+        },
+      ])
+      window.setTimeout(() => setFxList((prev) => prev.filter((x) => x.id !== fxId)), 1100)
+      setTutStep((s) => Math.min(WEEDING_TUTORIAL_STEPS.length - 1, s + 1))
+      return
+    }
 
     // Popping visual animation + gentle soil fade after 3.2s (purely visual)
     setPoppingIds((prev) => new Set(prev).add(tuft.id))
@@ -506,16 +616,21 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
     else completeTuft(tuft)
   }
 
-  // ---- Mode switching & starting new rounds ----
+  // ---- Mode switching & starting new rounds (strict reserve-on-start quota check) ----
   const startNewFormalJob = () => {
-    const fresh = readWeedingStore(profileId)
-    if (MAX_DAILY_ROUNDS - fresh.dailyCompleted <= 0) return
+    const res = startOrResumeWeedingJob(profileId)
+    setStore(res.store)
+    if (!res.ok || !res.job) {
+      sfx.hurt()
+      setTutDoneModal(false)
+      setSettlement(null)
+      setMode('leisure')
+      setLeisureTufts(generateTufts(false))
+      return
+    }
     sfx.click()
-    const job = createFormalJob()
-    const nextStore: WeedingStore = { ...fresh, activeJob: job }
-    writeWeedingStore(profileId, nextStore)
-    setStore(nextStore)
-    setFormalJob(job)
+    setTutDoneModal(false)
+    setFormalJob(res.job)
     setMode('formal')
     setSettlement(null)
     setLastSettlement(null)
@@ -527,6 +642,7 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
 
   const enterLeisureWalk = () => {
     sfx.click()
+    setTutDoneModal(false)
     setMode('leisure')
     setLeisureTufts(generateTufts(false))
     setSettlement(null)
@@ -539,21 +655,7 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
   }
 
   const returnToFormalMode = () => {
-    const fresh = readWeedingStore(profileId)
-    if (!fresh.activeJob && MAX_DAILY_ROUNDS - fresh.dailyCompleted <= 0) return
-    sfx.click()
-    if (fresh.activeJob) {
-      setFormalJob(fresh.activeJob)
-    } else {
-      const job = createFormalJob()
-      writeWeedingStore(profileId, { ...fresh, activeJob: job })
-      setStore({ ...fresh, activeJob: job })
-      setFormalJob(job)
-    }
-    setMode('formal')
-    setLeisureDone(false)
-    setClusterTaps({})
-    setFadedSoilIds(new Set())
+    startNewFormalJob()
   }
 
   const handleSelectWeedingCompanion = (id: CharacterId | null) => {
@@ -606,19 +708,37 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
             </button>
 
             <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9] px-3 py-1 text-xs font-black text-[#4A3728] shadow-md">
-              {mode === 'formal' ? '除草草原・今日打工' : '🌿 悠閒草原散步'}
+              {mode === 'tutorial'
+                ? '🌱 除草互動教學'
+                : mode === 'formal'
+                  ? '除草草原・今日打工'
+                  : '🌿 悠閒草原散步'}
             </div>
 
-            <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-1 text-xs font-black text-[#6B4E3D] shadow-md">
-              👝 {save.coins.toLocaleString()}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="玩法說明與互動教學"
+                onClick={openInteractiveTutorial}
+                className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] text-[#5C4D44] shadow-md active:translate-y-0.5"
+              >
+                <HelpCircle size={17} />
+              </button>
+              <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-1 text-xs font-black text-[#6B4E3D] shadow-md">
+                👝 {save.coins.toLocaleString()}
+              </div>
             </div>
           </div>
 
           {/* Compact Sky Work Info Strip */}
-          {mode === 'formal' ? (
-            <div className="rounded-2xl border-2 border-[#6B4E3D]/45 bg-[#FFFDF6]/90 px-3 py-1.5 shadow-sm backdrop-blur-[2px]">
+          {mode === 'tutorial' ? (
+            <div className="rounded-2xl border-2 border-[#D8A93A] bg-[#FFFDF6] px-3 py-1.5 text-center text-[11px] font-black text-[#6B4E3D] shadow-sm">
+              🌱 互動練習教學中（不消耗正式打工次數，也不發放正式工資）
+            </div>
+          ) : mode === 'formal' ? (
+            <div className="rounded-2xl border-2 border-[#6B4E3D]/45 bg-[#FFFDF6]/95 px-3 py-1.5 shadow-sm">
               <div className="flex items-center justify-between gap-1 text-[11px] font-black text-[#4A3728]">
-                <span>今日打工：{remaining}/{MAX_DAILY_ROUNDS}</span>
+                <span>今日剩餘正式工作：{remaining}/{MAX_DAILY_ROUNDS} 次</span>
                 <span>進度：{pulledCount}/{TOTAL_TUFTS}</span>
                 <button
                   type="button"
@@ -657,8 +777,10 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
               )}
             </div>
           ) : (
-            <div className="flex items-center justify-between gap-2 rounded-2xl border-2 border-[#5D9460]/60 bg-[#F3FBF2]/92 px-3 py-1.5 text-[11px] font-black text-[#2F6834] shadow-sm">
-              <span>🌿 悠閒散步（無工資・不限次・{pulledCount}/{TOTAL_TUFTS}）</span>
+            <div className="flex items-center justify-between gap-2 rounded-2xl border-2 border-[#5D9460]/60 bg-[#F3FBF2]/95 px-3 py-1.5 text-[11px] font-black text-[#2F6834] shadow-sm">
+              <span className="truncate">
+                🌿 悠閒散步（無工資・剩餘正式 {remaining}/{MAX_DAILY_ROUNDS}）
+              </span>
               <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
@@ -670,29 +792,17 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
                 >
                   換夥伴
                 </button>
-                {remaining > 0 && (
+                {(remaining > 0 || quota.hasActive) && (
                   <button
                     type="button"
                     onClick={returnToFormalMode}
                     className="rounded-full bg-[#FFE082] px-2 py-0.5 text-[10px] text-[#5C4520]"
                   >
-                    去打工
+                    {quota.hasActive ? '繼續打工' : '去打工'}
                   </button>
                 )}
               </div>
             </div>
-          )}
-
-          {/* One-time brief onboarding hint */}
-          {showTutorial && (
-            <button
-              type="button"
-              onClick={dismissTutorial}
-              className="fade-in flex w-full items-center justify-between rounded-full border border-[#D8A93A] bg-[#FFF8DC]/95 px-3 py-1 text-[11px] font-black text-[#6B4E3D] shadow-sm"
-            >
-              <span>🌱 普通草輕點、高草長按、大片草連點三下（或滑過）</span>
-              <span className="ml-1 text-[10px] opacity-70">✕</span>
-            </button>
           )}
 
           {/* Non-blocking Armor-san patrol or Collectible discovery toast */}
@@ -810,7 +920,16 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
                       minHeight: 48,
                       transform: `scale(${tuft.scale * clusterScale})`,
                     }}
-                    className="relative flex items-center justify-center transition-transform duration-150 focus:outline-none"
+                    className={`relative flex items-center justify-center rounded-full transition-transform duration-150 focus:outline-none ${
+                      mode === 'tutorial' &&
+                      ((tutStep === 0 && tuft.id === 'tut_normal') ||
+                        (tutStep === 1 && tuft.id === 'tut_deep') ||
+                        (tutStep === 2 && tuft.id === 'tut_cluster'))
+                        ? 'ring-4 ring-[#FFE082] bg-[#FFE082]/30 shadow-[0_0_20px_rgba(255,224,130,0.95)] motion-safe:animate-pulse'
+                        : mode === 'tutorial'
+                          ? 'opacity-45'
+                          : ''
+                    }`}
                   >
                     {/* Deep grass circular hold progress ring */}
                     {isHolding && (
@@ -1086,19 +1205,22 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
 
             {/* Zone 3: Dedicated Action Buttons OUTSIDE the paper card (never overflows!) */}
             <div className="shrink-0 space-y-2">
-              {MAX_DAILY_ROUNDS - store.dailyCompleted > 0 ? (
+              <div className="rounded-xl border border-[#DFC7AE] bg-[#FFFDF6] px-3 py-1.5 text-center text-[11px] font-black text-[#6B4E3D]">
+                今日剩餘正式工作：{remaining}/{MAX_DAILY_ROUNDS} 次
+              </div>
+              {remaining > 0 ? (
                 <button
                   onClick={startNewFormalJob}
                   className="btn-3d btn-grass w-full !rounded-2xl !border-2 !border-b-4 !border-[#4C7A4F] py-2.5 text-sm shadow-md"
                 >
-                  再接一份工作（今日剩餘 {MAX_DAILY_ROUNDS - store.dailyCompleted} 次）
+                  再接一份工作（今日剩餘 {remaining}/{MAX_DAILY_ROUNDS} 次）
                 </button>
               ) : (
                 <button
                   onClick={enterLeisureWalk}
                   className="btn-3d btn-grass w-full !rounded-2xl !border-2 !border-b-4 !border-[#4C7A4F] py-2.5 text-sm shadow-md"
                 >
-                  🌿 悠閒散步（不限次數・無工資與收藏）
+                  🌿 今日完工・去悠閒散步（不限次・無工資）
                 </button>
               )}
               <div className="grid grid-cols-2 gap-2">
@@ -1129,6 +1251,70 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
                     onBack()
                   }}
                   className="btn-3d btn-butter !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2.5 text-xs shadow-md"
+                >
+                  返回生活村
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== 5-STEP INTERACTIVE WEEDING TUTORIAL COACH BAR ==================== */}
+      {mode === 'tutorial' && !tutDoneModal && (
+        <InteractiveTutorialBar
+          stepIndex={tutStep}
+          totalSteps={WEEDING_TUTORIAL_STEPS.length}
+          step={WEEDING_TUTORIAL_STEPS[tutStep]}
+          mode={tutStep <= 2 ? 'action' : 'info'}
+          position="bottom"
+          nextLabel={tutStep === WEEDING_TUTORIAL_STEPS.length - 1 ? '完成教學' : '下一步'}
+          onNext={() => {
+            if (tutStep >= WEEDING_TUTORIAL_STEPS.length - 1) finishOrSkipTutorial('completed')
+            else setTutStep((s) => s + 1)
+          }}
+          onSkip={() => finishOrSkipTutorial('skipped')}
+        />
+      )}
+
+      {/* ==================== TUTORIAL COMPLETE ACTION MODAL ==================== */}
+      {tutDoneModal && (
+        <div className="fade-in fixed inset-0 z-[105] flex items-center justify-center bg-black/50 p-5 backdrop-blur-[1px]">
+          <div className="voucher-slide-in w-full max-w-[320px] rounded-3xl border-2 border-[#6B4E3D] bg-[#FFFDF6] p-4 text-center shadow-2xl">
+            <img
+              src="/assets/characters/daily/hachiware_daily.png"
+              alt="小八貓"
+              className="mx-auto h-16 w-16 object-contain"
+            />
+            <h3 className="mt-1 text-base font-black text-[#4A3728]">除草教學完成！🌱</h3>
+            <p className="mt-1 text-xs font-bold leading-relaxed text-[#7A6352]">
+              你已經學會普通草、深根草和大片草的除草技巧囉！（今日剩餘正式工作：{remaining}/{MAX_DAILY_ROUNDS} 次）
+            </p>
+            <div className="mt-3.5 space-y-2">
+              {(remaining > 0 || quota.hasActive) && (
+                <button
+                  type="button"
+                  onClick={startNewFormalJob}
+                  className="btn-3d btn-grass min-h-[44px] w-full !rounded-2xl !border-2 !border-b-4 !border-[#4C7A4F] py-2.5 text-sm"
+                >
+                  {quota.hasActive ? '繼續正式打工' : `開始正式打工（剩餘 ${remaining}/${MAX_DAILY_ROUNDS} 次）`}
+                </button>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={enterLeisureWalk}
+                  className="btn-3d btn-butter min-h-[44px] !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2 text-xs"
+                >
+                  🌿 悠閒散步
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.click()
+                    onBack()
+                  }}
+                  className="btn-3d btn-pink min-h-[44px] !rounded-2xl !border-2 !border-b-4 !border-[#6B4E3D] py-2 text-xs"
                 >
                   返回生活村
                 </button>

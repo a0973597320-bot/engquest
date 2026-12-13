@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, RotateCcw, Send, Undo2 } from 'lucide-react'
+import { ArrowLeft, HelpCircle, RotateCcw, Send, Undo2 } from 'lucide-react'
 import { useGame } from '../store/GameContext'
 import { getCharacter } from '../data/characters'
 import { DAILY_CHAR_IMG } from '../utils/companionAssets'
 import { sfx } from '../utils/sfx'
 import RamenBowlLayer from './RamenBowlLayer'
 import RamenSceneStage from './RamenSceneStage'
+import { InteractiveTutorialBar, type GuideStep } from './TutorialOverlay'
 import {
   BOWLS_PER_SHIFT,
   INGREDIENT_META,
@@ -13,8 +14,8 @@ import {
   SHISA_POSE_IMG,
   WAGE_PER_BOWL,
   checkBowlDiff,
-  createWorkRound,
   emptyBowl,
+  getRamenQuota,
   readRamenStore,
   settleRamenRound,
   writeRamenStore,
@@ -23,6 +24,7 @@ import {
   type RamenStore,
   type RamenWorkRound,
 } from '../utils/ramenStore'
+import { setTutorialStatus } from '../utils/tutorialStore'
 
 type DragToolId = 'raw_noodles' | 'strainer' | 'ladle' | 'chashu' | 'sprouts' | 'garlic' | 'greens' | 'serve_bowl'
 type DropZoneId = 'pot' | 'bowl' | 'serve' | null
@@ -54,12 +56,76 @@ const INGREDIENT_SLOTS: Array<{
 ]
 
 interface Props {
-  workMode: 'formal' | 'practice'
+  workMode: 'formal' | 'practice' | 'tutorial'
   initialRound: RamenWorkRound
-  onSwitchMode: (mode: 'formal' | 'practice') => void
+  onSwitchMode: (mode: 'formal' | 'practice' | 'tutorial') => void
   onBackInterior: () => void
   onBackVillage: () => void
 }
+
+const RAMEN_TUTORIAL_STEPS: GuideStep[] = [
+  {
+    title: '認識點餐單',
+    text: '歡迎來幫忙！上方奶油色卡片就是客人的訂單，每項配料達到目標就會變綠色喔！',
+    speaker: '獅薩',
+    avatarImg: SHISA_POSE_IMG.welcome,
+    gesture: 'none',
+  },
+  {
+    title: '把生麵放進煮麵鍋',
+    text: '第一步！請從最左邊金屬槽，把「生麵」按住拖曳到左上方的滾水鍋裡煮麵！',
+    speaker: '獅薩',
+    avatarImg: SHISA_POSE_IMG.cooking,
+    gesture: 'drag',
+    hintBadge: '✊ 拖曳「生麵」到左上滾水鍋',
+  },
+  {
+    title: '用濾麵杓撈麵入碗',
+    text: '麵煮好囉！請把左側的「濾麵杓」拖曳到中央的拉麵碗裡撈麵！',
+    speaker: '獅薩',
+    avatarImg: SHISA_POSE_IMG.cooking,
+    gesture: 'drag',
+    hintBadge: '✊ 拖曳「濾麵杓」到中央拉麵碗',
+  },
+  {
+    title: '用湯杓加入濃郁湯底',
+    text: '太棒了！接著請把右側的「湯杓（湯底）」拖曳到中央拉麵碗裡！',
+    speaker: '獅薩',
+    avatarImg: SHISA_POSE_IMG.plating,
+    gesture: 'drag',
+    hintBadge: '✊ 拖曳右側「湯底」到中央拉麵碗',
+  },
+  {
+    title: '逐份加入配料',
+    text: '請依訂單把下方的叉燒（2片）、豆芽（1份）、蒜末（1份）、青菜（1份）拖進碗裡！',
+    speaker: '獅薩',
+    avatarImg: SHISA_POSE_IMG.plating,
+    gesture: 'drag',
+    hintBadge: '✊ 逐份拖曳配料至中央碗（叉燒每次1片）',
+  },
+  {
+    title: '撤銷與重做小幫手',
+    text: '做得超好！順帶一提，以後如果不小心放錯或放太多，隨時可按底部「撤銷」或「重做」調整，不會扣報酬喔！',
+    speaker: '獅薩',
+    avatarImg: SHISA_POSE_IMG.welcome,
+    gesture: 'none',
+  },
+  {
+    title: '拖曳整碗到出餐托盤',
+    text: '最後一步！按住中央這碗熱騰騰的拉麵，拖到右上方木製「出餐托盤」就能出餐（也可以按底部「完成・出餐」按鈕）！',
+    speaker: '獅薩',
+    avatarImg: SHISA_POSE_IMG.serving,
+    gesture: 'drag',
+    hintBadge: '✊ 拖曳拉麵碗到右上木托盤（或點出餐）',
+  },
+  {
+    title: '恭喜完成第一碗拉麵！',
+    text: '太厲害了！正式打工每輪 3 碗（每日最多 2 次，最高 70 報酬/輪），額度用完也能無限「自由練習」喔！',
+    speaker: '獅薩',
+    avatarImg: SHISA_POSE_IMG.serving,
+    gesture: 'none',
+  },
+]
 
 function hitRect(rect: DOMRect | undefined, x: number, y: number, pad = 10): boolean {
   if (!rect) return false
@@ -95,6 +161,8 @@ export default function RamenKitchenView({
   const [shisaPose, setShisaPose] = useState<keyof typeof SHISA_POSE_IMG>('welcome')
   const [settlement, setSettlement] = useState<RamenRoundSettlement | null>(null)
   const [practiceDone, setPracticeDone] = useState(false)
+  const [tutorialDone, setTutorialDone] = useState(false)
+  const [tutStep, setTutStep] = useState(0)
   const [bowlPulse, setBowlPulse] = useState(false)
 
   const potRef = useRef<HTMLDivElement | null>(null)
@@ -105,8 +173,10 @@ export default function RamenKitchenView({
 
   const currentOrder = round.orders[round.currentIndex] ?? round.orders[0]
   const customer = getCharacter(currentOrder.customerId)
-  const remainingShifts = Math.max(0, MAX_DAILY_RAMEN_SHIFTS - store.dailyWorkUsed)
+  const quota = getRamenQuota(store)
+  const remainingShifts = quota.remaining
   const isBowlReady = checkBowlDiff(round.bowl, currentOrder.target).length === 0
+  const isTutorial = workMode === 'tutorial'
   const hasAnythingInBowl =
     round.bowl.noodles > 0 ||
     round.bowl.broth > 0 ||
@@ -151,13 +221,36 @@ export default function RamenKitchenView({
     return () => window.removeEventListener('blur', clearDrag)
   }, [])
 
+  // Auto-advance interactive tutorial steps ONLY when real player action completes
+  useEffect(() => {
+    if (!isTutorial || tutorialDone) return
+    if (tutStep === 1 && round.potState !== 'empty') {
+      setTutStep(2)
+    } else if (tutStep === 2 && round.bowl.noodles >= 1) {
+      setTutStep(3)
+    } else if (tutStep === 3 && round.bowl.broth >= 1) {
+      setTutStep(4)
+    } else if (tutStep === 4 && isBowlReady) {
+      setTutStep(5)
+    }
+  }, [isTutorial, tutorialDone, tutStep, round.potState, round.bowl.noodles, round.bowl.broth, isBowlReady])
+
+  const finishOrSkipTutorial = (status: 'completed' | 'skipped') => {
+    setTutorialStatus(profileId, 'ramen_cooking', status)
+    if (status === 'completed') {
+      setTutorialDone(true)
+    } else {
+      onBackInterior()
+    }
+  }
+
   const triggerBowlPulse = () => {
     setBowlPulse(true)
     window.setTimeout(() => setBowlPulse(false), 180)
   }
 
   const applyToolToZone = (tool: DragToolId, zone: DropZoneId) => {
-    if (settlement || practiceDone || !zone) return
+    if (settlement || practiceDone || tutorialDone || !zone) return
 
     if (tool === 'serve_bowl') {
       if (zone === 'serve') handleServe()
@@ -297,6 +390,11 @@ export default function RamenKitchenView({
             settledGuard.current = null
           }, 380)
         }
+      } else if (workMode === 'tutorial') {
+        setTutorialStatus(profileId, 'ramen_cooking', 'completed')
+        sfx.victory()
+        setTutStep(7)
+        window.setTimeout(() => setTutorialDone(true), 320)
       } else {
         sfx.victory()
         window.setTimeout(() => setPracticeDone(true), 380)
@@ -386,13 +484,30 @@ export default function RamenKitchenView({
           </button>
 
           <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9] px-3 py-1 text-[11px] font-black text-[#5C3A21] shadow-md">
-            {workMode === 'formal'
-              ? `正式打工 (${store.dailyWorkUsed}/${MAX_DAILY_RAMEN_SHIFTS})・第 ${round.currentIndex + 1}/${BOWLS_PER_SHIFT} 碗`
-              : `自由練習・第 ${round.currentIndex + 1}/${BOWLS_PER_SHIFT} 碗`}
+            {workMode === 'tutorial'
+              ? '🍜 獅薩料理互動教學'
+              : workMode === 'formal'
+                ? `剩餘正式 ${remainingShifts}/${MAX_DAILY_RAMEN_SHIFTS}・第 ${round.currentIndex + 1}/${BOWLS_PER_SHIFT} 碗`
+                : `自由練習（無工資）・第 ${round.currentIndex + 1}/${BOWLS_PER_SHIFT} 碗`}
           </div>
 
-          <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-1 text-[11px] font-black text-[#6B4E3D] shadow-md">
-            👝 {save.coins.toLocaleString()}
+          <div className="flex items-center gap-1.5">
+            {!isTutorial && (
+              <button
+                type="button"
+                aria-label="重新觀看料理教學"
+                onClick={() => {
+                  sfx.click()
+                  onSwitchMode('tutorial')
+                }}
+                className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] text-[#5C4D44] shadow-md active:translate-y-0.5"
+              >
+                <HelpCircle size={17} />
+              </button>
+            )}
+            <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-1 text-[11px] font-black text-[#6B4E3D] shadow-md">
+              👝 {save.coins.toLocaleString()}
+            </div>
           </div>
         </div>
 
@@ -672,30 +787,24 @@ export default function RamenKitchenView({
                   isSelected ? 'ring-3 ring-[#FFE082] bg-[#FFE082]/25' : ''
                 }`}
               >
-                {/* Embedded stock visuals clipped neatly inside metal container */}
-                <div className="pointer-events-none relative flex h-[74%] w-[86%] items-center justify-center overflow-hidden">
+                {/* Abundant embedded stock visuals clipped neatly inside metal container (drag still lifts 1 serving / 1 slice!) */}
+                <div className="pointer-events-none relative flex h-[76%] w-[90%] items-center justify-center overflow-hidden">
                   {slot.id === 'chashu' ? (
                     <>
-                      <img
-                        src={slot.img}
-                        alt=""
-                        draggable={false}
-                        className="absolute left-[18%] top-[24%] h-[68%] w-[68%] -rotate-12 object-contain drop-shadow-sm"
-                      />
-                      <img
-                        src={slot.img}
-                        alt=""
-                        draggable={false}
-                        className="absolute left-[26%] top-[34%] h-[68%] w-[68%] rotate-6 object-contain drop-shadow-sm"
-                      />
+                      <img src={slot.img} alt="" draggable={false} className="absolute left-[6%] top-[14%] h-[68%] w-[68%] -rotate-12 object-contain drop-shadow-sm" />
+                      <img src={slot.img} alt="" draggable={false} className="absolute left-[22%] top-[24%] h-[68%] w-[68%] rotate-3 object-contain drop-shadow-sm" />
+                      <img src={slot.img} alt="" draggable={false} className="absolute left-[32%] top-[34%] h-[68%] w-[68%] rotate-12 object-contain drop-shadow-sm" />
+                    </>
+                  ) : slot.id === 'raw_noodles' ? (
+                    <>
+                      <img src={slot.img} alt="" draggable={false} className="absolute left-[4%] top-[14%] h-[76%] w-[76%] -rotate-6 object-contain drop-shadow-sm" />
+                      <img src={slot.img} alt="" draggable={false} className="absolute left-[24%] top-[26%] h-[76%] w-[76%] rotate-6 object-contain drop-shadow-sm" />
                     </>
                   ) : (
-                    <img
-                      src={slot.img}
-                      alt={slot.label}
-                      draggable={false}
-                      className="h-[88%] w-[88%] object-contain drop-shadow-[0_2px_2px_rgba(60,30,10,0.3)]"
-                    />
+                    <>
+                      <img src={slot.img} alt="" draggable={false} className="absolute left-[8%] top-[12%] h-[78%] w-[78%] -rotate-6 object-contain drop-shadow-sm" />
+                      <img src={slot.img} alt={slot.label} draggable={false} className="absolute left-[18%] top-[22%] h-[80%] w-[80%] rotate-6 object-contain drop-shadow-sm" />
+                    </>
                   )}
                 </div>
 
@@ -808,7 +917,7 @@ export default function RamenKitchenView({
 
             <div className="mt-2 text-[11px] font-bold text-[#8C7A6B]">
               {settlement.newlySettled ? '已存入共用報酬錢包！' : '此班次已結算入帳（不重複發放）'}
-              ・今日剩餘正式次數 {remainingShifts}/{MAX_DAILY_RAMEN_SHIFTS}
+              ・今日剩餘正式工作：{remainingShifts}/{MAX_DAILY_RAMEN_SHIFTS} 次
             </div>
 
             <div className="mt-3.5 grid grid-cols-2 gap-2">
@@ -836,6 +945,66 @@ export default function RamenKitchenView({
               >
                 回生活村
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 8-Step Interactive Cooking Tutorial Coach Bar (non-blocking during action steps!) */}
+      {isTutorial && !tutorialDone && (
+        <InteractiveTutorialBar
+          stepIndex={tutStep}
+          totalSteps={RAMEN_TUTORIAL_STEPS.length}
+          step={RAMEN_TUTORIAL_STEPS[tutStep]}
+          mode={tutStep === 0 || tutStep === 5 || tutStep === 7 ? 'info' : 'action'}
+          position={tutStep === 1 || tutStep === 4 ? 'top' : 'bottom'}
+          nextLabel={tutStep === 0 ? '開始動手做' : tutStep === 7 ? '完成教學' : '下一步'}
+          onNext={() => {
+            if (tutStep >= RAMEN_TUTORIAL_STEPS.length - 1) finishOrSkipTutorial('completed')
+            else setTutStep((s) => s + 1)
+          }}
+          onSkip={() => finishOrSkipTutorial('skipped')}
+        />
+      )}
+
+      {/* Tutorial Completion Modal (0 wage, 0 quota) */}
+      {tutorialDone && (
+        <div className="fade-in fixed inset-0 z-[110] flex items-center justify-center bg-black/55 p-5 backdrop-blur-[1px]">
+          <div className="voucher-slide-in w-full max-w-[320px] rounded-3xl border-2 border-[#6B4E3D] bg-[#FFFDF6] p-4 text-center shadow-2xl">
+            <img src={SHISA_POSE_IMG.serving} alt="獅薩" className="mx-auto h-20 w-20 object-contain" />
+            <div className="mt-1 text-base font-black text-[#4A3728]">恭喜完成第一碗拉麵！🍜</div>
+            <div className="mt-1 text-xs font-bold leading-relaxed text-[#7C5A40]">
+              正式打工每輪 3 碗（每日最多 2 次，滿班最高 70 報酬），額度用完也能隨時自由練習！
+            </div>
+            <div className="mt-2 rounded-xl border border-[#DFC7AE] bg-[#FFF8EC] px-3 py-1.5 text-[11px] font-black text-[#6B4E3D]">
+              今日剩餘正式工作：{remainingShifts}/{MAX_DAILY_RAMEN_SHIFTS} 次
+            </div>
+            <div className="mt-3 space-y-2">
+              {(remainingShifts > 0 || quota.hasActive) && (
+                <button
+                  type="button"
+                  onClick={() => onSwitchMode('formal')}
+                  className="min-h-[44px] w-full rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#FFE082] text-xs font-black text-[#4A3728] active:translate-y-0.5 active:border-b-2"
+                >
+                  {quota.hasActive ? '繼續正式打工' : `開始正式工作（剩餘 ${remainingShifts}/${MAX_DAILY_RAMEN_SHIFTS} 次）`}
+                </button>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSwitchMode('practice')}
+                  className="min-h-[44px] rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#F8D7E2] text-xs font-black text-[#4A3728] active:translate-y-0.5 active:border-b-2"
+                >
+                  自由練習
+                </button>
+                <button
+                  type="button"
+                  onClick={onBackInterior}
+                  className="min-h-[44px] rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-white text-xs font-black text-[#4A3728] active:translate-y-0.5 active:border-b-2"
+                >
+                  返回店內
+                </button>
+              </div>
             </div>
           </div>
         </div>

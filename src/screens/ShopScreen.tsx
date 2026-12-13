@@ -1,14 +1,18 @@
 import { useState } from 'react'
-import { Users } from 'lucide-react'
+import { HelpCircle, Users } from 'lucide-react'
 import { useGame, ITEM_INFO, WEAPON_INFO } from '../store/GameContext'
 import type { ItemKey, WeaponId } from '../types'
 import WeaponSvg from '../components/WeaponSvg'
 import CompanionSelector from '../components/CompanionSelector'
+import { TutorialModalGuide } from '../components/TutorialOverlay'
+import { SCENE_GUIDES } from '../data/tutorialGuides'
+import { setTutorialStatus, shouldAutoStartTutorial } from '../utils/tutorialStore'
 import { sfx } from '../utils/sfx'
 
 export default function ShopScreen() {
   const g = useGame()
   const [showPartners, setShowPartners] = useState(false)
+  const [showGuide, setShowGuide] = useState(() => shouldAutoStartTutorial(g.profileId, 'shop'))
   const ownedWeapons = g.save.weapons ?? ['wood']
   const equipped = g.save.equippedWeapon ?? 'wood'
 
@@ -30,10 +34,36 @@ export default function ShopScreen() {
             >
               <Users size={12} /> 夥伴招募
             </button>
+            <button
+              type="button"
+              aria-label="小攤販玩法導覽"
+              onClick={() => {
+                sfx.click()
+                setShowGuide(true)
+              }}
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-[#6B4E3D]/60 bg-[#FFFDF6] text-[#5C4D44] active:scale-95"
+            >
+              <HelpCircle size={16} />
+            </button>
             <span className="rounded-full bg-[#FFE082] px-3 py-1 text-xs font-black text-[#5C4520]">👝 {g.save.coins} 報酬</span>
           </div>
         </div>
       </div>
+
+      {showGuide && (
+        <TutorialModalGuide
+          title={SCENE_GUIDES.shop.title}
+          steps={SCENE_GUIDES.shop.steps}
+          onComplete={() => {
+            setTutorialStatus(g.profileId, 'shop', 'completed')
+            setShowGuide(false)
+          }}
+          onSkip={() => {
+            setTutorialStatus(g.profileId, 'shop', 'skipped')
+            setShowGuide(false)
+          }}
+        />
+      )}
 
       {/* 包包盔甲人的討伐裝備（兩欄商品櫥窗） */}
       <div className="card-paper mb-2.5 flex items-center gap-3 p-2.5">

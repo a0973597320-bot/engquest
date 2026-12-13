@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, BookOpen, Check, Receipt, Sparkles, UtensilsCrossed, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, HelpCircle, Receipt, Sparkles, UtensilsCrossed, X } from 'lucide-react'
 import { useGame } from '../store/GameContext'
 import { CHARACTERS, getCharacter, STARTER_CHARACTERS } from '../data/characters'
 import type { CharacterId } from '../types'
@@ -7,6 +7,7 @@ import { DAILY_CHAR_IMG } from '../utils/companionAssets'
 import { sfx } from '../utils/sfx'
 import RamenKitchenView from '../components/RamenKitchenView'
 import RamenSceneStage from '../components/RamenSceneStage'
+import { TutorialModalGuide, type GuideStep } from '../components/TutorialOverlay'
 import {
   DINING_QUOTES,
   MAX_DAILY_RAMEN_SHIFTS,
@@ -16,6 +17,8 @@ import {
   TOPPING_LABELS,
   calcDiningUnitPrice,
   createWorkRound,
+  emptyBowl,
+  getRamenQuota,
   readRamenStore,
   recordDiningPayment,
   startOrResumeFormalRound,
@@ -25,6 +28,7 @@ import {
   type RamenWorkRound,
   type ToppingLevel,
 } from '../utils/ramenStore'
+import { setTutorialStatus, shouldAutoStartTutorial } from '../utils/tutorialStore'
 
 interface Props {
   onBack: () => void
@@ -54,6 +58,54 @@ const DINING_SPRITE_CALIB: Record<CharacterId, { tableTopY: number; widthPct: nu
 const SCENE_ASPECT_W_OVER_H = 941 / 1672 // 0.5628
 const DINING_TABLE_BACK_Y = 71.0 // exact % down ramen_dining_close.png where red tabletop starts
 
+const ENTRANCE_GREETINGS = [
+  '歡迎光臨拉麵店「郎」！今天想來吃碗熱呼呼的拉麵，還是來幫忙打工呢？',
+  '拉麵盔甲先生：「湯頭已經熬得超香了，隨時都能出餐喔！」',
+  '獅薩：「師父教我的煮麵秘訣，待會一起來大顯身手吧！」',
+]
+
+const DINING_GUIDE_STEPS: GuideStep[] = [
+  {
+    title: '邀請夥伴一起聚餐',
+    text: '可以選擇 1～2 位已招募的夥伴同行，每位夥伴都會點一碗熱呼呼的郎拉麵！',
+    speaker: '獅薩',
+    avatarImg: SHISA_POSE_IMG.welcome,
+  },
+  {
+    title: '選擇份量與客製口味',
+    text: '可自由挑選迷你（30）、經典（50）或超大份（80），並調整大蒜、蔬菜與叉燒（加量每項 +5）。',
+    speaker: '獅薩',
+    avatarImg: SHISA_POSE_IMG.serving,
+  },
+  {
+    title: '確認付款與餐點圖鑑',
+    text: '付款前會清楚列出總額與餘額；付款後會先上菜展示並欣賞夥伴吃麵，首次品嘗還會收錄至餐點圖鑑喔！',
+    speaker: '拉麵盔甲先生',
+    avatarImg: '/assets/characters/ramen/armor_ramen.png',
+  },
+]
+
+function createRamenTutorialRound(): RamenWorkRound {
+  return {
+    id: `ramen_tut_${Date.now().toString(36)}`,
+    startDate: new Date().toISOString().slice(0, 10),
+    orders: [
+      {
+        id: 'tut_ord_1',
+        recipeId: 'classic',
+        name: '教學示範碗',
+        customerId: 'chiikawa',
+        target: { noodles: 1, broth: 1, chashu: 2, sprouts: 1, garlic: 1, greens: 1 },
+        completed: false,
+      },
+    ],
+    currentIndex: 0,
+    potState: 'empty',
+    bowl: emptyBowl(),
+    history: [],
+  }
+}
+
 function formatTopping(label: string, level: ToppingLevel): string {
   if (level === 'none') return `${label}不要`
   if (level === 'extra') return `${label}加量`
@@ -77,12 +129,14 @@ export default function RamenScreen({ onBack }: Props) {
   const [view, setView] = useState<ViewMode>('entrance')
 
   // Kitchen state
-  const [workMode, setWorkMode] = useState<'formal' | 'practice'>('formal')
+  const [workMode, setWorkMode] = useState<'formal' | 'practice' | 'tutorial'>('formal')
   const [kitchenRound, setKitchenRound] = useState<RamenWorkRound | null>(null)
 
-  // Entrance modals
+  // Entrance modals & interactive greeting
   const [showCodex, setShowCodex] = useState(false)
   const [showLastSlip, setShowLastSlip] = useState(false)
+  const [showDiningGuide, setShowDiningGuide] = useState(false)
+  const [greetingIdx, setGreetingIdx] = useState(0)
 
   // Dining state
   const [diningStep, setDiningStep] = useState<DiningStep>('order')
@@ -121,15 +175,33 @@ export default function RamenScreen({ onBack }: Props) {
 
   const refreshStore = () => setStore(readRamenStore(profileId))
 
-  const remainingShifts = Math.max(0, MAX_DAILY_RAMEN_SHIFTS - store.dailyWorkUsed)
+  const quota = getRamenQuota(store)
+  const remainingShifts = quota.remaining
   const tastedCount = Object.keys(store.tastedSizes).length
   const unitPrice = calcDiningUnitPrice(sizeId, garlic, veggies, chashu)
   const totalPrice = unitPrice * selectedDiners.length
   const canAfford = save.coins >= totalPrice
   const selectedMenu = RAMEN_MENU.find((m) => m.id === sizeId) ?? RAMEN_MENU[1]
 
-  const enterKitchen = (mode: 'formal' | 'practice') => {
+  const enterKitchen = (mode: 'formal' | 'practice' | 'tutorial', skipAutoTutorial = false) => {
     sfx.click()
+    if (mode === 'tutorial') {
+      setTutorialStatus(profileId, 'ramen_cooking', 'in_progress')
+      setWorkMode('tutorial')
+      setKitchenRound(createRamenTutorialRound())
+      setView('kitchen')
+      return
+    }
+    const latest = readRamenStore(profileId)
+    setStore(latest)
+    // First-time entry to cooking: launch isolated 8-step interactive tutorial ONLY if no active formal shift!
+    if (!skipAutoTutorial && !latest.activeRound && shouldAutoStartTutorial(profileId, 'ramen_cooking')) {
+      setTutorialStatus(profileId, 'ramen_cooking', 'in_progress')
+      setWorkMode('tutorial')
+      setKitchenRound(createRamenTutorialRound())
+      setView('kitchen')
+      return
+    }
     if (mode === 'formal') {
       const res = startOrResumeFormalRound(profileId)
       setStore(res.store)
@@ -147,6 +219,16 @@ export default function RamenScreen({ onBack }: Props) {
     setWorkMode('practice')
     setKitchenRound(createWorkRound())
     setView('kitchen')
+  }
+
+  const openDining = () => {
+    sfx.click()
+    setDiningStep('order')
+    setView('dining')
+    if (shouldAutoStartTutorial(profileId, 'ramen_dining')) {
+      setTutorialStatus(profileId, 'ramen_dining', 'in_progress')
+      setShowDiningGuide(true)
+    }
   }
 
   const toggleDiner = (id: CharacterId) => {
@@ -214,7 +296,7 @@ export default function RamenScreen({ onBack }: Props) {
         key={`${workMode}_${kitchenRound.id}`}
         workMode={workMode}
         initialRound={kitchenRound}
-        onSwitchMode={(nextMode) => enterKitchen(nextMode)}
+        onSwitchMode={(nextMode) => enterKitchen(nextMode, true)}
         onBackInterior={() => {
           refreshStore()
           setView('entrance')
@@ -272,39 +354,40 @@ export default function RamenScreen({ onBack }: Props) {
                       }}
                       className="absolute z-10"
                     >
-                      {/* Speech bubble near head, gently fades out */}
+                      {/* Compact speech bubble close to head, gently fades out; tap character to re-trigger */}
                       <div
-                        className={`pointer-events-none absolute -top-[34%] left-1/2 z-20 w-[108%] max-w-[170px] -translate-x-1/2 rounded-2xl border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 px-2 py-1 text-center shadow-md transition-opacity duration-500 ${
+                        className={`pointer-events-none absolute -top-[27%] left-1/2 z-20 w-[104%] max-w-[156px] -translate-x-1/2 rounded-2xl border-2 border-[#6B4E3D] bg-[#FFFDF6] px-2 py-1 text-center shadow-md transition-opacity duration-500 ${
                           showBubbles ? 'opacity-100' : 'opacity-0'
                         }`}
                       >
-                        <div className="text-[10px] font-black text-[#9A5B25]">{char.name}</div>
+                        <div className="text-[9px] font-black text-[#9A5B25]">{char.name}</div>
                         <div className="text-[10px] font-bold leading-snug text-[#4A3728]">{quote}</div>
                       </div>
 
                       {/* Subtle gentle steam above bowl */}
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute left-1/2 top-[50%] z-20 flex -translate-x-1/2 gap-1.5 opacity-60"
+                        className="pointer-events-none absolute left-1/2 top-[48%] z-20 flex -translate-x-1/2 gap-1.5 opacity-60"
                       >
-                        <span className="h-3 w-1 rounded-full bg-white/80 blur-[1px] motion-safe:animate-pulse" />
-                        <span className="h-4 w-1 -translate-y-1 rounded-full bg-white/75 blur-[1px] motion-safe:animate-pulse" />
-                        <span className="h-3 w-1 rounded-full bg-white/80 blur-[1px] motion-safe:animate-pulse" />
+                        <span className="h-3 w-1 rounded-full bg-white/85 blur-[1px] motion-safe:animate-pulse" />
+                        <span className="h-4 w-1 -translate-y-1 rounded-full bg-white/80 blur-[1px] motion-safe:animate-pulse" />
+                        <span className="h-3 w-1 rounded-full bg-white/85 blur-[1px] motion-safe:animate-pulse" />
                       </div>
 
-                      {/* Character + bowl + condiment sprite (soft bottom-edge feather only on outer red strip corners) */}
+                      {/* Character + bowl + condiment sprite (soft warm tone harmonization & subtle bottom-edge blend) */}
                       <img
                         src={RAMEN_DINING_CHAR_IMG[cid]}
                         alt={`${char.name}享用拉麵`}
                         draggable={false}
                         style={{
                           transformOrigin: 'center 85%',
+                          filter: 'saturate(1.06) drop-shadow(0 2px 4px rgba(74,35,20,0.22))',
                           WebkitMaskImage:
-                            'linear-gradient(to bottom, #000 0%, #000 94%, rgba(0,0,0,0.88) 98%, transparent 100%)',
+                            'linear-gradient(to bottom, #000 0%, #000 92%, rgba(0,0,0,0.82) 96%, transparent 100%)',
                           maskImage:
-                            'linear-gradient(to bottom, #000 0%, #000 94%, rgba(0,0,0,0.88) 98%, transparent 100%)',
+                            'linear-gradient(to bottom, #000 0%, #000 92%, rgba(0,0,0,0.82) 96%, transparent 100%)',
                         }}
-                        className="pointer-events-none h-full w-full object-contain drop-shadow-[0_2px_4px_rgba(74,35,20,0.22)] ramen-breathe"
+                        className="pointer-events-none h-full w-full object-contain ramen-breathe"
                       />
                     </div>
                   )
@@ -462,8 +545,21 @@ export default function RamenScreen({ onBack }: Props) {
             🍜 來吃拉麵
           </div>
 
-          <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-3 py-1.5 text-xs font-black text-[#6B4E3D] shadow-md">
-            👝 {save.coins.toLocaleString()}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="聚餐玩法說明"
+              onClick={() => {
+                sfx.click()
+                setShowDiningGuide(true)
+              }}
+              className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] text-[#5C4D44] shadow-md active:translate-y-0.5"
+            >
+              <HelpCircle size={17} />
+            </button>
+            <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-3 py-1.5 text-xs font-black text-[#6B4E3D] shadow-md">
+              👝 {save.coins.toLocaleString()}
+            </div>
           </div>
         </div>
 
@@ -718,6 +814,21 @@ export default function RamenScreen({ onBack }: Props) {
             </div>
           </div>
         )}
+        {/* Dining Guide Modal (never auto-buys or deducts coins) */}
+        {showDiningGuide && (
+          <TutorialModalGuide
+            title="拉麵店「郎」・聚餐導覽"
+            steps={DINING_GUIDE_STEPS}
+            onComplete={() => {
+              setTutorialStatus(profileId, 'ramen_dining', 'completed')
+              setShowDiningGuide(false)
+            }}
+            onSkip={() => {
+              setTutorialStatus(profileId, 'ramen_dining', 'skipped')
+              setShowDiningGuide(false)
+            }}
+          />
+        )}
       </div>
     )
   }
@@ -733,21 +844,50 @@ export default function RamenScreen({ onBack }: Props) {
           align="top"
           maxWidthCss="100%"
         >
-          {/* Layer 2: NPCs standing BEHIND the red counter (counter top edge at y=31.94%) */}
-          <img
-            src="/assets/characters/ramen/armor_ramen.png"
-            alt="拉麵盔甲先生"
-            draggable={false}
-            style={{ left: '29%', top: '21%', width: '23%' }}
-            className="pointer-events-none absolute z-10 h-auto object-contain"
-          />
-          <img
-            src={SHISA_POSE_IMG.welcome}
-            alt="獅薩"
-            draggable={false}
-            style={{ left: '51%', top: '23%', width: '20%' }}
-            className="pointer-events-none absolute z-10 h-auto object-contain"
-          />
+          {/* Hand-drawn style 「郎」 emblem on center flap of yellow noren */}
+          <div
+            aria-hidden="true"
+            style={{ left: '50%', top: '13.4%', transform: 'translateX(-50%)' }}
+            className="pointer-events-none absolute z-10 flex h-[6%] w-[10.5%] items-center justify-center rounded-full border-2 border-[#5A351E]/85 bg-[#FFF6D6]/75 shadow-sm"
+          >
+            <span className="font-black text-[#5A351E] text-sm sm:text-base leading-none">郎</span>
+          </div>
+
+          {/* Layer 2: NPCs standing BEHIND the red counter (~12-15% larger, clickable to trigger warm greetings) */}
+          <button
+            type="button"
+            aria-label="向拉麵盔甲先生打招呼"
+            onClick={() => {
+              sfx.click()
+              setGreetingIdx((n) => (n + 1) % ENTRANCE_GREETINGS.length)
+            }}
+            style={{ left: '25.5%', top: '18.5%', width: '26.5%' }}
+            className="absolute z-10 cursor-pointer bg-transparent p-0 focus:outline-none"
+          >
+            <img
+              src="/assets/characters/ramen/armor_ramen.png"
+              alt="拉麵盔甲先生"
+              draggable={false}
+              className="pointer-events-none h-auto w-full object-contain"
+            />
+          </button>
+          <button
+            type="button"
+            aria-label="向獅薩打招呼"
+            onClick={() => {
+              sfx.click()
+              setGreetingIdx((n) => (n + 1) % ENTRANCE_GREETINGS.length)
+            }}
+            style={{ left: '50.5%', top: '20.5%', width: '23.5%' }}
+            className="absolute z-10 cursor-pointer bg-transparent p-0 focus:outline-none"
+          >
+            <img
+              src={SHISA_POSE_IMG.welcome}
+              alt="獅薩"
+              draggable={false}
+              className="pointer-events-none h-auto w-full object-contain"
+            />
+          </button>
 
           {/* Layer 3: Foreground red counter occlusion slice (masks lower half of NPCs behind counter seamlessly) */}
           <img
@@ -759,14 +899,14 @@ export default function RamenScreen({ onBack }: Props) {
             className="pointer-events-none absolute inset-0 z-20 h-full w-full object-fill"
           />
 
-          {/* Welcome dialogue bubble placed neatly below stools (never blocks NPC faces, no floor props) */}
+          {/* Welcome dialogue bubble moved closer to NPCs (never covers their faces) */}
           <div
-            style={{ left: '50%', top: '49%', transform: 'translateX(-50%)' }}
-            className="pointer-events-none absolute z-30 w-[82%] max-w-[300px] rounded-2xl border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 px-3 py-2 text-center shadow-md"
+            style={{ left: '50%', top: '44.5%', transform: 'translateX(-50%)' }}
+            className="pointer-events-none absolute z-30 w-[84%] max-w-[305px] rounded-2xl border-2 border-[#6B4E3D] bg-[#FFFDF6] px-3 py-2 text-center shadow-md"
           >
-            <div className="text-[11px] font-black text-[#9A5B25]">獅薩 ＆ 拉麵盔甲先生</div>
+            <div className="text-[11px] font-black text-[#9A5B25]">獅薩 ＆ 拉麵盔甲先生（點擊可打招呼）</div>
             <div className="mt-0.5 text-xs font-bold leading-snug text-[#4A3728]">
-              歡迎光臨拉麵店「郎」！今天想來吃碗熱呼呼的拉麵，還是來幫忙打工呢？
+              {ENTRANCE_GREETINGS[greetingIdx]}
             </div>
           </div>
         </RamenSceneStage>
@@ -789,8 +929,18 @@ export default function RamenScreen({ onBack }: Props) {
           拉麵店「郎」
         </div>
 
-        <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-3 py-1.5 text-xs font-black text-[#6B4E3D] shadow-md">
-          👝 {save.coins.toLocaleString()}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            aria-label="料理互動教學"
+            onClick={() => enterKitchen('tutorial', true)}
+            className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] text-[#5C4D44] shadow-md active:translate-y-0.5"
+          >
+            <HelpCircle size={17} />
+          </button>
+          <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-3 py-1.5 text-xs font-black text-[#6B4E3D] shadow-md">
+            👝 {save.coins.toLocaleString()}
+          </div>
         </div>
       </div>
 
@@ -803,11 +953,7 @@ export default function RamenScreen({ onBack }: Props) {
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              onClick={() => {
-                sfx.click()
-                setDiningStep('order')
-                setView('dining')
-              }}
+              onClick={openDining}
               className="flex min-h-[76px] flex-col items-center justify-center rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#FFE8B6] px-2 py-2.5 text-center shadow-sm active:translate-y-0.5 active:border-b-2"
             >
               <UtensilsCrossed size={20} className="mb-1 text-[#A84E10]" />
@@ -817,19 +963,17 @@ export default function RamenScreen({ onBack }: Props) {
 
             <button
               type="button"
-              onClick={() => enterKitchen('formal')}
+              onClick={() => enterKitchen(remainingShifts > 0 || quota.hasActive ? 'formal' : 'practice')}
               className="flex min-h-[76px] flex-col items-center justify-center rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#F8D7E2] px-2 py-2.5 text-center shadow-sm active:translate-y-0.5 active:border-b-2"
             >
               <Sparkles size={20} className="mb-1 text-[#9E355B]" />
               <span className="text-sm font-black text-[#4A3728]">
-                {store.activeRound ? '繼續幫忙打工' : '來幫忙打工'}
+                {quota.hasActive ? '繼續幫忙打工' : remainingShifts > 0 ? '來幫忙打工' : '今日完工・去練習'}
               </span>
               <span className="mt-0.5 text-[10px] font-bold text-[#7A3E53]">
-                {store.activeRound
-                  ? '接續進行中的班次'
-                  : remainingShifts > 0
-                    ? `今日正式剩 ${remainingShifts}/${MAX_DAILY_RAMEN_SHIFTS} 次`
-                    : '今日已滿・進自由練習'}
+                {quota.hasActive
+                  ? `進行中・剩餘 ${remainingShifts}/${MAX_DAILY_RAMEN_SHIFTS} 次`
+                  : `今日剩餘正式工作：${remainingShifts}/${MAX_DAILY_RAMEN_SHIFTS} 次`}
               </span>
             </button>
           </div>

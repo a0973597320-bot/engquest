@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Flame, Music, Volume2, VolumeX, Mic, MicOff, Lock, X } from 'lucide-react'
+import { Flame, HelpCircle, Music, Volume2, VolumeX, Mic, MicOff, Lock, X } from 'lucide-react'
 import type { Chapter, Mode, StageNo } from '../types'
 import { useGame, WEAPON_INFO } from '../store/GameContext'
 import { getRankTitle, todayStr } from '../utils/storage'
@@ -12,6 +12,9 @@ import WeaponSvg from '../components/WeaponSvg'
 import PartnerDrawer from '../components/PartnerDrawer'
 import { CHARACTERS, getCharacter, STARTER_CHARACTERS } from '../data/characters'
 import MomongaEventModal from '../components/MomongaEventModal'
+import { TutorialModalGuide } from '../components/TutorialOverlay'
+import { SCENE_GUIDES } from '../data/tutorialGuides'
+import { setTutorialStatus, shouldAutoStartTutorial } from '../utils/tutorialStore'
 import type { BattleConfig } from './BattleScreen'
 
 const NOOB_SCENES = [
@@ -55,6 +58,7 @@ export default function MapScreen({
   const [loadoutTab, setLoadoutTab] = useState<'partner' | 'weapon' | null>(null)
   const [showMomonga, setShowMomonga] = useState(false)
   const [selectedChapter, setSelectedChapter] = useState<{ chapter: Chapter; listIdx: number } | null>(null)
+  const [showBattleGuide, setShowBattleGuide] = useState(() => shouldAutoStartTutorial(profileId, 'battle'))
 
   const mode = save.mode
   const { vocab, chapters } = content.byMode(mode)
@@ -155,7 +159,30 @@ export default function MapScreen({
             >
               🏆 排行
             </button>
+            <button
+              type="button"
+              aria-label="英文討伐玩法導覽"
+              onClick={() => { sfx.click(); setShowBattleGuide(true) }}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#6B4E3D]/50 bg-[#FFFDF6] text-[#5C4D44] active:scale-95"
+            >
+              <HelpCircle size={14} />
+            </button>
           </div>
+
+          {showBattleGuide && (
+            <TutorialModalGuide
+              title={SCENE_GUIDES.battle.title}
+              steps={SCENE_GUIDES.battle.steps}
+              onComplete={() => {
+                setTutorialStatus(profileId, 'battle', 'completed')
+                setShowBattleGuide(false)
+              }}
+              onSkip={() => {
+                setTutorialStatus(profileId, 'battle', 'skipped')
+                setShowBattleGuide(false)
+              }}
+            />
+          )}
 
           {/* 緊湊雙膠囊快捷條：出戰夥伴 + 討伐裝備 */}
           <div className="grid grid-cols-2 gap-1.5">

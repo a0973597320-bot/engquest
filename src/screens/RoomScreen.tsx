@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, BookOpen, Check, Lock, Moon, Paintbrush, Sparkles, Sun, Users, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, HelpCircle, Lock, Moon, Paintbrush, Sparkles, Sun, Users, X } from 'lucide-react'
 import type { CharacterId } from '../types'
 import { useGame } from '../store/GameContext'
 import { CHARACTERS, STARTER_CHARACTERS, getCharacter } from '../data/characters'
@@ -8,6 +8,9 @@ import AvatarBadge from '../components/AvatarBadge'
 import { sfx } from '../utils/sfx'
 import { DAILY_CHAR_IMG, GRASSLAND_COLLECTIBLES, SLEEP_CHAR_IMG, readWeedingStore, type CollectibleDef } from '../utils/weedingStore'
 import { getCharacterVisualScale, hasDedicatedSleepSprite } from '../utils/companionAssets'
+import { TutorialModalGuide } from '../components/TutorialOverlay'
+import { SCENE_GUIDES } from '../data/tutorialGuides'
+import { setTutorialStatus, shouldAutoStartTutorial } from '../utils/tutorialStore'
 
 type RoomThemeId = 'wood' | 'sky' | 'pink' | 'pudding'
 type DrawerTab = 'theme' | 'visitors' | 'collection' | null
@@ -109,6 +112,7 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
 
   const [room, setRoom] = useState<RoomState>(() => readRoomState(storageKey, defaultVisitors))
   const [drawer, setDrawer] = useState<DrawerTab>(null)
+  const [showGuide, setShowGuide] = useState(() => shouldAutoStartTutorial(profileId, 'room'))
   const [selectedCollectible, setSelectedCollectible] = useState<CollectibleDef | null>(null)
   const weedingCollectibles = useMemo(() => readWeedingStore(profileId).collectibles, [profileId, drawer])
   const discoveredGrasslandCount = GRASSLAND_COLLECTIBLES.filter((c) => !!weedingCollectibles[c.id]).length
@@ -343,10 +347,38 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
           我的小屋・{timeOfDay === 'day' ? '☀️ 白天' : '🌙 夜晚'}
         </div>
 
-        <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-1.5 text-xs font-black text-[#6B4E3D] shadow-md">
-          👝 {save.coins.toLocaleString()}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            aria-label="我的小屋導覽"
+            onClick={() => {
+              sfx.click()
+              setShowGuide(true)
+            }}
+            className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] text-[#5C4D44] shadow-md active:translate-y-0.5"
+          >
+            <HelpCircle size={17} />
+          </button>
+          <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-1.5 text-xs font-black text-[#6B4E3D] shadow-md">
+            👝 {save.coins.toLocaleString()}
+          </div>
         </div>
       </div>
+
+      {showGuide && (
+        <TutorialModalGuide
+          title={SCENE_GUIDES.room.title}
+          steps={SCENE_GUIDES.room.steps}
+          onComplete={() => {
+            setTutorialStatus(profileId, 'room', 'completed')
+            setShowGuide(false)
+          }}
+          onSkip={() => {
+            setTutorialStatus(profileId, 'room', 'skipped')
+            setShowGuide(false)
+          }}
+        />
+      )}
 
       {/* Daily greeting toast / hint */}
       <div className="relative z-20 mt-2 flex justify-center px-4">

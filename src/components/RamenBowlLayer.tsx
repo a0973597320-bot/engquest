@@ -82,25 +82,39 @@ export default function RamenBowlLayer({
         />
       )}
 
-      {/* 2. Inner Bowl Perspective Ellipse Mask (Broth + Noodles clipped neatly inside rim) */}
+      {/* 2. Inner Bowl Perspective Ellipse Mask (Broth + Noodles clipped neatly inside rim with natural inner margin) */}
       <div className="pointer-events-none absolute overflow-hidden rounded-[50%]" style={innerRimStyle}>
         {bowl.broth > 0 && (
-          <img
-            src="/assets/ramen/ramen_broth.png"
-            alt="湯底"
-            draggable={false}
-            className="fade-in absolute inset-0 h-full w-full scale-110 object-cover"
-          />
+          <div className="fade-in absolute inset-[6%] overflow-hidden rounded-[50%]">
+            <img
+              src="/assets/ramen/ramen_broth.png"
+              alt="湯底"
+              draggable={false}
+              className="h-full w-full scale-105 object-cover saturate-[0.82] brightness-[1.03]"
+            />
+          </div>
         )}
         {bowl.noodles > 0 && (
           <img
             src="/assets/ramen/ramen_noodles.png"
             alt="拉麵"
             draggable={false}
-            className="fade-in absolute left-1/2 top-1/2 h-[88%] w-[86%] -translate-x-1/2 -translate-y-1/2 object-contain"
+            className="fade-in absolute left-1/2 top-1/2 h-[94%] w-[94%] -translate-x-1/2 -translate-y-1/2 object-contain"
           />
         )}
       </div>
+
+      {/* Gentle rising steam when hot broth or noodles are present */}
+      {(bowl.broth > 0 || bowl.noodles > 0) && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-[-6%] z-30 flex -translate-x-1/2 gap-2 opacity-55"
+        >
+          <span className="h-3.5 w-1 rounded-full bg-white/85 blur-[1px] motion-safe:animate-pulse" />
+          <span className="h-4.5 w-1 -translate-y-1 rounded-full bg-white/80 blur-[1px] motion-safe:animate-pulse" />
+          <span className="h-3.5 w-1 rounded-full bg-white/85 blur-[1px] motion-safe:animate-pulse" />
+        </div>
+      )}
 
       {/* 3. Toppings Layered Inside Bowl Rim with Natural Bounded Offsets */}
       <div className="pointer-events-none absolute" style={toppingsBoxStyle}>

@@ -136,6 +136,7 @@ export interface CloudSaveBundle {
   weeding?: unknown
   ramen?: unknown
   lifestyleCompanions?: unknown
+  tutorials?: unknown
 }
 
 export interface LeaderboardEntryRow {
@@ -167,6 +168,71 @@ function writeJsonLocal(keyName: string, val: unknown) {
   }
 }
 
+function mergeDailyWeeding(localVal: unknown, cloudVal: unknown): unknown {
+  if (!cloudVal || typeof cloudVal !== 'object') return localVal
+  if (!localVal || typeof localVal !== 'object') return cloudVal
+  const loc = localVal as Record<string, unknown>
+  const cld = cloudVal as Record<string, unknown>
+  const sameDate = typeof loc.dailyDate === 'string' && loc.dailyDate === cld.dailyDate
+  const settled = [
+    ...new Set([
+      ...(Array.isArray(loc.settledJobIds) ? (loc.settledJobIds as string[]) : []),
+      ...(Array.isArray(cld.settledJobIds) ? (cld.settledJobIds as string[]) : []),
+    ]),
+  ].slice(-30)
+  const locRes = Number(loc.dailyReserved ?? loc.dailyCompleted ?? 0) || 0
+  const cldRes = Number(cld.dailyReserved ?? cld.dailyCompleted ?? 0) || 0
+  const locComp = Number(loc.dailyCompleted ?? 0) || 0
+  const cldComp = Number(cld.dailyCompleted ?? 0) || 0
+  return {
+    ...cld,
+    dailyReserved: sameDate ? Math.max(locRes, cldRes) : cldRes,
+    dailyCompleted: sameDate ? Math.max(locComp, cldComp) : cldComp,
+    totalCompletedJobs: Math.max(Number(loc.totalCompletedJobs) || 0, Number(cld.totalCompletedJobs) || 0),
+    settledJobIds: settled,
+    collectibles: {
+      ...((loc.collectibles as Record<string, unknown>) || {}),
+      ...((cld.collectibles as Record<string, unknown>) || {}),
+    },
+  }
+}
+
+function mergeDailyRamen(localVal: unknown, cloudVal: unknown): unknown {
+  if (!cloudVal || typeof cloudVal !== 'object') return localVal
+  if (!localVal || typeof localVal !== 'object') return cloudVal
+  const loc = localVal as Record<string, unknown>
+  const cld = cloudVal as Record<string, unknown>
+  const sameDate = typeof loc.dailyDate === 'string' && loc.dailyDate === cld.dailyDate
+  const settled = [
+    ...new Set([
+      ...(Array.isArray(loc.settledRoundIds) ? (loc.settledRoundIds as string[]) : []),
+      ...(Array.isArray(cld.settledRoundIds) ? (cld.settledRoundIds as string[]) : []),
+    ]),
+  ].slice(-30)
+  const paid = [
+    ...new Set([
+      ...(Array.isArray(loc.paidTxIds) ? (loc.paidTxIds as string[]) : []),
+      ...(Array.isArray(cld.paidTxIds) ? (cld.paidTxIds as string[]) : []),
+    ]),
+  ].slice(-30)
+  const locUsed = Number(loc.dailyWorkUsed ?? 0) || 0
+  const cldUsed = Number(cld.dailyWorkUsed ?? 0) || 0
+  const locComp = Number(loc.dailyCompleted ?? 0) || 0
+  const cldComp = Number(cld.dailyCompleted ?? 0) || 0
+  return {
+    ...cld,
+    dailyWorkUsed: sameDate ? Math.max(locUsed, cldUsed) : cldUsed,
+    dailyCompleted: sameDate ? Math.max(locComp, cldComp) : cldComp,
+    totalFormalShifts: Math.max(Number(loc.totalFormalShifts) || 0, Number(cld.totalFormalShifts) || 0),
+    settledRoundIds: settled,
+    paidTxIds: paid,
+    tastedSizes: {
+      ...((loc.tastedSizes as Record<string, unknown>) || {}),
+      ...((cld.tastedSizes as Record<string, unknown>) || {}),
+    },
+  }
+}
+
 export function buildCloudBundle(profileId: string, save: Save): CloudSaveBundle {
   return {
     save,
@@ -175,15 +241,19 @@ export function buildCloudBundle(profileId: string, save: Save): CloudSaveBundle
     weeding: readJsonLocal(`engquest_weeding_v2_${profileId}`),
     ramen: readJsonLocal(`engquest_ramen_v1_${profileId}`),
     lifestyleCompanions: readJsonLocal(`engquest_lifestyle_companions_${profileId}`),
+    tutorials: readJsonLocal(`engquest_tutorials_v1_${profileId}`),
   }
 }
 
 export function restoreCloudLifestyleData(profileId: string, bundle: CloudSaveBundle) {
   if (Array.isArray(bundle.friends)) saveFriendCodes(profileId, bundle.friends)
   writeJsonLocal(`engquest_room_${profileId}`, bundle.room)
-  writeJsonLocal(`engquest_weeding_v2_${profileId}`, bundle.weeding)
-  writeJsonLocal(`engquest_ramen_v1_${profileId}`, bundle.ramen)
+  const mergedWeeding = mergeDailyWeeding(readJsonLocal(`engquest_weeding_v2_${profileId}`), bundle.weeding)
+  const mergedRamen = mergeDailyRamen(readJsonLocal(`engquest_ramen_v1_${profileId}`), bundle.ramen)
+  writeJsonLocal(`engquest_weeding_v2_${profileId}`, mergedWeeding)
+  writeJsonLocal(`engquest_ramen_v1_${profileId}`, mergedRamen)
   writeJsonLocal(`engquest_lifestyle_companions_${profileId}`, bundle.lifestyleCompanions)
+  writeJsonLocal(`engquest_tutorials_v1_${profileId}`, bundle.tutorials)
 }
 
 /** Silently upserts player save + leaderboard entry using the 6-char sync_code. Never throws. */
@@ -270,6 +340,7 @@ export async function fetchPlayerSaveByCode(
         weeding: raw.weeding,
         ramen: raw.ramen,
         lifestyleCompanions: raw.lifestyleCompanions,
+        tutorials: raw.tutorials,
       }
     } else if (typeof raw.coins === 'number' && typeof raw.unlocked === 'object') {
       bundle = { save: raw as Save, friends: [] }

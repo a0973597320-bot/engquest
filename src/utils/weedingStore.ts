@@ -49,6 +49,9 @@ export interface WeedingJob {
 
 export interface WeedingStore {
   dailyDate: string
+  /** Number of formal weeding jobs reserved/started today (quota consumed on start) */
+  dailyReserved: number
+  /** Number of formal weeding jobs completed today */
   dailyCompleted: number
   totalCompletedJobs: number
   settledJobIds: string[]
@@ -56,6 +59,14 @@ export interface WeedingStore {
   tutorialSeen: boolean
   activeJob: WeedingJob | null
   collectibles: Partial<Record<CollectibleId, CollectibleRecord>>
+}
+
+export interface DailyWorkQuota {
+  total: number
+  reserved: number
+  completed: number
+  remaining: number
+  hasActive: boolean
 }
 
 export const GRASSLAND_COLLECTIBLES: CollectibleDef[] = [
@@ -220,14 +231,26 @@ export function readWeedingStore(profileId: string): WeedingStore {
     if (raw) {
       const p = JSON.parse(raw) as Partial<WeedingStore>
       const isSameDay = p.dailyDate === today
+      const completed = isSameDay ? Math.max(0, Number(p.dailyCompleted) || 0) : 0
+      const activeJob =
+        p.activeJob && Array.isArray(p.activeJob.tufts) && p.activeJob.tufts.length === TOTAL_TUFTS
+          ? p.activeJob
+          : null
+      // Backward compat: older saves lacked dailyReserved; infer >= completed (+1 if activeJob started today)
+      const inferredReserved =
+        completed + (activeJob && activeJob.startDate === today ? 1 : 0)
+      const reserved = isSameDay
+        ? Math.max(inferredReserved, Math.max(0, Number(p.dailyReserved) || 0))
+        : 0
       return {
         dailyDate: today,
-        dailyCompleted: isSameDay ? Math.max(0, Number(p.dailyCompleted) || 0) : 0,
+        dailyReserved: Math.min(MAX_DAILY_ROUNDS, reserved),
+        dailyCompleted: Math.min(MAX_DAILY_ROUNDS, completed),
         totalCompletedJobs: Math.max(0, Number(p.totalCompletedJobs) || 0),
         settledJobIds: Array.isArray(p.settledJobIds) ? p.settledJobIds.slice(-30) : [],
         companionId: p.companionId ?? null,
         tutorialSeen: !!p.tutorialSeen,
-        activeJob: p.activeJob && Array.isArray(p.activeJob.tufts) && p.activeJob.tufts.length === TOTAL_TUFTS ? p.activeJob : null,
+        activeJob,
         collectibles: p.collectibles && typeof p.collectibles === 'object' ? p.collectibles : {},
       }
     }
@@ -235,9 +258,10 @@ export function readWeedingStore(profileId: string): WeedingStore {
     const leg = localStorage.getItem(legacyKey(profileId))
     if (leg) {
       const lp = JSON.parse(leg) as { date?: string; used?: number }
-      const used = lp.date === today ? Math.max(0, Number(lp.used) || 0) : 0
+      const used = lp.date === today ? Math.min(MAX_DAILY_ROUNDS, Math.max(0, Number(lp.used) || 0)) : 0
       return {
         dailyDate: today,
+        dailyReserved: used,
         dailyCompleted: used,
         totalCompletedJobs: used,
         settledJobIds: [],
@@ -252,6 +276,7 @@ export function readWeedingStore(profileId: string): WeedingStore {
   }
   return {
     dailyDate: today,
+    dailyReserved: 0,
     dailyCompleted: 0,
     totalCompletedJobs: 0,
     settledJobIds: [],
@@ -260,6 +285,46 @@ export function readWeedingStore(profileId: string): WeedingStore {
     activeJob: null,
     collectibles: {},
   }
+}
+
+export function getWeedingQuota(store: WeedingStore): DailyWorkQuota {
+  const reserved = Math.min(MAX_DAILY_ROUNDS, Math.max(store.dailyReserved, store.dailyCompleted))
+  return {
+    total: MAX_DAILY_ROUNDS,
+    reserved,
+    completed: Math.min(MAX_DAILY_ROUNDS, store.dailyCompleted),
+    remaining: Math.max(0, MAX_DAILY_ROUNDS - reserved),
+    hasActive: !!store.activeJob,
+  }
+}
+
+/**
+ * Reserves 1 formal weeding quota immediately on job start (or resumes existing activeJob).
+ * Enforces strict daily cap in store logic — never allows creating a 3rd formal job in a day.
+ */
+export function startOrResumeWeedingJob(profileId: string): {
+  ok: boolean
+  job: WeedingJob | null
+  store: WeedingStore
+  resumed: boolean
+} {
+  const cur = readWeedingStore(profileId)
+  if (cur.activeJob) {
+    return { ok: true, job: cur.activeJob, store: cur, resumed: true }
+  }
+  const quota = getWeedingQuota(cur)
+  if (quota.remaining <= 0) {
+    return { ok: false, job: null, store: cur, resumed: false }
+  }
+  const job = createFormalJob()
+  const next: WeedingStore = {
+    ...cur,
+    dailyDate: todayStr(),
+    dailyReserved: quota.reserved + 1,
+    activeJob: job,
+  }
+  writeWeedingStore(profileId, next)
+  return { ok: true, job, store: next, resumed: false }
 }
 
 export function writeWeedingStore(profileId: string, store: WeedingStore) {
@@ -317,7 +382,13 @@ export function settleFormalJob(
   const bonusCoins = Math.round(baseTotal * (bonusPct / 100))
   const grandTotal = baseTotal + bonusCoins
 
-  if (latest.settledJobIds.includes(job.id)) {
+  const today = todayStr()
+  const consumesToday = job.startDate === today
+
+  // Idempotent guard + hard daily cap guard (never credit a 3rd formal job on the same day)
+  if (latest.settledJobIds.includes(job.id) || (consumesToday && latest.dailyCompleted >= MAX_DAILY_ROUNDS)) {
+    const cleaned = latest.activeJob?.id === job.id ? { ...latest, activeJob: null } : latest
+    if (cleaned !== latest) writeWeedingStore(profileId, cleaned)
     return {
       jobId: job.id,
       newlySettled: false,
@@ -328,11 +399,9 @@ export function settleFormalJob(
       bonusCoins,
       grandTotal,
       foundCollectibles: [],
-      nextStore: latest,
+      nextStore: cleaned,
     }
   }
-
-  const today = todayStr()
   const nextCollectibles: Partial<Record<CollectibleId, CollectibleRecord>> = { ...latest.collectibles }
   const mergedMap = new Map<CollectibleId, MergedCollectibleDiscovery>()
 
@@ -365,12 +434,13 @@ export function settleFormalJob(
   }
 
   // Only consume today's quota if this job started today (cross-day unfinished job belongs to startDate)
-  const consumesToday = job.startDate === today
-  const nextDailyCompleted = consumesToday ? latest.dailyCompleted + 1 : latest.dailyCompleted
+  const nextDailyCompleted = consumesToday ? Math.min(MAX_DAILY_ROUNDS, latest.dailyCompleted + 1) : latest.dailyCompleted
+  const nextDailyReserved = consumesToday ? Math.max(latest.dailyReserved, nextDailyCompleted) : latest.dailyReserved
 
   const nextStore: WeedingStore = {
     ...latest,
     dailyDate: today,
+    dailyReserved: nextDailyReserved,
     dailyCompleted: nextDailyCompleted,
     totalCompletedJobs: latest.totalCompletedJobs + 1,
     settledJobIds: [...latest.settledJobIds, job.id].slice(-30),
@@ -395,10 +465,11 @@ export function settleFormalJob(
 
 export function getWeedingVillageBadge(profileId: string): { label: string; isActive: boolean } {
   const st = readWeedingStore(profileId)
-  if (st.activeJob && st.activeJob.tufts.some((t) => t.pulled) && !st.activeJob.tufts.every((t) => t.pulled)) {
+  if (st.activeJob) {
     return { label: '工作中', isActive: true }
   }
-  const rem = Math.max(0, MAX_DAILY_ROUNDS - st.dailyCompleted)
-  if (rem > 0) return { label: `打工 ${rem}/${MAX_DAILY_ROUNDS}`, isActive: true }
-  return { label: '散步', isActive: false }
+  const q = getWeedingQuota(st)
+  if (q.remaining === MAX_DAILY_ROUNDS) return { label: `可打工 ${q.remaining}/${q.total}`, isActive: true }
+  if (q.remaining > 0) return { label: `剩餘 ${q.remaining}/${q.total}`, isActive: true }
+  return { label: '今日完工', isActive: false }
 }

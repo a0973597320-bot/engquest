@@ -1,12 +1,16 @@
 import { useState } from 'react'
-import { ChevronDown, Settings } from 'lucide-react'
+import { ChevronDown, HelpCircle, Settings } from 'lucide-react'
 import { useGame } from '../store/GameContext'
 import { getRankTitle, todayStr } from '../utils/storage'
 import { STARTER_CHARACTERS } from '../data/characters'
 import FoodSpringModal, { rollFoodSpring, type SpringEvent } from '../components/FoodSpringModal'
 import CompanionSelector from '../components/CompanionSelector'
+import { TutorialModalGuide } from '../components/TutorialOverlay'
+import { SCENE_GUIDES } from '../data/tutorialGuides'
 import { DAILY_CHAR_IMG, getEffectiveDailyPartner } from '../utils/companionAssets'
 import { getWeedingVillageBadge } from '../utils/weedingStore'
+import { getRamenVillageBadge } from '../utils/ramenStore'
+import { setTutorialStatus, shouldAutoStartTutorial } from '../utils/tutorialStore'
 import { sfx } from '../utils/sfx'
 
 interface Props {
@@ -30,6 +34,9 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
   const [notice, setNotice] = useState<LandmarkNotice | null>(null)
   const [showPartners, setShowPartners] = useState(false)
   const [springEvent, setSpringEvent] = useState<SpringEvent | null>(null)
+  const [activeGuide, setActiveGuide] = useState<'village' | 'food_spring' | null>(() =>
+    shouldAutoStartTutorial(profileId, 'village') ? 'village' : null,
+  )
   const springKey = `engquest_food_spring_${profileId}`
   const [springClaimed, setSpringClaimed] = useState(() => localStorage.getItem(springKey) === todayStr())
 
@@ -38,6 +45,7 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
   const unlockedChars = save.unlockedCharacters ?? STARTER_CHARACTERS
   const dailyPartnerId = getEffectiveDailyPartner(profileId, save.activeCharacter ?? 'chiikawa', unlockedChars)
   const weedingBadge = getWeedingVillageBadge(profileId)
+  const ramenBadge = getRamenVillageBadge(profileId)
 
   const tap = (fn: () => void) => {
     sfx.click()
@@ -95,11 +103,19 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
           <ChevronDown size={15} className="shrink-0 text-[#8C7A6B]" />
         </button>
 
-        {/* Right: coins display + 44x44 Settings gear button */}
-        <div className="flex shrink-0 items-center gap-2">
+        {/* Right: coins display + Help (?) + 44x44 Settings gear button */}
+        <div className="flex shrink-0 items-center gap-1.5">
           <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-1.5 text-xs font-black text-[#6B4E3D] shadow-md">
             👝 {save.coins.toLocaleString()}
           </div>
+          <button
+            type="button"
+            onClick={() => tap(() => setActiveGuide('village'))}
+            aria-label="生活村玩法導覽"
+            className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] text-[#5C4D44] shadow-md active:translate-y-0.5 active:border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B4E3D]"
+          >
+            <HelpCircle size={18} strokeWidth={2.4} />
+          </button>
           <button
             type="button"
             onClick={() => tap(onOpenSettings)}
@@ -140,6 +156,8 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
         <LandmarkZone
           className="right-[4%] top-[39%] h-[20%] w-[44%]"
           label="拉麵店「郎」"
+          badge={ramenBadge.label}
+          highlight={ramenBadge.isActive}
           onClick={() => tap(onOpenRamen)}
         />
 
@@ -162,6 +180,20 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
 
       {springEvent && <FoodSpringModal event={springEvent} onClose={() => setSpringEvent(null)} />}
       {showPartners && <CompanionSelector mode="village" onClose={() => setShowPartners(false)} />}
+      {activeGuide && (
+        <TutorialModalGuide
+          title={SCENE_GUIDES[activeGuide].title}
+          steps={SCENE_GUIDES[activeGuide].steps}
+          onComplete={() => {
+            setTutorialStatus(profileId, activeGuide, 'completed')
+            setActiveGuide(null)
+          }}
+          onSkip={() => {
+            setTutorialStatus(profileId, activeGuide, 'skipped')
+            setActiveGuide(null)
+          }}
+        />
+      )}
 
       {/* Cute Coming-Soon Modal Card */}
       {notice && (

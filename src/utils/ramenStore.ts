@@ -62,7 +62,10 @@ export interface DiningReceipt {
 
 export interface RamenStore {
   dailyDate: string
+  /** Number of formal shifts reserved/started today (quota consumed on start) */
   dailyWorkUsed: number
+  /** Number of formal shifts completed today */
+  dailyCompleted: number
   totalFormalShifts: number
   settledRoundIds: string[]
   paidTxIds: string[]
@@ -70,6 +73,14 @@ export interface RamenStore {
   lastSettledRound: Omit<RamenRoundSettlement, 'newlySettled'> | null
   lastDiningReceipt: DiningReceipt | null
   tastedSizes: Partial<Record<RamenSizeId, { firstDate: string; count: number }>>
+}
+
+export interface RamenWorkQuota {
+  total: number
+  reserved: number
+  completed: number
+  remaining: number
+  hasActive: boolean
 }
 
 export const RAMEN_MENU: Array<{ id: RamenSizeId; name: string; price: number; img: string; desc: string }> = [
@@ -204,13 +215,22 @@ export function readRamenStore(profileId: string): RamenStore {
     if (raw) {
       const p = JSON.parse(raw) as Partial<RamenStore>
       const sameDay = p.dailyDate === today
+      const activeRound = p.activeRound && Array.isArray(p.activeRound.orders) ? p.activeRound : null
+      const used = sameDay ? Math.min(MAX_DAILY_RAMEN_SHIFTS, Math.max(0, Number(p.dailyWorkUsed) || 0)) : 0
+      const inferredCompleted = sameDay
+        ? Math.max(0, used - (activeRound && activeRound.startDate === today ? 1 : 0))
+        : 0
+      const completed = sameDay
+        ? Math.min(MAX_DAILY_RAMEN_SHIFTS, Math.max(inferredCompleted, Number(p.dailyCompleted) || 0))
+        : 0
       return {
         dailyDate: today,
-        dailyWorkUsed: sameDay ? Math.max(0, Number(p.dailyWorkUsed) || 0) : 0,
+        dailyWorkUsed: Math.min(MAX_DAILY_RAMEN_SHIFTS, Math.max(used, completed)),
+        dailyCompleted: completed,
         totalFormalShifts: Math.max(0, Number(p.totalFormalShifts) || 0),
         settledRoundIds: Array.isArray(p.settledRoundIds) ? p.settledRoundIds.slice(-30) : [],
         paidTxIds: Array.isArray(p.paidTxIds) ? p.paidTxIds.slice(-30) : [],
-        activeRound: p.activeRound && Array.isArray(p.activeRound.orders) ? p.activeRound : null,
+        activeRound,
         lastSettledRound: p.lastSettledRound ?? null,
         lastDiningReceipt: p.lastDiningReceipt ?? null,
         tastedSizes: p.tastedSizes && typeof p.tastedSizes === 'object' ? p.tastedSizes : {},
@@ -222,6 +242,7 @@ export function readRamenStore(profileId: string): RamenStore {
   return {
     dailyDate: today,
     dailyWorkUsed: 0,
+    dailyCompleted: 0,
     totalFormalShifts: 0,
     settledRoundIds: [],
     paidTxIds: [],
@@ -230,6 +251,26 @@ export function readRamenStore(profileId: string): RamenStore {
     lastDiningReceipt: null,
     tastedSizes: {},
   }
+}
+
+export function getRamenQuota(st: RamenStore): RamenWorkQuota {
+  const reserved = Math.min(MAX_DAILY_RAMEN_SHIFTS, Math.max(st.dailyWorkUsed, st.dailyCompleted))
+  return {
+    total: MAX_DAILY_RAMEN_SHIFTS,
+    reserved,
+    completed: Math.min(MAX_DAILY_RAMEN_SHIFTS, st.dailyCompleted),
+    remaining: Math.max(0, MAX_DAILY_RAMEN_SHIFTS - reserved),
+    hasActive: !!st.activeRound,
+  }
+}
+
+export function getRamenVillageBadge(profileId: string): { label: string; isActive: boolean } {
+  const st = readRamenStore(profileId)
+  if (st.activeRound) return { label: '工作中', isActive: true }
+  const q = getRamenQuota(st)
+  if (q.remaining === MAX_DAILY_RAMEN_SHIFTS) return { label: `可打工 ${q.remaining}/${q.total}`, isActive: true }
+  if (q.remaining > 0) return { label: `剩餘 ${q.remaining}/${q.total}`, isActive: true }
+  return { label: '今日完工', isActive: false }
 }
 
 export function writeRamenStore(profileId: string, st: RamenStore) {
@@ -268,24 +309,38 @@ export function startOrResumeFormalRound(profileId: string): { ok: boolean; roun
   return { ok: true, round, store: next }
 }
 
-/** Idempotent formal round wage settlement (credits once per unique round ID; cross-day unfinished round does not eat new day's quota). */
+/** Idempotent formal round wage settlement (credits once per unique round ID; enforces daily hard cap; cross-day unfinished round belongs to startDate). */
 export function settleRamenRound(profileId: string, round: RamenWorkRound): { result: RamenRoundSettlement; store: RamenStore } {
   const latest = readRamenStore(profileId)
+  const today = todayStr()
+  const consumesToday = round.startDate === today
   const completedBowls = round.orders.filter((o) => o.completed).length
   const baseWage = completedBowls * WAGE_PER_BOWL
   const bonusWage = completedBowls >= BOWLS_PER_SHIFT ? FULL_SHIFT_BONUS : 0
   const totalWage = baseWage + bonusWage
 
-  if (latest.settledRoundIds.includes(round.id)) {
+  if (latest.settledRoundIds.includes(round.id) || (consumesToday && latest.dailyCompleted >= MAX_DAILY_RAMEN_SHIFTS)) {
+    const cleaned = latest.activeRound?.id === round.id ? { ...latest, activeRound: null } : latest
+    if (cleaned !== latest) writeRamenStore(profileId, cleaned)
     return {
       result: { roundId: round.id, newlySettled: false, completedBowls, baseWage, bonusWage, totalWage },
-      store: latest,
+      store: cleaned,
     }
   }
+
+  const nextDailyCompleted = consumesToday
+    ? Math.min(MAX_DAILY_RAMEN_SHIFTS, latest.dailyCompleted + 1)
+    : latest.dailyCompleted
+  const nextDailyUsed = consumesToday
+    ? Math.max(latest.dailyWorkUsed, nextDailyCompleted)
+    : latest.dailyWorkUsed
 
   const settledSummary = { roundId: round.id, completedBowls, baseWage, bonusWage, totalWage }
   const next: RamenStore = {
     ...latest,
+    dailyDate: today,
+    dailyWorkUsed: nextDailyUsed,
+    dailyCompleted: nextDailyCompleted,
     totalFormalShifts: latest.totalFormalShifts + 1,
     settledRoundIds: [...latest.settledRoundIds, round.id].slice(-30),
     activeRound: null,

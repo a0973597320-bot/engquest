@@ -1,9 +1,12 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown, ChevronUp } from 'lucide-react'
+import { ChevronDown, ChevronUp, HelpCircle } from 'lucide-react'
 import type { Mode, Skill } from '../types'
 import { useGame } from '../store/GameContext'
 import { SKILL_LABEL, buildRevengeDeck, modeLabel } from '../engine/questions'
 import WrongCard, { stemText } from '../components/WrongCard'
+import { TutorialModalGuide } from '../components/TutorialOverlay'
+import { SCENE_GUIDES } from '../data/tutorialGuides'
+import { setTutorialStatus, shouldAutoStartTutorial } from '../utils/tutorialStore'
 import { sfx } from '../utils/sfx'
 import type { BattleConfig } from './BattleScreen'
 
@@ -16,6 +19,7 @@ export default function MistakesScreen({ onStart }: { onStart: (c: BattleConfig)
   const [skill, setSkill] = useState<Skill | 'all'>('all')
   const [open, setOpen] = useState<string | null>(null)
   const [picker, setPicker] = useState(false)
+  const [showGuide, setShowGuide] = useState(() => shouldAutoStartTutorial(g.profileId, 'mistakes'))
 
   const list = useMemo(() => {
     let l = entries.filter((e) => (status === 'todo' ? !e.mastered : true) && (mode === 'all' || e.q.mode === mode) && (skill === 'all' || e.q.skill === skill))
@@ -46,11 +50,39 @@ export default function MistakesScreen({ onStart }: { onStart: (c: BattleConfig)
         <span className="avatar-cream flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden p-1">
           <img src="/assets/characters/rakko.png" alt="海獺師父" className="h-full w-full object-contain" />
         </span>
-        <div>
-          <h2 className="text-lg font-black text-ink">師父特訓場</h2>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-black text-ink">師父特訓場</h2>
+            <button
+              type="button"
+              aria-label="特訓場導覽"
+              onClick={() => {
+                sfx.click()
+                setShowGuide(true)
+              }}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#6B4E3D]/60 bg-[#FFFDF6] text-[#5C4D44] active:scale-95"
+            >
+              <HelpCircle size={16} />
+            </button>
+          </div>
           <p className="text-xs font-bold text-ink2">共 {entries.length} 題・還沒練熟 {todo.length} 題。特訓討伐雙倍報酬，連對 3 次自動掌握。</p>
         </div>
       </div>
+
+      {showGuide && (
+        <TutorialModalGuide
+          title={SCENE_GUIDES.mistakes.title}
+          steps={SCENE_GUIDES.mistakes.steps}
+          onComplete={() => {
+            setTutorialStatus(g.profileId, 'mistakes', 'completed')
+            setShowGuide(false)
+          }}
+          onSkip={() => {
+            setTutorialStatus(g.profileId, 'mistakes', 'skipped')
+            setShowGuide(false)
+          }}
+        />
+      )}
       <div className="mb-3 grid gap-2.5">
         <button disabled={!entries.length} onClick={() => { sfx.click(); setPicker(true) }} className="btn-3d btn-pink py-3.5 text-base shadow">
           ⚔️ 開始特訓討伐（雙倍報酬）

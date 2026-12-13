@@ -18,6 +18,15 @@ import {
   type SpeechSnapshot,
 } from '../utils/speech'
 import { sfx } from '../utils/sfx'
+import { TutorialModalGuide } from '../components/TutorialOverlay'
+import { SCENE_GUIDES } from '../data/tutorialGuides'
+import {
+  TUTORIAL_CATALOG,
+  getTutorialRecord,
+  resetTutorialForReplay,
+  setTutorialStatus,
+  type TutorialId,
+} from '../utils/tutorialStore'
 
 export default function SettingsScreen() {
   const g = useGame()
@@ -32,6 +41,21 @@ export default function SettingsScreen() {
   const [confirmLoadCode, setConfirmLoadCode] = useState<string | null>(null)
   const [syncBusy, setSyncBusy] = useState(false)
   const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [replayGuideId, setReplayGuideId] = useState<keyof typeof SCENE_GUIDES | null>(null)
+  const [tutorialToast, setTutorialToast] = useState<string | null>(null)
+  const [tutTick, setTutTick] = useState(0)
+
+  const handleReplayTutorial = (id: TutorialId, title: string) => {
+    sfx.click()
+    if (id in SCENE_GUIDES) {
+      setReplayGuideId(id as keyof typeof SCENE_GUIDES)
+      return
+    }
+    resetTutorialForReplay(g.profileId, id)
+    setTutTick((n) => n + 1)
+    setTutorialToast(`已重置「${title}」，下次進入該場景即可重新體驗互動教學！`)
+    window.setTimeout(() => setTutorialToast(null), 3500)
+  }
 
   useEffect(() => subscribeSpeech(setSpeechSnap), [])
 
@@ -424,7 +448,51 @@ export default function SettingsScreen() {
         </button>
       </section>
 
-      {/* 4. 📦 討伐證存檔備份 */}
+      {/* 4. 📖 玩法教學清單（隨時重看，不需重置存檔） */}
+      <section className="card-paper mb-4 space-y-2.5 p-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-black text-ink">📖 玩法教學清單</h3>
+          <span className="text-[10px] font-bold text-ink2">可隨時重看</span>
+        </div>
+        {tutorialToast && (
+          <div className="rounded-xl border border-[#86C28F] bg-[#E8F6E8] px-3 py-1.5 text-xs font-black text-[#266331]">
+            {tutorialToast}
+          </div>
+        )}
+        <div className="space-y-1.5">
+          {TUTORIAL_CATALOG.map((item) => {
+            void tutTick
+            const rec = getTutorialRecord(g.profileId, item.id)
+            const statusText =
+              rec.status === 'completed' ? '已完成' : rec.status === 'skipped' ? '已略過' : '未觀看'
+            return (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-[#E6D5C3] bg-[#FFFDF8] px-2.5 py-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-xs font-black text-[#4A3728]">{item.title}</span>
+                    <span className="shrink-0 rounded-full bg-[#F5EAE0] px-1.5 py-0.5 text-[9px] font-black text-[#7C6758]">
+                      {statusText}
+                    </span>
+                  </div>
+                  <div className="truncate text-[10px] font-bold text-[#8C7A6B]">{item.subtitle}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleReplayTutorial(item.id, item.title)}
+                  className="min-h-[40px] shrink-0 rounded-xl border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFE082] px-2.5 text-[11px] font-black text-[#4A3728] active:translate-y-0.5"
+                >
+                  {item.id in SCENE_GUIDES ? '重看' : '重播'}
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      </section>
+
+      {/* 5. 📦 討伐證存檔備份 */}
       <section className="card-paper mb-4 space-y-2.5 p-3">
         <h3 className="text-sm font-black text-ink">📦 討伐證存檔備份</h3>
         <div className="grid grid-cols-2 gap-2.5">
@@ -490,6 +558,20 @@ export default function SettingsScreen() {
         </Modal>
       )}
       {showPartners && <PartnerDrawer onClose={() => setShowPartners(false)} />}
+      {replayGuideId && (
+        <TutorialModalGuide
+          title={SCENE_GUIDES[replayGuideId].title}
+          steps={SCENE_GUIDES[replayGuideId].steps}
+          onComplete={() => {
+            setTutorialStatus(g.profileId, replayGuideId, 'completed')
+            setTutTick((n) => n + 1)
+            setReplayGuideId(null)
+          }}
+          onSkip={() => {
+            setReplayGuideId(null)
+          }}
+        />
+      )}
     </div>
   )
 }
