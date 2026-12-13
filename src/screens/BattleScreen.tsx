@@ -1,5 +1,5 @@
 ﻿import { useEffect, useMemo, useRef, useState } from 'react'
-import { X } from 'lucide-react'
+import { Volume2, X } from 'lucide-react'
 import type { Chapter, ItemKey, Question, StageNo } from '../types'
 import { useGame, ITEM_INFO, WEAPON_INFO } from '../store/GameContext'
 import { getCharacter } from '../data/characters'
@@ -768,61 +768,116 @@ export default function BattleScreen({
         const sentenceZh = q.sentenceZh || (q.kind === 'order' ? q.prompt : vocabObj?.exampleZh)
         const grammarParts = q.skill === 'grammar' && q.kind === 'choice' ? q.prompt.split(/_{2,}/) : null
         const showExplainBox = !(q.skill === 'vocab' && vocabObj)
+
+        // Resolve the 3 wrong options to { word, zh } for clickable TTS comparison
+        // (strictly for on-the-spot comparison; never unlocks words or records mistakes)
+        const distractorItems =
+          q.kind === 'choice' && q.options
+            ? q.options
+                .filter((opt) => opt !== q.answer)
+                .map((opt) => {
+                  const mapped = q.optionWords?.[opt]
+                  if (mapped) return mapped
+                  const byWord = modePool.find((v) => v.word.toLowerCase() === opt.trim().toLowerCase())
+                  if (byWord) return { word: byWord.word, zh: byWord.zh }
+                  const byZh = modePool.find((v) => v.zh.trim() === opt.trim())
+                  if (byZh) return { word: byZh.word, zh: byZh.zh }
+                  if (/^[A-Za-z][A-Za-z\s'-]*$/.test(opt.trim())) return { word: opt.trim(), zh: '' }
+                  return null
+                })
+                .filter((x): x is { word: string; zh: string } => !!x)
+            : []
+
         return (
-          <div className="drawer-up absolute inset-x-0 bottom-0 z-30 max-h-[54%] overflow-y-auto rounded-t-3xl border-t-2 border-white/20 bg-panel px-4 pb-4 pt-3 shadow-2xl safe-b">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <div className={`text-base font-black ${lastCorrect ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {lastCorrect ? (combo >= 3 ? `✨ 漂亮討伐！${combo} 連擊！` : '✨ 答對了！') : '💧 差一點點！別灰心再試試！'}
+          <div className="drawer-up absolute inset-x-0 bottom-0 z-30 flex max-h-[62%] flex-col rounded-t-3xl border-t-2 border-white/20 bg-panel px-4 pb-3 pt-3 shadow-2xl safe-b">
+            {/* Scrollable explanation & distractor comparison body */}
+            <div className="scroll-y min-h-0 flex-1 pb-2">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <div className={`text-base font-black ${lastCorrect ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {lastCorrect ? (combo >= 3 ? `✨ 漂亮討伐！${combo} 連擊！` : '✨ 答對了！') : '💧 差一點點！別灰心再試試！'}
+                </div>
+                {(q.skill === 'grammar' || q.skill === 'vocab') && (
+                  <SpeakBtns text={q.skill === 'vocab' ? vocabObj?.example || q.speak : fullSentence(q)} mini />
+                )}
               </div>
-              {(q.skill === 'grammar' || q.skill === 'vocab') && (
-                <SpeakBtns text={q.skill === 'vocab' ? vocabObj?.example || q.speak : fullSentence(q)} mini />
+
+              {!lastCorrect && (
+                <p className="mb-1.5 text-xs font-bold text-ink2">
+                  正確答案：<span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 font-black text-emerald-400">{q.answer}</span>
+                </p>
+              )}
+
+              {q.skill === 'vocab' && vocabObj && (
+                <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-sm">
+                  <span className="font-black text-ink">{vocabObj.word}</span>
+                  <span className="chip">{vocabObj.pos}</span>
+                  <span className="font-bold text-ink2">{vocabObj.zh}</span>
+                </div>
+              )}
+
+              {(q.skill === 'grammar' || (q.skill === 'vocab' && vocabObj)) && (
+                <div className="mb-2 rounded-xl bg-amber-400/10 px-3 py-2 text-sm">
+                  <p className="font-bold leading-snug text-ink">
+                    {grammarParts && grammarParts.length > 1 ? (
+                      <>
+                        {grammarParts[0]}
+                        <span className="mx-0.5 inline-block rounded-md bg-[#A5D6A7]/40 px-1.5 py-0.5 font-black text-emerald-400">
+                          {q.answer}
+                        </span>
+                        {grammarParts.slice(1).join('')}
+                      </>
+                    ) : q.skill === 'vocab' && vocabObj ? (
+                      vocabObj.example
+                    ) : (
+                      fullSentence(q)
+                    )}
+                  </p>
+                  {sentenceZh && <p className="mt-0.5 text-xs font-bold text-ink2">{sentenceZh}</p>}
+                </div>
+              )}
+
+              {showExplainBox && (
+                <p className="mb-2 rounded-xl bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-ink">
+                  💡 {q.explain}
+                </p>
+              )}
+
+              {/* Compact clickable distractor audio comparison */}
+              {distractorItems.length > 0 && (
+                <div className="rounded-xl border border-white/15 bg-panel2/60 px-2.5 py-2">
+                  <div className="mb-1.5 flex items-center gap-1 text-[11px] font-black text-ink2">
+                    <Volume2 size={12} className="text-sky-300" />
+                    <span>其他選項對照（點字聽發音）</span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-1">
+                    {distractorItems.map((it) => (
+                      <button
+                        key={it.word}
+                        type="button"
+                        onClick={() => {
+                          sfx.click()
+                          speak(it.word, 1.0, true)
+                        }}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-white/15 bg-panel px-2.5 py-1.5 text-left transition active:scale-[0.98]"
+                      >
+                        <div className="flex min-w-0 items-baseline gap-1.5">
+                          <span className="shrink-0 text-xs font-black text-ink">{it.word}</span>
+                          {it.zh && <span className="truncate text-[11px] font-bold text-ink2">{it.zh}</span>}
+                        </div>
+                        <Volume2 size={13} className="shrink-0 text-sky-300" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
 
-            {!lastCorrect && (
-              <p className="mb-1.5 text-xs font-bold text-ink2">
-                正確答案：<span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 font-black text-emerald-400">{q.answer}</span>
-              </p>
-            )}
-
-            {q.skill === 'vocab' && vocabObj && (
-              <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-sm">
-                <span className="font-black text-ink">{vocabObj.word}</span>
-                <span className="chip">{vocabObj.pos}</span>
-                <span className="font-bold text-ink2">{vocabObj.zh}</span>
-              </div>
-            )}
-
-            {(q.skill === 'grammar' || (q.skill === 'vocab' && vocabObj)) && (
-              <div className="mb-2.5 rounded-xl bg-amber-400/10 px-3 py-2 text-sm">
-                <p className="font-bold leading-snug text-ink">
-                  {grammarParts && grammarParts.length > 1 ? (
-                    <>
-                      {grammarParts[0]}
-                      <span className="mx-0.5 inline-block rounded-md bg-[#A5D6A7]/40 px-1.5 py-0.5 font-black text-emerald-400">
-                        {q.answer}
-                      </span>
-                      {grammarParts.slice(1).join('')}
-                    </>
-                  ) : q.skill === 'vocab' && vocabObj ? (
-                    vocabObj.example
-                  ) : (
-                    fullSentence(q)
-                  )}
-                </p>
-                {sentenceZh && <p className="mt-0.5 text-xs font-bold text-ink2">{sentenceZh}</p>}
-              </div>
-            )}
-
-            {showExplainBox && (
-              <p className="mb-2.5 rounded-xl bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-ink">
-                💡 {q.explain}
-              </p>
-            )}
-
-            <button onClick={() => { sfx.click(); onNext() }} className="btn-3d btn-butter sticky bottom-0 w-full py-2.5 text-base">
-              {hearts <= 0 && !lastCorrect ? '💧 前往結算…' : '繼續討伐 ▶'}
-            </button>
+            {/* Pinned bottom CTA — always visible on small mobile screens */}
+            <div className="shrink-0 pt-2">
+              <button onClick={() => { sfx.click(); onNext() }} className="btn-3d btn-butter w-full py-2.5 text-base">
+                {hearts <= 0 && !lastCorrect ? '💧 前往結算…' : '繼續討伐 ▶'}
+              </button>
+            </div>
           </div>
         )
       })()}

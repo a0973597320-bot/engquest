@@ -9,10 +9,10 @@ import { bgm } from '../utils/bgm'
 import { setSpeechEnabled, setSpeechRate } from '../utils/speech'
 
 export const ITEM_INFO: Record<ItemKey, { name: string; icon: string; price: number; desc: string }> = {
-  fifty: { name: '海獺師父的指點', icon: '🦦', price: 30, desc: '刪掉 2 個錯誤選項' },
-  hint: { name: '小八的考前筆記', icon: '📓', price: 20, desc: '顯示白話提示，不扣血' },
-  heal: { name: '郎拉麵（大碗全加）', icon: '🍜', price: 40, desc: '回復 1 顆愛心' },
-  double: { name: '巨無霸布丁', icon: '🍮', price: 50, desc: '下次答對傷害 ×2' },
+  fifty: { name: '海獺師父的指點', icon: '🦦', price: 120, desc: '刪掉 2 個錯誤選項' },
+  hint: { name: '小八的考前筆記', icon: '📓', price: 80, desc: '顯示白話提示，不扣血' },
+  heal: { name: '郎拉麵（大碗全加）', icon: '🍜', price: 150, desc: '回復 1 顆愛心' },
+  double: { name: '巨無霸布丁', icon: '🍮', price: 180, desc: '下次答對傷害 ×2' },
 }
 
 export const WEAPON_INFO: Record<WeaponId, { name: string; icon: string; price: number; desc: string; color: string }> = {
