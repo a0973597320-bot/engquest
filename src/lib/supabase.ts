@@ -1,11 +1,320 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Save } from '../types'
+import { getRankTitle, totalStars } from '../utils/storage'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
 export const supabaseEnabled = !!(url && key)
 export const supabase: SupabaseClient | null = supabaseEnabled ? createClient(url!, key!) : null
+
+// ============================================================
+// 6-Char Sync Code & Friends List (per profileId, localStorage)
+// ============================================================
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // excludes confusing 0/O/1/I
+
+export function normalizeSyncCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
+}
+
+export function generateSyncCode(): string {
+  let out = ''
+  for (let i = 0; i < 6; i++) {
+    out += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]
+  }
+  return out
+}
+
+function syncCodeKey(profileId: string) {
+  return `engquest_sync_code_${profileId}`
+}
+
+function friendsKey(profileId: string) {
+  return `engquest_friends_${profileId}`
+}
+
+function lastSyncKey(profileId: string) {
+  return `engquest_last_sync_${profileId}`
+}
+
+export function getOrCreateSyncCode(profileId: string): string {
+  try {
+    const existing = localStorage.getItem(syncCodeKey(profileId))
+    if (existing && normalizeSyncCode(existing).length === 6) {
+      return normalizeSyncCode(existing)
+    }
+    const fresh = generateSyncCode()
+    localStorage.setItem(syncCodeKey(profileId), fresh)
+    return fresh
+  } catch {
+    return generateSyncCode()
+  }
+}
+
+export function setProfileSyncCode(profileId: string, code: string) {
+  const norm = normalizeSyncCode(code)
+  if (norm.length !== 6) return
+  try {
+    localStorage.setItem(syncCodeKey(profileId), norm)
+  } catch {
+    /* ignore */
+  }
+}
+
+export function readLastSyncedAt(profileId: string): string | null {
+  try {
+    return localStorage.getItem(lastSyncKey(profileId))
+  } catch {
+    return null
+  }
+}
+
+export function writeLastSyncedAt(profileId: string, iso: string) {
+  try {
+    localStorage.setItem(lastSyncKey(profileId), iso)
+  } catch {
+    /* ignore */
+  }
+}
+
+export function getFriendCodes(profileId: string): string[] {
+  try {
+    const raw = localStorage.getItem(friendsKey(profileId))
+    if (!raw) return []
+    const arr = JSON.parse(raw)
+    if (!Array.isArray(arr)) return []
+    return [...new Set(arr.map((c) => normalizeSyncCode(String(c))).filter((c) => c.length === 6))]
+  } catch {
+    return []
+  }
+}
+
+export function saveFriendCodes(profileId: string, codes: string[]) {
+  const clean = [...new Set(codes.map(normalizeSyncCode).filter((c) => c.length === 6))]
+  try {
+    localStorage.setItem(friendsKey(profileId), JSON.stringify(clean))
+  } catch {
+    /* ignore */
+  }
+}
+
+export function addFriendCode(profileId: string, rawCode: string, ownCode: string): { ok: boolean; error?: string; codes: string[] } {
+  const code = normalizeSyncCode(rawCode)
+  const cur = getFriendCodes(profileId)
+  if (code.length !== 6) return { ok: false, error: '請輸入完整的 6 碼同步碼', codes: cur }
+  if (code === normalizeSyncCode(ownCode)) return { ok: false, error: '不能加入自己的同步碼喔！', codes: cur }
+  if (cur.includes(code)) return { ok: false, error: '這位朋友已經在好友清單裡囉！', codes: cur }
+  const next = [...cur, code]
+  saveFriendCodes(profileId, next)
+  return { ok: true, codes: next }
+}
+
+export function removeFriendCode(profileId: string, code: string): string[] {
+  const norm = normalizeSyncCode(code)
+  const next = getFriendCodes(profileId).filter((c) => c !== norm)
+  saveFriendCodes(profileId, next)
+  return next
+}
+
+// ============================================================
+// Cloud Save Bundle (player_saves) & Leaderboard (leaderboard_entries)
+// ============================================================
+
+export interface CloudSaveBundle {
+  save: Save
+  friends: string[]
+  room?: unknown
+  weeding?: unknown
+  lifestyleCompanions?: unknown
+}
+
+export interface LeaderboardEntryRow {
+  sync_code: string
+  nickname: string
+  avatar_character: string
+  title: string
+  total_stars: number
+  words_mastered: number
+  coins: number
+  updated_at?: string
+}
+
+function readJsonLocal(keyName: string): unknown {
+  try {
+    const raw = localStorage.getItem(keyName)
+    return raw ? JSON.parse(raw) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function writeJsonLocal(keyName: string, val: unknown) {
+  if (val === undefined || val === null) return
+  try {
+    localStorage.setItem(keyName, JSON.stringify(val))
+  } catch {
+    /* ignore */
+  }
+}
+
+export function buildCloudBundle(profileId: string, save: Save): CloudSaveBundle {
+  return {
+    save,
+    friends: getFriendCodes(profileId),
+    room: readJsonLocal(`engquest_room_${profileId}`),
+    weeding: readJsonLocal(`engquest_weeding_v2_${profileId}`),
+    lifestyleCompanions: readJsonLocal(`engquest_lifestyle_companions_${profileId}`),
+  }
+}
+
+export function restoreCloudLifestyleData(profileId: string, bundle: CloudSaveBundle) {
+  if (Array.isArray(bundle.friends)) saveFriendCodes(profileId, bundle.friends)
+  writeJsonLocal(`engquest_room_${profileId}`, bundle.room)
+  writeJsonLocal(`engquest_weeding_v2_${profileId}`, bundle.weeding)
+  writeJsonLocal(`engquest_lifestyle_companions_${profileId}`, bundle.lifestyleCompanions)
+}
+
+/** Silently upserts player save + leaderboard entry using the 6-char sync_code. Never throws. */
+export async function upsertPlayerSave(
+  syncCode: string,
+  profileId: string,
+  save: Save,
+): Promise<{ ok: boolean; syncedAt?: string; error?: string }> {
+  if (!supabase) return { ok: false, error: '尚未設定雲端同步（純本地模式）' }
+  const code = normalizeSyncCode(syncCode)
+  if (code.length !== 6) return { ok: false, error: '同步碼格式無效' }
+
+  const nowIso = new Date().toISOString()
+  const nickname = save.profile?.nickname?.trim() || '除草新人'
+  const avatarCharacter = save.activeCharacter ?? save.profile?.avatar ?? 'chiikawa'
+  const wordsMastered = Object.keys(save.unlocked).length
+  const stars = totalStars(save)
+  const rank = getRankTitle(wordsMastered)
+  const bundle = buildCloudBundle(profileId, save)
+
+  try {
+    const { error: saveErr } = await supabase
+      .from('player_saves')
+      .upsert(
+        {
+          sync_code: code,
+          nickname,
+          save_data: bundle,
+          updated_at: nowIso,
+        },
+        { onConflict: 'sync_code' },
+      )
+    if (saveErr) return { ok: false, error: saveErr.message }
+
+    // Upsert leaderboard entry in parallel / right after
+    await supabase
+      .from('leaderboard_entries')
+      .upsert(
+        {
+          sync_code: code,
+          nickname,
+          avatar_character: avatarCharacter,
+          title: rank.title,
+          total_stars: stars,
+          words_mastered: wordsMastered,
+          coins: save.coins,
+          updated_at: nowIso,
+        },
+        { onConflict: 'sync_code' },
+      )
+
+    writeLastSyncedAt(profileId, nowIso)
+    return { ok: true, syncedAt: nowIso }
+  } catch (e) {
+    return { ok: false, error: (e as Error)?.message || '網路異常，已保存於本機' }
+  }
+}
+
+/** Fetches a save bundle from player_saves by 6-char sync_code. */
+export async function fetchPlayerSaveByCode(
+  rawCode: string,
+): Promise<{ ok: boolean; bundle?: CloudSaveBundle; nickname?: string; updatedAt?: string; error?: string }> {
+  if (!supabase) return { ok: false, error: '尚未設定 Supabase 雲端同步' }
+  const code = normalizeSyncCode(rawCode)
+  if (code.length !== 6) return { ok: false, error: '請輸入正確的 6 碼同步碼' }
+
+  try {
+    const { data, error } = await supabase
+      .from('player_saves')
+      .select('sync_code, nickname, save_data, updated_at')
+      .eq('sync_code', code)
+      .maybeSingle()
+
+    if (error) return { ok: false, error: error.message }
+    if (!data || !data.save_data) return { ok: false, error: `找不到同步碼「${code}」的雲端存檔` }
+
+    const raw = data.save_data as Partial<CloudSaveBundle> & Partial<Save>
+    let bundle: CloudSaveBundle
+    if (raw.save && typeof raw.save === 'object') {
+      bundle = {
+        save: raw.save as Save,
+        friends: Array.isArray(raw.friends) ? raw.friends : [],
+        room: raw.room,
+        weeding: raw.weeding,
+        lifestyleCompanions: raw.lifestyleCompanions,
+      }
+    } else if (typeof raw.coins === 'number' && typeof raw.unlocked === 'object') {
+      bundle = { save: raw as Save, friends: [] }
+    } else {
+      return { ok: false, error: '雲端存檔格式無法辨識' }
+    }
+
+    return {
+      ok: true,
+      bundle,
+      nickname: data.nickname || bundle.save.profile?.nickname || '除草新人',
+      updatedAt: data.updated_at,
+    }
+  } catch (e) {
+    return { ok: false, error: (e as Error)?.message || '連線失敗，請稍後再試' }
+  }
+}
+
+/** Fetches leaderboard entries for self + friends by sync codes, ordered by total_stars & words_mastered. */
+export async function fetchFriendsLeaderboard(codes: string[]): Promise<{ ok: boolean; rows: LeaderboardEntryRow[]; error?: string }> {
+  if (!supabase) return { ok: false, rows: [], error: 'offline' }
+  const clean = [...new Set(codes.map(normalizeSyncCode).filter((c) => c.length === 6))]
+  if (!clean.length) return { ok: true, rows: [] }
+  try {
+    const { data, error } = await supabase
+      .from('leaderboard_entries')
+      .select('*')
+      .in('sync_code', clean)
+      .order('total_stars', { ascending: false })
+      .order('words_mastered', { ascending: false })
+    if (error) return { ok: false, rows: [], error: error.message }
+    return { ok: true, rows: (data as LeaderboardEntryRow[]) || [] }
+  } catch (e) {
+    return { ok: false, rows: [], error: (e as Error)?.message || '網路異常' }
+  }
+}
+
+/** Fetches top 50 global leaderboard entries ordered by total_stars & words_mastered. */
+export async function fetchGlobalLeaderboard(limit = 50): Promise<{ ok: boolean; rows: LeaderboardEntryRow[]; error?: string }> {
+  if (!supabase) return { ok: false, rows: [], error: 'offline' }
+  try {
+    const { data, error } = await supabase
+      .from('leaderboard_entries')
+      .select('*')
+      .order('total_stars', { ascending: false })
+      .order('words_mastered', { ascending: false })
+      .limit(limit)
+    if (error) return { ok: false, rows: [], error: error.message }
+    return { ok: true, rows: (data as LeaderboardEntryRow[]) || [] }
+  } catch (e) {
+    return { ok: false, rows: [], error: (e as Error)?.message || '網路異常' }
+  }
+}
+
+// ============================================================
+// Legacy Supabase Auth helpers (preserved for backward compatibility)
+// ============================================================
 
 export async function pullProgress(userId: string): Promise<Save | null> {
   if (!supabase) return null

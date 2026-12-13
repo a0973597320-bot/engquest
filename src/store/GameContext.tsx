@@ -3,7 +3,19 @@ import type { CharacterId, HeroId, ItemKey, Mode, Question, Save, Settings, Voca
 import { buildContent, type Content } from '../data'
 import { getCharacter, STARTER_CHARACTERS } from '../data/characters'
 import { defaultSave, loadSave, normalizeSave, todayStr, totalStars, writeSave } from '../utils/storage'
-import { pullProgress, pushLeaderboard, pushProgress } from '../lib/supabase'
+import {
+  fetchPlayerSaveByCode,
+  getOrCreateSyncCode,
+  normalizeSyncCode,
+  pullProgress,
+  pushLeaderboard,
+  pushProgress,
+  readLastSyncedAt,
+  restoreCloudLifestyleData,
+  setProfileSyncCode,
+  supabaseEnabled,
+  upsertPlayerSave,
+} from '../lib/supabase'
 import { sfx } from '../utils/sfx'
 import { bgm } from '../utils/bgm'
 import { setSpeechEnabled, setSpeechRate } from '../utils/speech'
@@ -27,7 +39,11 @@ interface Ctx {
   content: Content
   profileId: string
   cloudUserId: string | null
+  syncCode: string
+  lastSyncedAt: string | null
   syncState: 'local' | 'syncing' | 'synced' | 'error'
+  uploadCloudSave: () => Promise<{ ok: boolean; error?: string }>
+  loadCloudSaveByCode: (code: string) => Promise<{ ok: boolean; nickname?: string; error?: string }>
   update: (fn: (s: Save) => Save) => void
   addCoins: (n: number) => void
   spendCoins: (n: number) => boolean
@@ -65,19 +81,31 @@ export function GameProvider({ profileId, cloudUserId, onLogout, children }: { p
   // Lazy init: reads ONLY this profile's slot. Provider is re-keyed by profileId so state is fully reset on switch.
   const [save, setSave] = useState<Save>(() => loadSave(profileId))
   const saveRef = useRef(save)
-  const [syncState, setSyncState] = useState<Ctx['syncState']>(cloudUserId ? 'syncing' : 'local')
+  const [syncCode, setSyncCode] = useState<string>(() => getOrCreateSyncCode(profileId))
+  const syncCodeRef = useRef(syncCode)
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => readLastSyncedAt(profileId))
+  const [syncState, setSyncState] = useState<Ctx['syncState']>(cloudUserId ? 'syncing' : supabaseEnabled ? 'synced' : 'local')
   const ready = useRef(!cloudUserId)
   const pushTimer = useRef<number | undefined>(undefined)
 
   const schedulePush = useCallback(() => {
-    if (!cloudUserId || !ready.current) return
+    if (!supabaseEnabled && !cloudUserId) return
     window.clearTimeout(pushTimer.current)
     pushTimer.current = window.setTimeout(async () => {
+      if (!saveRef.current.profile) return
       setSyncState('syncing')
-      const ok = await pushProgress(cloudUserId, saveRef.current)
+      let ok = true
+      if (cloudUserId && ready.current) {
+        ok = await pushProgress(cloudUserId, saveRef.current)
+      }
+      if (supabaseEnabled) {
+        const res = await upsertPlayerSave(syncCodeRef.current, profileId, saveRef.current)
+        if (res.ok && res.syncedAt) setLastSyncedAt(res.syncedAt)
+        ok = ok && res.ok
+      }
       setSyncState(ok ? 'synced' : 'error')
-    }, 1500)
-  }, [cloudUserId])
+    }, 1800)
+  }, [cloudUserId, profileId])
 
   const update = useCallback(
     (fn: (s: Save) => Save) => {
@@ -285,17 +313,60 @@ export function GameProvider({ profileId, cloudUserId, onLogout, children }: { p
   }
   const syncLeaderboard = () => {
     if (cloudUserId) void pushLeaderboard(cloudUserId, saveRef.current)
+    if (supabaseEnabled && saveRef.current.profile) {
+      void upsertPlayerSave(syncCodeRef.current, profileId, saveRef.current).then((res) => {
+        if (res.ok && res.syncedAt) setLastSyncedAt(res.syncedAt)
+      })
+    }
+  }
+  const uploadCloudSave = async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!supabaseEnabled) return { ok: false, error: '尚未設定雲端同步環境變數（純本地模式）' }
+    setSyncState('syncing')
+    const res = await upsertPlayerSave(syncCodeRef.current, profileId, saveRef.current)
+    if (res.ok && res.syncedAt) {
+      setLastSyncedAt(res.syncedAt)
+      setSyncState('synced')
+      return { ok: true }
+    }
+    setSyncState('error')
+    return { ok: false, error: res.error || '上傳失敗，請稍後再試' }
+  }
+  const loadCloudSaveByCode = async (rawCode: string): Promise<{ ok: boolean; nickname?: string; error?: string }> => {
+    const code = normalizeSyncCode(rawCode)
+    if (code.length !== 6) return { ok: false, error: '請輸入完整的 6 碼同步碼' }
+    if (!supabaseEnabled) return { ok: false, error: '尚未設定雲端同步環境變數' }
+    setSyncState('syncing')
+    const res = await fetchPlayerSaveByCode(code)
+    if (!res.ok || !res.bundle) {
+      setSyncState('error')
+      return { ok: false, error: res.error || '找不到該同步碼的存檔' }
+    }
+    const normalized = normalizeSave(res.bundle.save)
+    restoreCloudLifestyleData(profileId, res.bundle)
+    setProfileSyncCode(profileId, code)
+    syncCodeRef.current = code
+    setSyncCode(code)
+    saveRef.current = normalized
+    writeSave(profileId, normalized)
+    setSave(normalized)
+    if (res.updatedAt) setLastSyncedAt(res.updatedAt)
+    setSyncState('synced')
+    return { ok: true, nickname: res.nickname }
   }
   const forcePush = async () => {
-    if (!cloudUserId) return
-    setSyncState('syncing')
-    const ok = await pushProgress(cloudUserId, saveRef.current)
-    await pushLeaderboard(cloudUserId, saveRef.current)
-    setSyncState(ok ? 'synced' : 'error')
+    if (cloudUserId) {
+      setSyncState('syncing')
+      const ok = await pushProgress(cloudUserId, saveRef.current)
+      await pushLeaderboard(cloudUserId, saveRef.current)
+      setSyncState(ok ? 'synced' : 'error')
+      return
+    }
+    await uploadCloudSave()
   }
 
   const value: Ctx = {
-    save, content, profileId, cloudUserId, syncState, update, addCoins, spendCoins, useItem, buyItem, buyWeapon, equipWeapon, setHero, selectCharacter, recruitCharacter, unlockWord, setStars,
+    save, content, profileId, cloudUserId, syncCode, lastSyncedAt, syncState, uploadCloudSave, loadCloudSaveByCode,
+    update, addCoins, spendCoins, useItem, buyItem, buyWeapon, equipWeapon, setHero, selectCharacter, recruitCharacter, unlockWord, setStars,
     recordMistake, recordRevengeCorrect, setMastered, touchStreak, setMode, setSettings, addCustom, replaceSave, resetProgress, syncLeaderboard, forcePush,
     logout: onLogout,
   }

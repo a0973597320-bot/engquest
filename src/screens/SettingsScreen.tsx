@@ -7,7 +7,7 @@ import AvatarBadge from '../components/AvatarBadge'
 import { CHARACTERS, getCharacter, STARTER_CHARACTERS } from '../data/characters'
 import { download } from '../engine/importer'
 import type { BgmTrack, Save } from '../types'
-import { supabaseEnabled } from '../lib/supabase'
+import { normalizeSyncCode, supabaseEnabled } from '../lib/supabase'
 import { getRankTitle } from '../utils/storage'
 import {
   getSpeechSnapshot,
@@ -27,8 +27,53 @@ export default function SettingsScreen() {
   const [log, setLog] = useState<{ ok: boolean; lines: string[] } | null>(null)
   const [resetStep, setResetStep] = useState<0 | 1>(0)
   const [speechSnap, setSpeechSnap] = useState<SpeechSnapshot>(() => getSpeechSnapshot())
+  const [copiedCode, setCopiedCode] = useState(false)
+  const [loadCodeInput, setLoadCodeInput] = useState('')
+  const [confirmLoadCode, setConfirmLoadCode] = useState<string | null>(null)
+  const [syncBusy, setSyncBusy] = useState(false)
+  const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   useEffect(() => subscribeSpeech(setSpeechSnap), [])
+
+  const copySyncCode = async () => {
+    sfx.click()
+    try {
+      await navigator.clipboard.writeText(g.syncCode)
+      setCopiedCode(true)
+      window.setTimeout(() => setCopiedCode(false), 1800)
+    } catch {
+      setSyncMsg({ ok: true, text: `你的 6 碼同步碼：${g.syncCode}` })
+    }
+  }
+
+  const handleManualUpload = async () => {
+    sfx.click()
+    setSyncBusy(true)
+    setSyncMsg(null)
+    const res = await g.uploadCloudSave()
+    setSyncBusy(false)
+    setSyncMsg(res.ok ? { ok: true, text: '✅ 已上傳至雲端並更新排行榜！' } : { ok: false, text: `⚠️ ${res.error}` })
+  }
+
+  const handleConfirmLoad = async () => {
+    if (!confirmLoadCode) return
+    sfx.click()
+    setSyncBusy(true)
+    setSyncMsg(null)
+    const res = await g.loadCloudSaveByCode(confirmLoadCode)
+    setSyncBusy(false)
+    setConfirmLoadCode(null)
+    if (res.ok) {
+      setLoadCodeInput('')
+      setSyncMsg({ ok: true, text: `✅ 已成功載入「${res.nickname}」的雲端存檔，並綁定此裝置！` })
+    } else {
+      setSyncMsg({ ok: false, text: `❌ ${res.error}` })
+    }
+  }
+
+  const formattedLastSync = g.lastSyncedAt
+    ? new Date(g.lastSyncedAt).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    : '尚未同步'
 
   const st = save.settings
   const bgmOn = st.bgm ?? true
@@ -269,19 +314,108 @@ export default function SettingsScreen() {
           <span className="rounded-lg bg-amber-400 px-2.5 py-1 text-xs font-black text-black">開啟名單</span>
         </button>
 
-        <div className="rounded-xl bg-black/25 p-3 text-xs">
-          {g.cloudUserId ? (
+        {/* 跨裝置雲端存檔（6 碼同步碼） */}
+        <div className="space-y-2.5 rounded-xl bg-black/25 p-3 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[11px] font-bold text-slate-400">☁️ 我的 6 碼同步碼</div>
+              <div className="mt-0.5 font-mono text-xl font-black tracking-[0.22em] text-amber-300">
+                {g.syncCode}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void copySyncCode()}
+              className="min-h-[38px] rounded-xl border border-amber-300/60 bg-amber-400/20 px-3 py-1.5 text-xs font-black text-amber-200 active:scale-95"
+            >
+              {copiedCode ? '已複製 ✓' : '📋 複製同步碼'}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <span>
+              狀態：
+              <b className="text-slate-200">
+                {!supabaseEnabled
+                  ? '純本地模式'
+                  : { local: '本機', syncing: '同步中…', synced: '✅ 已同步', error: '⚠️ 連線異常' }[g.syncState]}
+              </b>
+            </span>
+            <span>最後同步：{formattedLastSync}</span>
+          </div>
+
+          {supabaseEnabled ? (
             <>
-              <p className="text-slate-200">
-                ☁️ 雲端帳號已登入，狀態：<b>{{ local: '本機', syncing: '同步中…', synced: '✅ 已同步', error: '⚠️ 同步失敗' }[g.syncState]}</b>
-              </p>
-              <button className={`${btn} mt-2 w-full bg-sky-500/25 text-sky-200`} onClick={() => void g.forcePush()}>
-                立即上傳同步
+              <button
+                type="button"
+                disabled={syncBusy}
+                onClick={() => void handleManualUpload()}
+                className="btn-3d btn-sky w-full !rounded-xl py-2.5 text-xs disabled:opacity-50"
+              >
+                {syncBusy ? '同步中…' : '☁️ 立即上傳雲端'}
               </button>
+
+              <div className="space-y-1.5 border-t border-white/10 pt-2.5">
+                <div className="text-[11px] font-bold text-slate-300">📥 輸入其他裝置的 6 碼同步碼載入存檔</div>
+                <div className="flex gap-2">
+                  <input
+                    value={loadCodeInput}
+                    maxLength={6}
+                    onChange={(e) => {
+                      setLoadCodeInput(normalizeSyncCode(e.target.value))
+                      setConfirmLoadCode(null)
+                    }}
+                    placeholder="例如：CH7K8P"
+                    className="flex-1 rounded-xl border border-white/15 bg-panel px-3 py-2 font-mono text-sm font-black tracking-widest text-ink uppercase outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={syncBusy || loadCodeInput.length !== 6}
+                    onClick={() => {
+                      sfx.click()
+                      setConfirmLoadCode(loadCodeInput)
+                    }}
+                    className="rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-black text-black disabled:opacity-40"
+                  >
+                    載入
+                  </button>
+                </div>
+
+                {confirmLoadCode && (
+                  <div className="rounded-xl border border-amber-300/60 bg-amber-400/15 p-2.5 text-xs">
+                    <p className="font-bold text-ink">
+                      確定要載入同步碼 <b className="font-mono">{confirmLoadCode}</b> 的雲端存檔嗎？這會覆蓋目前本機進度並綁定此同步碼。
+                    </p>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmLoadCode(null)}
+                        className="rounded-lg bg-white/15 py-1.5 font-bold"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        disabled={syncBusy}
+                        onClick={() => void handleConfirmLoad()}
+                        className="rounded-lg bg-emerald-500 py-1.5 font-black text-black"
+                      >
+                        確定覆蓋載入
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </>
           ) : (
-            <p className="text-slate-300">
-              目前為本機存檔{supabaseEnabled ? '（切換角色後可用 Email 登入雲端）' : '（未設定 Supabase，僅本機）'}。槽位：<code>engquest_save_{g.profileId}</code>
+            <p className="text-[11px] text-slate-400">
+              目前為純本地離線模式（設定 Supabase 環境變數後即可自動啟用跨裝置同步與好友排行榜）。
+            </p>
+          )}
+
+          {syncMsg && (
+            <p className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${syncMsg.ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}`}>
+              {syncMsg.text}
             </p>
           )}
         </div>
