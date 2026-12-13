@@ -1,4 +1,5 @@
-import type { ProfileMeta, Save } from '../types'
+import type { CharacterId, ProfileMeta, Save } from '../types'
+import { CHARACTERS, STARTER_CHARACTERS, isCharacterId } from '../data/characters'
 
 const PROFILES_KEY = 'engquest_profiles'
 const ACTIVE_KEY = 'engquest_active'
@@ -11,17 +12,12 @@ export interface AvatarDef {
   crop?: boolean
 }
 
-export const AVATARS: AvatarDef[] = [
-  { id: 'chiikawa', img: '/assets/characters/chiikawa.png', name: '吉伊卡哇' },
-  { id: 'usagi', img: '/assets/characters/usagi.png', name: '烏薩奇' },
-  { id: 'hachiware', img: '/assets/characters/hachiware_charge.png', name: '小八', crop: true },
-  { id: 'chiikawa_nervous', img: '/assets/characters/chiikawa_nervous.png', name: '發抖吉伊', crop: true },
-  { id: 'rakko', img: '/assets/characters/rakko.png', name: '海獺師父' },
-  { id: 'kurimanju', img: '/assets/characters/kurimanju.png', name: '栗子饅頭' },
-  { id: 'furuhonya', img: '/assets/characters/furuhonya.png', name: '古本屋' },
-  { id: 'shisa', img: '/assets/characters/shisa.png', name: '風獅爺' },
-  { id: 'momonga', img: '/assets/scenes/momonga_night.png', name: '飛鼠', crop: true },
-]
+export const AVATARS: AvatarDef[] = CHARACTERS.map((c) => ({
+  id: c.id,
+  img: c.img,
+  name: c.name,
+  crop: c.crop,
+}))
 
 /** Map any legacy RPG avatar id safely to Chiikawa. */
 export function resolveAvatar(id: string | undefined): AvatarDef {
@@ -35,6 +31,8 @@ export function defaultSave(): Save {
     weapons: ['wood'],
     equippedWeapon: 'wood',
     hero: 'chiikawa',
+    unlockedCharacters: [...STARTER_CHARACTERS],
+    activeCharacter: 'chiikawa',
     streak: { count: 0, last: '' }, stars: {}, unlocked: {}, mistakes: {},
     custom: { vocab: [], chapters: [] },
     settings: {
@@ -54,23 +52,47 @@ export function defaultSave(): Save {
   }
 }
 
-export function loadSave(profileId: string): Save {
+/** Migrate legacy saves safely: auto-unlock starters + any previously selected avatar character. */
+export function normalizeSave(parsed: Partial<Save>): Save {
   const def = defaultSave()
+  const unlockedSet = new Set<CharacterId>(STARTER_CHARACTERS)
+  if (Array.isArray(parsed.unlockedCharacters)) {
+    for (const c of parsed.unlockedCharacters) {
+      if (isCharacterId(c)) unlockedSet.add(c)
+    }
+  }
+  const legacyAvatar = parsed.profile?.avatar
+  if (isCharacterId(legacyAvatar)) unlockedSet.add(legacyAvatar)
+
+  let active: CharacterId = 'chiikawa'
+  if (isCharacterId(parsed.activeCharacter)) {
+    active = parsed.activeCharacter
+    unlockedSet.add(active)
+  } else if (isCharacterId(legacyAvatar)) {
+    active = legacyAvatar
+  } else if (parsed.hero === 'usagi') {
+    active = 'usagi'
+  }
+
+  return {
+    ...def,
+    ...parsed,
+    items: { ...def.items, ...(parsed.items || {}) },
+    settings: { ...def.settings, ...(parsed.settings || {}) },
+    unlockedCharacters: [...unlockedSet],
+    activeCharacter: active,
+    profile: parsed.profile ? { ...parsed.profile, avatar: active } : null,
+  }
+}
+
+export function loadSave(profileId: string): Save {
   try {
     const raw = localStorage.getItem(saveKey(profileId))
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<Save>
-      return {
-        ...def,
-        ...parsed,
-        items: { ...def.items, ...(parsed.items || {}) },
-        settings: { ...def.settings, ...(parsed.settings || {}) },
-      }
-    }
+    if (raw) return normalizeSave(JSON.parse(raw) as Partial<Save>)
   } catch {
     /* ignore */
   }
-  return def
+  return defaultSave()
 }
 
 export function writeSave(profileId: string, s: Save) {

@@ -9,6 +9,8 @@ import LeaderboardModal from './LeaderboardModal'
 import { getBossImage } from '../components/BattleFx'
 import AvatarBadge from '../components/AvatarBadge'
 import WeaponSvg from '../components/WeaponSvg'
+import PartnerDrawer from '../components/PartnerDrawer'
+import { CHARACTERS, getCharacter, STARTER_CHARACTERS } from '../data/characters'
 import MomongaEventModal from '../components/MomongaEventModal'
 import FoodSpringModal, { rollFoodSpring, type SpringEvent } from '../components/FoodSpringModal'
 import type { BattleConfig } from './BattleScreen'
@@ -41,6 +43,7 @@ export default function MapScreen({ onStart, battleReturnSeq = 0 }: { onStart: (
   const { save, content, profileId } = g
   const [codexTab, setCodexTab] = useState<'words' | 'certs' | null>(null)
   const [lb, setLb] = useState(false)
+  const [showPartners, setShowPartners] = useState(false)
   const [showMomonga, setShowMomonga] = useState(false)
   const [springEvent, setSpringEvent] = useState<SpringEvent | null>(null)
   const springKey = `engquest_food_spring_${profileId}`
@@ -51,6 +54,8 @@ export default function MapScreen({ onStart, battleReturnSeq = 0 }: { onStart: (
   const unlocked = vocab.filter((v) => save.unlocked[v.id]).length
   const totalUnlocked = Object.keys(save.unlocked).length
   const rank = getRankTitle(totalUnlocked)
+  const activeChar = getCharacter(save.activeCharacter ?? save.profile?.avatar)
+  const unlockedCharCount = (save.unlockedCharacters ?? STARTER_CHARACTERS).length
 
   // Momonga surprise event: guaranteed once on first visit after update, or 30% chance (5 min cooldown) on returning from battle
   useEffect(() => {
@@ -99,7 +104,9 @@ export default function MapScreen({ onStart, battleReturnSeq = 0 }: { onStart: (
       <div className="scroll-y h-full pb-4">
         <div className="sticky top-0 z-10 space-y-2 border-b border-white/10 bg-ink/90 px-3 pb-3 pt-3 backdrop-blur">
           <div className="flex items-center gap-2">
-            <AvatarBadge id={save.profile?.avatar} size={44} />
+            <button onClick={() => { sfx.click(); setShowPartners(true) }} aria-label="切換或招募夥伴" className="active:scale-95">
+              <AvatarBadge id={activeChar.id} size={44} />
+            </button>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <span className="truncate font-black">{save.profile?.nickname}</span>
@@ -140,23 +147,22 @@ export default function MapScreen({ onStart, battleReturnSeq = 0 }: { onStart: (
             <button onClick={() => switchMode('noob')} className={`rounded-lg py-2 text-xs font-black ${mode === 'noob' ? 'bg-emerald-500 text-black' : 'text-slate-300'}`}>🌿 日常討伐篇</button>
             <button onClick={() => switchMode('toeic')} className={`rounded-lg py-2 text-xs font-black ${mode === 'toeic' ? 'bg-sky-400 text-black' : 'text-slate-300'}`}>📋 除草檢定＆特級委託</button>
           </div>
-          <div className="flex items-center justify-between rounded-xl border border-pink-300/25 bg-panel2/80 px-2.5 py-1.5 text-xs">
-            <span className="font-bold text-pink-200">🐾 出戰小可愛</span>
-            <div className="flex gap-1.5">
-              <button
-                onClick={() => g.setHero('chiikawa')}
-                className={`flex items-center gap-1 rounded-lg px-2.5 py-1 font-bold ${(save.hero ?? 'chiikawa') === 'chiikawa' ? 'bg-pink-400 text-black' : 'bg-white/10 text-slate-300'}`}
-              >
-                <img src="/assets/characters/chiikawa.png" alt="吉伊" className="h-5 w-5 object-contain" /> 吉伊卡哇
-              </button>
-              <button
-                onClick={() => g.setHero('usagi')}
-                className={`flex items-center gap-1 rounded-lg px-2.5 py-1 font-bold ${save.hero === 'usagi' ? 'bg-amber-300 text-black' : 'bg-white/10 text-slate-300'}`}
-              >
-                <img src="/assets/characters/usagi.png" alt="烏薩奇" className="h-5 w-5 object-contain" /> 烏薩奇
-              </button>
+          <button
+            onClick={() => { sfx.click(); setShowPartners(true) }}
+            className="flex w-full items-center justify-between gap-2 rounded-xl border border-pink-300/35 bg-panel2/80 px-2.5 py-2 text-left text-xs active:scale-[.98]"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <AvatarBadge id={activeChar.id} size={32} />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 font-black text-pink-200">
+                  <span>出戰小可愛：{activeChar.name}</span>
+                  <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[10px] text-amber-200">{activeChar.shortBadge}</span>
+                </div>
+                <div className="truncate text-[10px] text-slate-400">已招募夥伴 {unlockedCharCount}/{CHARACTERS.length}・點擊切換或招募新夥伴</div>
+              </div>
             </div>
-          </div>
+            <span className="shrink-0 rounded-lg bg-pink-400 px-2.5 py-1 text-[11px] font-black text-black">切換／招募</span>
+          </button>
         </div>
 
         <div className="space-y-3.5 p-3">
@@ -257,6 +263,7 @@ export default function MapScreen({ onStart, battleReturnSeq = 0 }: { onStart: (
 
       {codexTab && <CodexModal initialTab={codexTab} onClose={() => setCodexTab(null)} />}
       {lb && <LeaderboardModal onClose={() => setLb(false)} />}
+      {showPartners && <PartnerDrawer onClose={() => setShowPartners(false)} />}
       {showMomonga && <MomongaEventModal onClose={() => setShowMomonga(false)} />}
       {springEvent && <FoodSpringModal event={springEvent} onClose={() => setSpringEvent(null)} />}
     </div>

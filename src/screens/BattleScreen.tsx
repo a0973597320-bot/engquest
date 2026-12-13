@@ -2,6 +2,7 @@
 import { X } from 'lucide-react'
 import type { Chapter, ItemKey, Question, StageNo } from '../types'
 import { useGame, ITEM_INFO, WEAPON_INFO } from '../store/GameContext'
+import { getCharacter } from '../data/characters'
 import { VTYPES, buildBossDeck, buildVocabQuestion, fullSentence, isCorrect, shuffle } from '../engine/questions'
 import QuestionView from '../components/QuestionView'
 import { Celebrate, ComboBadge, HachiwareCutIn, Hearts, HeroView, MonsterView, comboTier, getBossImage, type FxItem } from '../components/BattleFx'
@@ -28,11 +29,12 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
   const stage = config.type === 'stage' ? config.stage : 0
   const isBoss = config.type === 'stage' && (stage === 3 || stage === 5)
   const isBig = stage === 5
-  const maxHearts = isBig ? 4 : 3
+  const activeCharId = save.activeCharacter ?? (save.hero === 'usagi' ? 'usagi' : 'chiikawa')
+  const activeChar = getCharacter(activeCharId)
+  const maxHearts = (isBig ? 4 : 3) + (activeCharId === 'kurimanju' ? 1 : 0)
   const bossMax = isBig ? 160 : 100
   const mode = chapter?.mode ?? save.mode
   const modePool = useMemo(() => content.vocab.filter((v) => v.mode === mode), [content, mode])
-  const hero = save.hero ?? 'chiikawa'
   const weapon = save.equippedWeapon ?? 'wood'
 
   const words = useMemo(() => {
@@ -78,6 +80,12 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
   const [heroHurtKey, setHeroHurtKey] = useState(0)
   const [wrongFlash, setWrongFlash] = useState(false)
   const [cutIn, setCutIn] = useState<{ key: number; label: string } | null>(null)
+  const [heroBubble, setHeroBubble] = useState<string | null>(null)
+  const [freeHintLeft, setFreeHintLeft] = useState(activeCharId === 'hachiware' ? 1 : 0)
+  const [momongaDodgeLeft, setMomongaDodgeLeft] = useState(activeCharId === 'momonga' ? 1 : 0)
+  const [bonusSummary, setBonusSummary] = useState<string | null>(null)
+  const coinsRef = useRef(0)
+  const bubbleTimer = useRef<number | undefined>(undefined)
   const [items, setItems] = useState<FxItem[]>([])
   const [shake, setShake] = useState('')
   const [hurt, setHurt] = useState(0)
@@ -106,6 +114,11 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
     const key = Date.now()
     setCutIn({ key, label })
     window.setTimeout(() => setCutIn((cur) => (cur?.key === key ? null : cur)), 1300)
+  }
+  const sayBubble = (text: string, ms = 1800) => {
+    window.clearTimeout(bubbleTimer.current)
+    setHeroBubble(text)
+    bubbleTimer.current = window.setTimeout(() => setHeroBubble(null), ms)
   }
 
   const bossImgNormal = chapter && isBoss ? getBossImage(stage, chapter.index, false) : undefined
@@ -185,9 +198,19 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
     if (!q || picked !== null || phase !== 'fight') return
     initSpeech()
     const ok = isCorrect(q, p)
+    const revenge = config.type === 'revenge'
+
+    // Momonga passive: first wrong answer in battle -> tantrum, 0 HP lost, retry same question!
+    if (!ok && activeCharId === 'momonga' && momongaDodgeLeft > 0) {
+      setMomongaDodgeLeft(0)
+      sfx.heal()
+      sayBubble(activeChar.quotes.passive, 2200)
+      spawn('pop', '快誇我可愛ッ！重答！')
+      return
+    }
+
     setPicked(p)
     setLastCorrect(ok)
-    const revenge = config.type === 'revenge'
     if (ok) {
       const nc = combo + 1
       setCombo(nc)
@@ -198,36 +221,62 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
       setHeroAtkKey((k) => k + 1)
       window.setTimeout(() => setHeroAtkKey(0), 540)
       const crit = nc >= 3
+      const usagiPassiveCrit = activeCharId === 'usagi' && Math.random() < 0.25
+      const isCritHit = crit || usagiPassiveCrit
+
       if (nc === 5) {
         triggerCutIn('🔥 幹勁全開!! 衝啊!!')
         sfx.playVoice('hachiware_cutin')
-      } else if (hero === 'usagi') {
-        sfx.playVoice(crit ? 'usagi_crit' : 'usagi_ok')
-      } else {
+        sayBubble(activeChar.quotes.attack[0])
+      } else if (activeCharId === 'usagi') {
+        sfx.playVoice(isCritHit ? 'usagi_crit' : 'usagi_ok')
+        sayBubble(usagiPassiveCrit ? activeChar.quotes.passive : activeChar.quotes.attack[nc % activeChar.quotes.attack.length])
+      } else if (activeCharId === 'chiikawa') {
         sfx.playVoice('chiikawa_ok')
+        if (nc % 2 === 1 || crit) sayBubble(activeChar.quotes.attack[nc % activeChar.quotes.attack.length])
+      } else if (crit || nc === 1) {
+        sayBubble(activeChar.quotes.attack[nc % activeChar.quotes.attack.length])
       }
-      const mult = doubleOn ? 2 : 1
+
+      const itemMult = doubleOn ? 2 : 1
+      const usagiMult = usagiPassiveCrit ? 2 : 1
+      const momongaMult = activeCharId === 'momonga' && nc >= 3 ? 1.15 : 1
+      const rakkoMult = activeCharId === 'rakko' && isBoss ? 1.25 : 1
+      const totalMult = itemMult * usagiMult * momongaMult * rakkoMult
       setDoubleOn(false)
       setSlashKey((k) => k + 1)
       setHitKey((k) => k + 1)
       setMonHitVisual(true)
       sfx.hit(nc)
-      if (crit) sfx.crit()
+      if (isCritHit) sfx.crit()
+
+      // Furuhonya passive: +3 bonus coins on newly learned or unmastered vocab
+      const isNewOrWeak =
+        (q.wordId && !save.unlocked[q.wordId]) ||
+        (!!save.mistakes[q.id] && !save.mistakes[q.id].mastered)
+      if (activeCharId === 'furuhonya' && isNewOrWeak) {
+        gain(3)
+        sayBubble(activeChar.quotes.passive, 2000)
+      }
+
       if (q.wordId && !isBoss && !revenge) g.unlockWord(q.wordId)
       if (revenge) g.recordRevengeCorrect(q)
       const coinMult = revenge ? 2 : 1
       if (isBoss) {
         window.setTimeout(() => setMonHitVisual(false), 550)
-        const dmg = (15 + 3 * (nc - 1)) * mult
+        const dmg = Math.round((15 + 3 * (nc - 1)) * totalMult)
         const nhp = Math.max(0, bossHp - dmg)
         setBossHp(nhp)
         setTotalDmg((t) => t + Math.min(dmg, bossHp))
-        spawn('dmg', String(dmg), crit)
-        if (crit) {
-          spawn('pop', '✨ 漂亮一擊!!')
+        spawn('dmg', String(dmg), isCritHit)
+        if (usagiPassiveCrit) {
+          spawn('pop', 'ヤハ！暴擊！')
+          doShake('shake')
+        } else if (crit) {
+          spawn('pop', activeCharId === 'rakko' ? '看準破綻，斬！' : '✨ 漂亮一擊!!')
           doShake('shake')
         }
-        const c = (3 + (crit ? 2 : 0)) * coinMult
+        const c = (3 + (isCritHit ? 2 : 0)) * coinMult
         gain(c)
         if (nhp === 0) {
           setDead(true)
@@ -247,16 +296,18 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
           window.setTimeout(() => setRageMsg(''), 2500)
         }
       } else {
-        // minion: 1 correct answer = 1 kill (flash > < hit face briefly, then @ @ bubble escape!)
-        const dmg = (20 + nc * 3) * mult
+        const dmg = Math.round((20 + nc * 3) * totalMult)
         setTotalDmg((t) => t + dmg)
-        spawn('dmg', String(dmg), crit)
-        const c = (5 + (crit ? 3 + Math.min(nc, 10) : 0)) * coinMult
+        spawn('dmg', String(dmg), isCritHit)
+        const c = (5 + (isCritHit ? 3 + Math.min(nc, 10) : 0)) * coinMult
         gain(c)
         spawn('coin', String(c))
         sfx.kill(nc)
         window.setTimeout(() => sfx.coin(), 150)
-        if (crit) {
+        if (usagiPassiveCrit) {
+          spawn('pop', 'ヤハ！暴擊！')
+          doShake('shake')
+        } else if (crit) {
           spawn('pop', '超・大討伐!!')
           doShake('shake')
         }
@@ -269,21 +320,30 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
     } else {
       setCombo(0)
       if (combo > 0) setBroken((b) => b + 1)
-      setHearts((h) => Math.max(0, h - 1))
-      setHeartBreak((k) => k + 1)
-      setHurt((k) => k + 1)
-      setHeroAtkKey(0)
-      setHeroHurtKey((k) => k + 1)
-      setWrongFlash(true)
-      window.setTimeout(() => setHeroHurtKey(0), 580)
-      doShake('shake-x')
-      sfx.hurt()
-      sfx.playVoice(hero === 'usagi' ? 'usagi_fail' : 'chiikawa_fail')
-      if (save.settings.vibrate ?? true) {
-        try {
-          navigator.vibrate?.(80)
-        } catch {
-          /* ignore */
+      // Chiikawa passive: 30% chance to dodge heart loss
+      const chiikawaDodged = activeCharId === 'chiikawa' && Math.random() < 0.3
+      if (chiikawaDodged) {
+        sfx.heal()
+        sayBubble(activeChar.quotes.passive, 2200)
+        spawn('pop', 'わァ…躲開了！')
+      } else {
+        setHearts((h) => Math.max(0, h - 1))
+        setHeartBreak((k) => k + 1)
+        setHurt((k) => k + 1)
+        setHeroAtkKey(0)
+        setHeroHurtKey((k) => k + 1)
+        setWrongFlash(true)
+        window.setTimeout(() => setHeroHurtKey(0), 580)
+        doShake('shake-x')
+        sfx.hurt()
+        sfx.playVoice(activeCharId === 'usagi' ? 'usagi_fail' : 'chiikawa_fail')
+        sayBubble(activeChar.quotes.fail, 1800)
+        if (save.settings.vibrate ?? true) {
+          try {
+            navigator.vibrate?.(80)
+          } catch {
+            /* ignore */
+          }
         }
       }
       setWrongs((w) => [...w, { q, picked: p }])
@@ -293,6 +353,7 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
   }
 
   function gain(c: number) {
+    coinsRef.current += c
     setCoinsGained((x) => x + c)
     g.addCoins(c)
   }
@@ -357,7 +418,19 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
     setStars(st)
     if (win) {
       sfx.victory()
-      gain(config.type === 'revenge' ? 20 : 15 + st * 5)
+      const clearReward = config.type === 'revenge' ? 20 : 15 + st * 5
+      gain(clearReward)
+      if (activeCharId === 'usagi') {
+        const extra = Math.floor(Math.random() * 9)
+        if (extra > 0) {
+          gain(extra)
+          setBonusSummary(`🐰 烏薩奇「ヤハ！」過關額外撿到 +${extra} 報酬！`)
+        }
+      } else if (activeCharId === 'shisa') {
+        const extra = Math.max(1, Math.round(coinsRef.current * 0.25))
+        gain(extra)
+        setBonusSummary(`🦁 風獅爺「超級打工人」結算額外 +25%（+${extra} 報酬）！`)
+      }
       if (config.type === 'stage') g.setStars(config.chapterId, stage, st)
     } else {
       sfx.defeat()
@@ -386,7 +459,9 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
     if (k === 'heal') {
       if (hearts >= maxHearts || hearts <= 0) return
       g.useItem('heal')
-      setHearts(hearts + 1)
+      const healAmt = activeCharId === 'kurimanju' ? 2 : 1
+      setHearts(Math.min(maxHearts, hearts + healAmt))
+      if (activeCharId === 'kurimanju') sayBubble(activeChar.quotes.passive, 2000)
       sfx.heal()
       return
     }
@@ -411,6 +486,14 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
     }
   }
 
+  const useHachiwareFreeHint = () => {
+    if (!q || phase !== 'fight' || picked !== null || freeHintLeft <= 0 || hint) return
+    setFreeHintLeft(0)
+    setHint(q.hint || (q.skill === 'grammar' ? '看空格前後的字，想想哪個放進去最自然。' : q.skill === 'listening' ? '先抓關鍵字：人、事、時間、地點。' : '先看問題問什麼，再回文章找對應的句子。'))
+    sayBubble(activeChar.quotes.passive, 2200)
+    sfx.heal()
+  }
+
   // ---- render helpers ----
   const monsterEmoji = config.type === 'revenge' ? revengeMons[idx] : isBoss ? (isBig ? chapter!.big.emoji : chapter!.mini.emoji) : chapter!.monsters[idx % chapter!.monsters.length]
   const monsterLabel = isBoss ? (isBig ? chapter!.big.name : chapter!.mini.name) : isMonsterId(monsterEmoji) ? MONSTER_NAMES[monsterEmoji] : '擬態怪'
@@ -422,6 +505,8 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
     return (
       <ResultView
         won={!!won} stars={stars} coins={coinsGained} maxCombo={maxCombo} dmg={totalDmg} wrongs={wrongs} title={title} revenge={config.type === 'revenge'}
+        winQuote={won ? `${activeChar.name}：「${activeChar.quotes.win}」` : undefined}
+        bonusSummary={bonusSummary}
         onRetry={onRetry} onExit={onExit}
       />
     )
@@ -470,7 +555,7 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
         {rageMsg && <div className="absolute inset-x-3 top-14 z-30 rounded-lg bg-rose-700/90 p-2 text-center text-sm font-bold text-white fade-in">😡 {rageMsg}</div>}
         {phase !== 'intro' ? (
           <div className="flex items-end justify-between px-2 pb-1">
-            <HeroView hero={hero} attackKey={heroAtkKey} hurtKey={heroHurtKey} nervous={isNervous} />
+            <HeroView characterId={activeCharId} attackKey={heroAtkKey} hurtKey={heroHurtKey} nervous={isNervous} bubble={heroBubble} />
             <MonsterView
               emoji={monsterEmoji} bossImg={bossImgCurrent} boss={isBoss} dead={dead} hitVisual={monHitVisual} killKey={killKey} hitKey={hitKey} slashKey={slashKey} enterKey={enterKey} rage={raged} weapon={weapon} items={items}
             />
@@ -478,12 +563,35 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
         ) : (
           <div className="h-36" />
         )}
-        <div className="absolute bottom-1 left-2 rounded bg-black/50 px-1.5 py-0.5 text-[10px] text-amber-200">
-          {WEAPON_INFO[weapon].icon} {WEAPON_INFO[weapon].name}
+        <div className="flex items-center justify-between gap-1 bg-black/40 px-2 py-1 text-[10px]">
+          <span className="truncate text-amber-200">
+            {WEAPON_INFO[weapon].icon} {WEAPON_INFO[weapon].name}
+          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {activeCharId === 'hachiware' && (
+              <button
+                onClick={useHachiwareFreeHint}
+                disabled={freeHintLeft <= 0 || picked !== null || !!hint}
+                className={`rounded-full px-2 py-0.5 font-black ${freeHintLeft > 0 && picked === null && !hint ? 'bg-sky-400 text-black active:scale-95' : 'bg-white/10 text-slate-400'}`}
+              >
+                💡 免費提示 ×{freeHintLeft}
+              </button>
+            )}
+            {activeCharId === 'momonga' && (
+              <span className={`rounded-full px-2 py-0.5 font-black ${momongaDodgeLeft > 0 ? 'bg-pink-400 text-black' : 'bg-white/10 text-slate-400'}`}>
+                😈 耍賴機會 ×{momongaDodgeLeft}
+              </span>
+            )}
+            {activeCharId !== 'hachiware' && activeCharId !== 'momonga' && (
+              <span className="rounded-full bg-white/10 px-2 py-0.5 font-bold text-pink-200">
+                ✨ {activeChar.shortBadge}
+              </span>
+            )}
+            {combo >= 1 && (
+              <span className={`rounded px-1.5 py-0.5 font-bold ${tier.cls}`}>{isBoss ? `每擊 ${15 + 3 * combo}` : `×${combo}`}</span>
+            )}
+          </div>
         </div>
-        {combo >= 1 && (
-          <div className={`absolute bottom-1 right-2 rounded px-2 py-0.5 text-[11px] font-bold ${tier.cls}`}>{isBoss ? `每擊 ${15 + 3 * combo} 傷害` : `×${combo}`}</div>
-        )}
       </div>
 
       {/* question */}
@@ -569,9 +677,9 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
 }
 
 function ResultView({
-  won, stars, coins, maxCombo, dmg, wrongs, title, revenge, onRetry, onExit,
+  won, stars, coins, maxCombo, dmg, wrongs, title, revenge, winQuote, bonusSummary, onRetry, onExit,
 }: {
-  won: boolean; stars: number; coins: number; maxCombo: number; dmg: number; wrongs: Wrong[]; title: string; revenge: boolean; onRetry: () => void; onExit: () => void
+  won: boolean; stars: number; coins: number; maxCombo: number; dmg: number; wrongs: Wrong[]; title: string; revenge: boolean; winQuote?: string; bonusSummary?: string | null; onRetry: () => void; onExit: () => void
 }) {
   return (
     <div className="relative flex h-full flex-col bg-rpg">
@@ -598,6 +706,12 @@ function ResultView({
             </div>
           )}
           <p className="mt-2 text-sm text-slate-400">{title}</p>
+          {winQuote && <p className="mt-1 text-xs font-bold text-pink-200">{winQuote}</p>}
+          {bonusSummary && (
+            <div className="mt-2 rounded-xl border border-amber-300/50 bg-amber-400/15 px-3 py-1.5 text-xs font-black text-amber-200">
+              {bonusSummary}
+            </div>
+          )}
           <div className="mt-2 text-4xl tracking-widest">{[1, 2, 3].map((i) => <span key={i} className={i <= stars ? '' : 'opacity-25 grayscale'}>⭐</span>)}</div>
         </div>
         <div className="grid grid-cols-3 gap-2 text-center">

@@ -131,7 +131,8 @@ function Shell() {
             g.update((s) => ({
               ...s,
               profile: p,
-              hero: p.avatar === 'usagi' ? 'usagi' : p.avatar === 'chiikawa' ? 'chiikawa' : s.hero,
+              activeCharacter: p.avatar,
+              hero: p.avatar === 'usagi' ? 'usagi' : 'chiikawa',
             }))
             g.syncLeaderboard()
           }}

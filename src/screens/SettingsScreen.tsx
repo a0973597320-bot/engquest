@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { useGame } from '../store/GameContext'
 import CharacterForm from './CharacterForm'
 import { Modal } from './CodexModal'
+import PartnerDrawer from '../components/PartnerDrawer'
+import AvatarBadge from '../components/AvatarBadge'
+import { CHARACTERS, getCharacter, STARTER_CHARACTERS } from '../data/characters'
 import { autoGenerateChapters } from '../data'
 import {
   CHAPTER_JSON_TEMPLATE, VOCAB_CSV_TEMPLATE, VOCAB_JSON_TEMPLATE, download, parseVocabText, rowsToVocab, validateChapterJson,
@@ -16,6 +19,7 @@ export default function SettingsScreen() {
   const g = useGame()
   const { save, content } = g
   const [edit, setEdit] = useState(false)
+  const [showPartners, setShowPartners] = useState(false)
   const [impMode, setImpMode] = useState<Mode>('noob')
   const [log, setLog] = useState<{ ok: boolean; lines: string[] } | null>(null)
   const [resetStep, setResetStep] = useState<0 | 1>(0)
@@ -218,23 +222,23 @@ export default function SettingsScreen() {
           <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">{rank.badge} {rank.title}</span>
         </button>
 
-        <div className="rounded-xl bg-black/25 px-3.5 py-2.5">
-          <div className="mb-2 text-xs font-bold text-slate-300">⚔️ 切換出戰討伐角色</div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={() => g.setHero('chiikawa')}
-              className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2 text-sm font-black ${(save.hero ?? 'chiikawa') === 'chiikawa' ? 'border-pink-400 bg-pink-400/20 text-pink-100' : 'border-white/10 bg-black/20 text-slate-400'}`}
-            >
-              <img src="/assets/characters/chiikawa.png" alt="吉伊" className="h-7 w-7 object-contain" /> 吉伊卡哇
-            </button>
-            <button
-              onClick={() => g.setHero('usagi')}
-              className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2 text-sm font-black ${save.hero === 'usagi' ? 'border-amber-300 bg-amber-400/20 text-amber-100' : 'border-white/10 bg-black/20 text-slate-400'}`}
-            >
-              <img src="/assets/characters/usagi.png" alt="烏薩奇" className="h-7 w-7 object-contain" /> 烏薩奇
-            </button>
+        <button
+          onClick={() => { sfx.click(); setShowPartners(true) }}
+          className="flex w-full items-center justify-between rounded-xl bg-black/25 px-3.5 py-2.5 text-left"
+        >
+          <div className="flex items-center gap-2.5">
+            <AvatarBadge id={save.activeCharacter ?? save.profile?.avatar} size={36} />
+            <div>
+              <div className="text-xs font-bold text-slate-200">
+                🐾 出戰小可愛：{getCharacter(save.activeCharacter ?? save.profile?.avatar).name}
+              </div>
+              <div className="text-[11px] text-slate-400">
+                已招募 {(save.unlockedCharacters ?? STARTER_CHARACTERS).length}/{CHARACTERS.length} 位・點擊切換或招募
+              </div>
+            </div>
           </div>
-        </div>
+          <span className="rounded-lg bg-amber-400 px-2.5 py-1 text-xs font-black text-black">開啟名單</span>
+        </button>
 
         <div className="rounded-xl bg-black/25 p-3 text-xs">
           {g.cloudUserId ? (
@@ -328,13 +332,16 @@ export default function SettingsScreen() {
         <Modal title="修改討伐證" onClose={() => setEdit(false)}>
           <CharacterForm
             title="🐾 修改討伐證"
+            onboarding={false}
+            unlockedIds={save.unlockedCharacters ?? STARTER_CHARACTERS}
             submitLabel="✅ 儲存修改"
             initial={save.profile}
             onSave={(p) => {
               g.update((s) => ({
                 ...s,
                 profile: p,
-                hero: p.avatar === 'usagi' ? 'usagi' : p.avatar === 'chiikawa' ? 'chiikawa' : s.hero,
+                activeCharacter: p.avatar,
+                hero: p.avatar === 'usagi' ? 'usagi' : 'chiikawa',
               }))
               setEdit(false)
               g.syncLeaderboard()
@@ -342,6 +349,7 @@ export default function SettingsScreen() {
           />
         </Modal>
       )}
+      {showPartners && <PartnerDrawer onClose={() => setShowPartners(false)} />}
     </div>
   )
 }

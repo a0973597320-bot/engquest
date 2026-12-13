@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { HeroId, ItemKey, Mode, Question, Save, Settings, VocabWord, Chapter, WeaponId } from '../types'
+import type { CharacterId, HeroId, ItemKey, Mode, Question, Save, Settings, VocabWord, Chapter, WeaponId } from '../types'
 import { buildContent, type Content } from '../data'
-import { defaultSave, loadSave, todayStr, totalStars, writeSave } from '../utils/storage'
+import { getCharacter, STARTER_CHARACTERS } from '../data/characters'
+import { defaultSave, loadSave, normalizeSave, todayStr, totalStars, writeSave } from '../utils/storage'
 import { pullProgress, pushLeaderboard, pushProgress } from '../lib/supabase'
 import { sfx } from '../utils/sfx'
 import { bgm } from '../utils/bgm'
@@ -35,6 +36,8 @@ interface Ctx {
   buyWeapon: (w: WeaponId) => boolean
   equipWeapon: (w: WeaponId) => void
   setHero: (h: HeroId) => void
+  selectCharacter: (id: CharacterId) => void
+  recruitCharacter: (id: CharacterId) => boolean
   unlockWord: (id: string) => void
   setStars: (chapterId: string, stage: number, stars: number) => void
   recordMistake: (q: Question, picked: string) => void
@@ -96,13 +99,7 @@ export function GameProvider({ profileId, cloudUserId, onLogout, children }: { p
       if (dead) return
       const local = saveRef.current
       if (remote && remote.updatedAt > local.updatedAt) {
-        const def = defaultSave()
-        const merged: Save = {
-          ...def,
-          ...remote,
-          items: { ...def.items, ...(remote.items || {}) },
-          settings: { ...def.settings, ...(remote.settings || {}) },
-        }
+        const merged = normalizeSave(remote)
         saveRef.current = merged
         writeSave(profileId, merged)
         setSave(merged)
@@ -179,8 +176,46 @@ export function GameProvider({ profileId, cloudUserId, onLogout, children }: { p
     sfx.click()
   }
   const setHero = (h: HeroId) => {
-    update((s) => ({ ...s, hero: h }))
+    update((s) => ({
+      ...s,
+      hero: h,
+      activeCharacter: h,
+      profile: s.profile ? { ...s.profile, avatar: h } : s.profile,
+    }))
     sfx.click()
+  }
+  const selectCharacter = (id: CharacterId) => {
+    const owned = saveRef.current.unlockedCharacters ?? STARTER_CHARACTERS
+    if (!owned.includes(id)) return
+    update((s) => ({
+      ...s,
+      activeCharacter: id,
+      hero: id === 'usagi' ? 'usagi' : 'chiikawa',
+      profile: s.profile ? { ...s.profile, avatar: id } : s.profile,
+    }))
+    sfx.click()
+    window.setTimeout(() => syncLeaderboard(), 200)
+  }
+  const recruitCharacter = (id: CharacterId) => {
+    const owned = saveRef.current.unlockedCharacters ?? STARTER_CHARACTERS
+    if (owned.includes(id)) {
+      selectCharacter(id)
+      return true
+    }
+    const ch = getCharacter(id)
+    if (saveRef.current.coins < ch.price) return false
+    update((s) => ({
+      ...s,
+      coins: s.coins - ch.price,
+      unlockedCharacters: [...new Set([...(s.unlockedCharacters ?? STARTER_CHARACTERS), id])],
+      activeCharacter: id,
+      hero: id === 'usagi' ? 'usagi' : 'chiikawa',
+      profile: s.profile ? { ...s.profile, avatar: id } : s.profile,
+    }))
+    sfx.victory()
+    sfx.playVoice('armor_shop')
+    window.setTimeout(() => syncLeaderboard(), 200)
+    return true
   }
   const unlockWord = (id: string) => {
     if (saveRef.current.unlocked[id]) return
@@ -236,19 +271,15 @@ export function GameProvider({ profileId, cloudUserId, onLogout, children }: { p
       return { ...s, custom: { vocab: [...vm.values()], chapters: [...cm.values()] } }
     })
   const replaceSave = (next: Save) => {
-    const def = defaultSave()
-    update(() => ({
-      ...def,
-      ...next,
-      items: { ...def.items, ...(next.items || {}) },
-      settings: { ...def.settings, ...(next.settings || {}) },
-    }))
+    update(() => normalizeSave(next))
   }
   const resetProgress = () => {
     update((s) => ({
       ...defaultSave(),
-      profile: s.profile,
-      hero: s.hero,
+      profile: s.profile ? { ...s.profile, avatar: 'chiikawa' } : null,
+      hero: 'chiikawa',
+      activeCharacter: 'chiikawa',
+      unlockedCharacters: [...STARTER_CHARACTERS],
       settings: s.settings,
     }))
   }
@@ -264,7 +295,7 @@ export function GameProvider({ profileId, cloudUserId, onLogout, children }: { p
   }
 
   const value: Ctx = {
-    save, content, profileId, cloudUserId, syncState, update, addCoins, spendCoins, useItem, buyItem, buyWeapon, equipWeapon, setHero, unlockWord, setStars,
+    save, content, profileId, cloudUserId, syncState, update, addCoins, spendCoins, useItem, buyItem, buyWeapon, equipWeapon, setHero, selectCharacter, recruitCharacter, unlockWord, setStars,
     recordMistake, recordRevengeCorrect, setMastered, touchStreak, setMode, setSettings, addCustom, replaceSave, resetProgress, syncLeaderboard, forcePush,
     logout: onLogout,
   }

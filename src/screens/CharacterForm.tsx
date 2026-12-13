@@ -1,22 +1,31 @@
 import { useState } from 'react'
-import { AVATARS, resolveAvatar } from '../utils/storage'
+import { CHARACTERS, STARTER_CHARACTERS, isCharacterId } from '../data/characters'
+import type { CharacterId } from '../types'
 import { sfx } from '../utils/sfx'
+import AvatarBadge from '../components/AvatarBadge'
 
 export default function CharacterForm({
   initial,
+  unlockedIds,
+  onboarding = true,
   onSave,
   title,
   defaultName,
   submitLabel = '🐾 領取討伐證，出發！',
 }: {
   initial?: { nickname: string; avatar: string } | null
-  onSave: (p: { nickname: string; avatar: string }) => void
+  unlockedIds?: CharacterId[]
+  onboarding?: boolean
+  onSave: (p: { nickname: string; avatar: CharacterId }) => void
   title: string
   defaultName?: string
   submitLabel?: string
 }) {
   const [name, setName] = useState(initial?.nickname ?? defaultName ?? '除草新人')
-  const [avatar, setAvatar] = useState(() => resolveAvatar(initial?.avatar).id)
+  const [avatar, setAvatar] = useState<CharacterId>(() => (isCharacterId(initial?.avatar) ? initial.avatar : 'chiikawa'))
+
+  const allowedIds = onboarding ? STARTER_CHARACTERS : (unlockedIds ?? STARTER_CHARACTERS)
+  const list = CHARACTERS.filter((c) => allowedIds.includes(c.id))
 
   return (
     <div className="space-y-4">
@@ -28,27 +37,43 @@ export default function CharacterForm({
         placeholder="除草新人"
         className="w-full rounded-xl border-2 border-white/20 bg-panel2 px-4 py-3 text-lg outline-none focus:border-amber-300"
       />
-      <div className="grid grid-cols-3 gap-2.5">
-        {AVATARS.map((a) => {
-          const on = avatar === a.id
+
+      <div className="space-y-2">
+        <div className="text-xs font-bold text-slate-300">
+          {onboarding ? '選擇你的初始討伐夥伴（免費）' : '選擇已解鎖的出戰夥伴'}
+        </div>
+        {list.map((c) => {
+          const on = avatar === c.id
           return (
             <button
-              key={a.id}
-              onClick={() => { sfx.click(); setAvatar(a.id) }}
-              className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 p-2.5 text-center transition active:scale-95 ${on ? 'border-amber-300 bg-amber-400/15 ring-2 ring-amber-300/40' : 'border-white/15 bg-panel2'}`}
+              key={c.id}
+              onClick={() => { sfx.click(); setAvatar(c.id) }}
+              className={`flex w-full items-center gap-3 rounded-2xl border-2 p-3 text-left transition active:scale-[.98] ${
+                on ? 'border-amber-300 bg-amber-400/15 ring-2 ring-amber-300/40' : 'border-white/15 bg-panel2'
+              }`}
             >
-              <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-2 border-white/80 bg-white">
-                <img
-                  src={a.img}
-                  alt={a.name}
-                  className={`h-full w-full ${a.crop ? 'object-cover object-center scale-110' : 'object-contain p-1'}`}
-                />
-              </span>
-              <div className="text-xs font-bold">{a.name}</div>
+              <AvatarBadge id={c.id} size={54} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-base font-black">{c.name}</span>
+                  <span className="rounded-full bg-pink-400/20 px-2 py-0.5 text-[10px] font-bold text-pink-200">
+                    {c.skillName}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-300">{c.skillDesc}</p>
+              </div>
+              {on && <span className="shrink-0 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-black text-black">✓</span>}
             </button>
           )
         })}
       </div>
+
+      {onboarding && (
+        <p className="rounded-xl bg-white/5 px-3 py-2 text-center text-xs leading-relaxed text-slate-400">
+          ✨ 還有風獅爺、栗子饅頭、古本屋、飛鼠、海獺師父等 5 位夥伴，可在遊戲中用報酬招募！
+        </p>
+      )}
+
       <button
         disabled={!name.trim()}
         onClick={() => onSave({ nickname: name.trim(), avatar })}

@@ -69,6 +69,7 @@ export interface Chapter {
 export type ItemKey = 'fifty' | 'hint' | 'heal' | 'double'
 export type WeaponId = 'wood' | 'iron' | 'star' | 'golden'
 export type HeroId = 'chiikawa' | 'usagi'
+export type CharacterId = 'chiikawa' | 'hachiware' | 'usagi' | 'shisa' | 'kurimanju' | 'furuhonya' | 'momonga' | 'rakko'
 export type MonsterId =
   | 'tofu' | 'janken_rabbit' | 'beetle' | 'giftbox'
   | 'baku' | 'goblin' | 'siren' | 'cockroach'
@@ -108,6 +109,8 @@ export interface Save {
   weapons: WeaponId[]
   equippedWeapon: WeaponId
   hero: HeroId
+  unlockedCharacters?: CharacterId[]
+  activeCharacter?: CharacterId
   streak: { count: number; last: string }
   stars: Record<string, number[]> // chapterId -> stars for stages 1..5
   unlocked: Record<string, true> // wordId -> true

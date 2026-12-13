@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { Heart } from 'lucide-react'
-import type { HeroId, WeaponId } from '../types'
+import type { CharacterId, WeaponId } from '../types'
+import { getCharacter } from '../data/characters'
 import ChiikawaMonsterSvg, { isMonsterId } from './ChiikawaMonsters'
 
 export interface FxItem {
@@ -51,48 +52,57 @@ export function Hearts({ hp, max, breaking }: { hp: number; max: number; breakin
 }
 
 export function HeroView({
-  hero,
+  characterId,
   attackKey,
   hurtKey,
   nervous,
+  bubble,
 }: {
-  hero: HeroId
+  characterId: CharacterId
   attackKey: number
   hurtKey: number
   nervous: boolean
+  bubble?: string | null
 }) {
+  const ch = getCharacter(characterId)
   const isAttack = attackKey > 0
   const isHurt = hurtKey > 0
   const animCls = isAttack ? 'hero-attack' : isHurt ? 'hero-hurt' : nervous ? 'hero-nervous' : 'hero-idle'
   const animKey = isAttack ? `a${attackKey}` : isHurt ? `u${hurtKey}` : 'idle'
 
-  if (nervous && !isAttack) {
-    return (
-      <div className="relative flex h-36 w-32 items-end justify-center pb-1">
+  const showChiikawaNervous = characterId === 'chiikawa' && nervous && !isAttack
+
+  return (
+    <div className="relative flex h-36 w-32 items-end justify-center pb-1">
+      {bubble && (
+        <div className="fade-in pointer-events-none absolute -top-1 left-1 z-30 max-w-[140px] rounded-xl border-2 border-[#5C4033] bg-[#FFFDF7] px-2 py-1 text-[11px] font-black leading-tight text-[#4A3728] shadow-md">
+          {bubble}
+        </div>
+      )}
+      {showChiikawaNervous ? (
         <div key={animKey} className={`relative ${animCls}`}>
           <img
             src="/assets/characters/chiikawa_nervous.png"
             alt="吉伊含淚緊張"
             className="sticker-outline h-24 w-24 rounded-2xl border-2 border-white/90 object-cover"
           />
-          <span className="absolute -right-2 -top-2 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-black text-white shadow">💦 咿呀…</span>
+          <span className="absolute -right-2 -top-2 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-black text-white shadow">💦 わァ…</span>
         </div>
-      </div>
-    )
-  }
-
-  const src = hero === 'usagi' ? '/assets/characters/usagi.png' : '/assets/characters/chiikawa.png'
-  const flip = hero === 'chiikawa'
-
-  return (
-    <div className="relative flex h-36 w-32 items-end justify-center pb-1">
-      <div key={animKey} className={animCls}>
-        <img
-          src={src}
-          alt={hero === 'usagi' ? '烏薩奇' : '吉伊卡哇'}
-          className={`sticker-outline h-28 w-28 object-contain ${flip ? 'hero-flip' : ''}`}
-        />
-      </div>
+      ) : (
+        <div key={animKey} className={animCls}>
+          {ch.crop ? (
+            <div className="sticker-outline flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-white shadow">
+              <img src={ch.img} alt={ch.name} className="h-full w-full scale-110 object-cover object-center" />
+            </div>
+          ) : (
+            <img
+              src={ch.img}
+              alt={ch.name}
+              className={`sticker-outline h-28 w-28 object-contain ${ch.flipInBattle ? 'hero-flip' : ''}`}
+            />
+          )}
+        </div>
+      )}
     </div>
   )
 }
