@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Map as MapIcon, BookX, ShoppingBag, Settings } from 'lucide-react'
+import { ArrowLeft, BookX, Home, ScrollText, Settings, ShoppingBag } from 'lucide-react'
 import { GameProvider, useGame } from './store/GameContext'
 import AuthScreen from './screens/AuthScreen'
 import CharacterForm from './screens/CharacterForm'
+import VillageScreen from './screens/VillageScreen'
+import WeedingScreen from './screens/WeedingScreen'
 import MapScreen from './screens/MapScreen'
 import MistakesScreen from './screens/MistakesScreen'
 import ShopScreen from './screens/ShopScreen'
@@ -14,12 +16,12 @@ import { initSpeech } from './utils/speech'
 import { sfx } from './utils/sfx'
 import { bgm } from './utils/bgm'
 
-type Tab = 'map' | 'mistakes' | 'shop' | 'settings'
-const TABS: { id: Tab; label: string; icon: typeof MapIcon }[] = [
-  { id: 'map', label: '討伐委託板', icon: MapIcon },
-  { id: 'mistakes', label: '師父特訓場', icon: BookX },
-  { id: 'shop', label: '鎧甲小攤販', icon: ShoppingBag },
-  { id: 'settings', label: '設定與同步', icon: Settings },
+type Tab = 'village' | 'map' | 'mistakes' | 'shop'
+const TABS: { id: Tab; label: string; icon: typeof Home }[] = [
+  { id: 'village', label: '生活村', icon: Home },
+  { id: 'map', label: '委託板', icon: ScrollText },
+  { id: 'mistakes', label: '特訓場', icon: BookX },
+  { id: 'shop', label: '小攤販', icon: ShoppingBag },
 ]
 
 interface Session {
@@ -79,7 +81,9 @@ export default function App() {
 function Shell() {
   const g = useGame()
   const { save, profileId, cloudUserId } = g
-  const [tab, setTab] = useState<Tab>('map')
+  const [tab, setTab] = useState<Tab>('village')
+  const [showSettings, setShowSettings] = useState(false)
+  const [inWeeding, setInWeeding] = useState(false)
   const [battle, setBattle] = useState<{ cfg: BattleConfig; key: number } | null>(null)
   const [pendingMomongaCheck, setPendingMomongaCheck] = useState(false)
 
@@ -146,11 +150,66 @@ function Shell() {
       />
     )
 
+  if (inWeeding)
+    return (
+      <WeedingScreen
+        onBack={() => setInWeeding(false)}
+        onGoMap={() => {
+          setInWeeding(false)
+          setTab('map')
+        }}
+      />
+    )
+
+  if (showSettings)
+    return (
+      <div className="flex h-full flex-col bg-rpg">
+        <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-ink px-3.5 py-2.5">
+          <button
+            onClick={() => {
+              sfx.click()
+              setShowSettings(false)
+            }}
+            className="inline-flex items-center gap-1 rounded-full border-2 border-[#6B4E3D] bg-[#FFFDF6] px-3 py-1 text-xs font-black text-[#4A3728] shadow-sm active:scale-95"
+          >
+            <ArrowLeft size={14} /> 返回
+          </button>
+          <span className="text-sm font-black text-ink">⚙️ 設定與同步</span>
+          <span className="w-14" />
+        </div>
+        <div className="min-h-0 flex-1">
+          <SettingsScreen />
+        </div>
+      </div>
+    )
+
   const start = (cfg: BattleConfig) => setBattle({ cfg, key: Date.now() })
 
   return (
-    <div className="flex h-full flex-col bg-rpg">
+    <div className="relative flex h-full flex-col bg-rpg">
+      {/* Compact top-right Settings gear on non-village tabs (VillageScreen renders its own in sky HUD) */}
+      {tab !== 'village' && (
+        <button
+          onClick={() => {
+            sfx.click()
+            setShowSettings(true)
+          }}
+          aria-label="設定與同步"
+          className="absolute right-3 top-3 z-30 flex h-8 w-8 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6]/95 text-[#5C4D44] shadow-md active:translate-y-0.5 active:border-b-2"
+        >
+          <Settings size={15} strokeWidth={2.4} />
+        </button>
+      )}
+
       <div className="min-h-0 flex-1">
+        {tab === 'village' && (
+          <VillageScreen
+            onGoMap={() => setTab('map')}
+            onGoShop={() => setTab('shop')}
+            onOpenWeeding={() => setInWeeding(true)}
+            onOpenSettings={() => setShowSettings(true)}
+          />
+        )}
         {tab === 'map' && (
           <MapScreen
             onStart={start}
@@ -161,10 +220,11 @@ function Shell() {
         )}
         {tab === 'mistakes' && <MistakesScreen onStart={start} />}
         {tab === 'shop' && <ShopScreen />}
-        {tab === 'settings' && <SettingsScreen />}
       </div>
-      <div className="bg-transparent pt-1 safe-b">
-        <nav className="nav-capsule grid grid-cols-4 gap-1">
+
+      {/* Slim 4-tab hand-drawn bottom navigation */}
+      <div className={`shrink-0 pt-1 safe-b ${tab === 'village' ? 'absolute inset-x-0 bottom-0 z-20 bg-transparent' : 'bg-transparent'}`}>
+        <nav className="nav-capsule grid grid-cols-4 gap-1 !border-[#6B4E3D]/70 !py-1">
           {TABS.map((t) => {
             const Icon = t.icon
             const on = tab === t.id
@@ -172,10 +232,13 @@ function Shell() {
               <button
                 key={t.id}
                 data-on={on}
-                onClick={() => { sfx.click(); setTab(t.id) }}
-                className="flex flex-col items-center gap-0.5 py-2 text-[11px] font-black active:scale-95"
+                onClick={() => {
+                  sfx.click()
+                  setTab(t.id)
+                }}
+                className="flex flex-col items-center gap-0.5 py-1.5 text-[11px] font-black active:scale-95"
               >
-                <Icon size={20} />
+                <Icon size={18} strokeWidth={2.3} />
                 {t.label}
               </button>
             )

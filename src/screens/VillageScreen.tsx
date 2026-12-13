@@ -1,0 +1,202 @@
+import { useState } from 'react'
+import { Settings } from 'lucide-react'
+import { useGame } from '../store/GameContext'
+import { getRankTitle } from '../utils/storage'
+import { getCharacter } from '../data/characters'
+import AvatarBadge from '../components/AvatarBadge'
+import { sfx } from '../utils/sfx'
+
+interface Props {
+  onGoMap: () => void
+  onGoShop: () => void
+  onOpenWeeding: () => void
+  onOpenSettings: () => void
+}
+
+interface LandmarkNotice {
+  title: string
+  message: string
+  accent: string
+}
+
+export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpenSettings }: Props) {
+  const { save } = useGame()
+  const [notice, setNotice] = useState<LandmarkNotice | null>(null)
+
+  const totalUnlocked = Object.keys(save.unlocked).length
+  const rank = getRankTitle(totalUnlocked)
+  const activeChar = getCharacter(save.activeCharacter ?? save.profile?.avatar)
+
+  const tap = (fn: () => void) => {
+    sfx.click()
+    fn()
+  }
+
+  return (
+    <div className="relative h-full w-full overflow-hidden select-none">
+      {/* Full-bleed 9:16 Chiikawa Village world map */}
+      <img
+        src="/assets/scenes/village_map.png"
+        alt="小可愛生活村"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+      />
+
+      {/* Top HUD overlaid cleanly on the blue sky area */}
+      <div className="relative z-20 flex items-center justify-between gap-2 px-3 pt-3">
+        {/* Left: active partner avatar + nickname + rank */}
+        <div className="flex min-w-0 items-center gap-2 rounded-full border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 py-1 pl-1 pr-3 shadow-md">
+          <AvatarBadge id={activeChar.id} size={34} />
+          <div className="min-w-0 leading-tight">
+            <div className="truncate text-xs font-black text-[#4A3728]">{save.profile?.nickname ?? '除草新人'}</div>
+            <div className="truncate text-[10px] font-bold text-[#9A6619]">{rank.title}</div>
+          </div>
+        </div>
+
+        {/* Right: coins pill + hand-drawn Settings gear button */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC]/95 px-2.5 py-1.5 text-xs font-black text-[#6B4E3D] shadow-md">
+            👝 {save.coins.toLocaleString()}
+          </div>
+          <button
+            onClick={() => tap(onOpenSettings)}
+            aria-label="設定與同步"
+            className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6]/95 text-[#5C4D44] shadow-md active:translate-y-0.5 active:border-b-2"
+          >
+            <Settings size={17} strokeWidth={2.4} />
+          </button>
+        </div>
+      </div>
+
+      {/* 6 Interactive Landmark Capsule Buttons positioned below each building */}
+      <div className="pointer-events-none absolute inset-0 z-10">
+        {/* 1. Top-Left: Pink dome house -> 我的小屋 */}
+        <LandmarkPin
+          className="left-[23%] top-[30%]"
+          label="我的小屋"
+          onClick={() =>
+            tap(() =>
+              setNotice({
+                title: '我的小屋',
+                message: '小屋裝潢準備中！敬請期待 🏠',
+                accent: '#F8BBD0',
+              }),
+            )
+          }
+        />
+
+        {/* 2. Top-Right: Clover & dandelion hill -> 除草草原 (打工) */}
+        <LandmarkPin
+          className="left-[77%] top-[30%]"
+          label="除草草原"
+          badge="打工"
+          highlight
+          onClick={() => tap(onOpenWeeding)}
+        />
+
+        {/* 3. Middle-Left: Wooden cabin & notice board -> 勞動受理處 */}
+        <LandmarkPin
+          className="left-[24%] top-[55%]"
+          label="勞動受理處"
+          onClick={() => tap(onGoMap)}
+        />
+
+        {/* 4. Middle-Right: Orange-red curtain ramen shop -> 拉麵店「郎」 */}
+        <LandmarkPin
+          className="left-[77%] top-[55%]"
+          label="拉麵店「郎」"
+          onClick={() =>
+            tap(() =>
+              setNotice({
+                title: '拉麵店「郎」',
+                message: '風獅爺備料中！即將開張 🍜',
+                accent: '#FFE082',
+              }),
+            )
+          }
+        />
+
+        {/* 5. Bottom-Left: Pink-white striped stall -> 鎧甲小攤販 */}
+        <LandmarkPin
+          className="left-[25%] top-[79%]"
+          label="鎧甲小攤販"
+          onClick={() => tap(onGoShop)}
+        />
+
+        {/* 6. Bottom-Right: Giant pudding spring -> 美食湧出地 */}
+        <LandmarkPin
+          className="left-[76%] top-[79%]"
+          label="美食湧出地"
+          onClick={() =>
+            tap(() =>
+              setNotice({
+                title: '美食湧出地',
+                message: '布丁熟成中！敬請期待 🍮',
+                accent: '#FFF0B3',
+              }),
+            )
+          }
+        />
+      </div>
+
+      {/* Cute Coming-Soon Modal Card */}
+      {notice && (
+        <div
+          className="fade-in absolute inset-0 z-40 flex items-center justify-center bg-black/45 p-6 backdrop-blur-[1px]"
+          onClick={() => setNotice(null)}
+        >
+          <div
+            className="voucher-slide-in w-full max-w-[300px] rounded-3xl border-2 border-[#6B4E3D] bg-[#FFFDF6] p-5 text-center shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span
+              className="inline-block rounded-full border-2 border-[#6B4E3D] px-3.5 py-0.5 text-xs font-black text-[#4A3728]"
+              style={{ backgroundColor: notice.accent }}
+            >
+              {notice.title}
+            </span>
+            <p className="mt-3.5 text-base font-black leading-relaxed text-[#4A3728]">{notice.message}</p>
+            <button
+              onClick={() => {
+                sfx.click()
+                setNotice(null)
+              }}
+              className="btn-3d btn-butter mt-4 w-full !rounded-full !border-2 !border-b-4 !border-[#6B4E3D] py-2 text-sm"
+            >
+              好喔！
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function LandmarkPin({
+  className,
+  label,
+  badge,
+  highlight = false,
+  onClick,
+}: {
+  className: string
+  label: string
+  badge?: string
+  highlight?: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1 whitespace-nowrap rounded-full border-2 border-b-[3.5px] border-[#6B4E3D] px-3 py-1 text-xs font-black text-[#4A3728] shadow-md transition active:translate-y-[calc(-50%+2px)] active:border-b-2 ${
+        highlight ? 'bg-[#FFFBE6]/96 ring-2 ring-[#A5D6A7]' : 'bg-[#FFFDF6]/95'
+      } ${className}`}
+    >
+      <span>{label}</span>
+      {badge && (
+        <span className="rounded-full border border-[#5D9460] bg-[#D8F3DA] px-1.5 py-0.5 text-[9px] font-black leading-none text-[#255C2A]">
+          {badge}
+        </span>
+      )}
+    </button>
+  )
+}
