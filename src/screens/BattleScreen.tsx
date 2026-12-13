@@ -186,7 +186,7 @@ export default function BattleScreen({
     }
     if (stage === 1) {
       const speakerImg = (txt: string) => {
-        if (txt.startsWith('風獅爺')) return { img: '/assets/characters/shisa.png', name: '風獅爺' }
+        if (txt.startsWith('獅薩') || txt.startsWith('風獅爺')) return { img: '/assets/characters/shisa.png', name: '獅薩' }
         if (txt.startsWith('栗子饅頭')) return { img: '/assets/characters/kurimanju.png', name: '栗子饅頭' }
         if (txt.startsWith('海獺師父')) return { img: '/assets/characters/rakko.png', name: '海獺師父' }
         if (txt.startsWith('古本屋')) return { img: '/assets/characters/furuhonya.png', name: '古本屋' }
@@ -497,7 +497,7 @@ export default function BattleScreen({
       } else if (activeCharId === 'shisa') {
         const extra = Math.max(1, Math.round(coinsRef.current * 0.25))
         gain(extra)
-        setBonusSummary(`🦁 風獅爺「超級打工人」結算額外 +25%（+${extra} 報酬）！`)
+        setBonusSummary(`🦁 獅薩「超級打工人」結算額外 +25%（+${extra} 報酬）！`)
       }
       if (config.type === 'stage') g.setStars(config.chapterId, stage, st)
     } else {
@@ -631,11 +631,11 @@ export default function BattleScreen({
         {/* Top bar integrated into stage — protected by iPhone Safe Area */}
         <div className="safe-t relative z-10 flex items-center gap-2 px-3 pb-1">
           <button
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-[2px] active:scale-95"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-[2px] active:scale-95"
             onClick={() => setShowQuit(true)}
             aria-label="離開"
           >
-            <X size={18} />
+            <X size={19} />
           </button>
           <div
             className="min-w-0 flex-1 truncate text-xs font-black text-white"

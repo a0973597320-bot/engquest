@@ -29,7 +29,7 @@ const EVENTS: Omit<SpringEvent, 'rewardText' | 'coins' | 'item'>[] = [
   {
     title: '拉麵店「郎」特製招待碗',
     img: '/assets/scenes/ramen_rou.png',
-    desc: '風獅爺與拉麵盔甲人端出蒜泥蔬菜滿滿的特製招待拉麵，吃完元氣百倍！',
+    desc: '獅薩與拉麵盔甲人端出蒜泥蔬菜滿滿的特製招待拉麵，吃完元氣百倍！',
   },
 ]
 

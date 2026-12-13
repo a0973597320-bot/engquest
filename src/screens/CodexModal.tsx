@@ -11,8 +11,8 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
     <div className="fade-in absolute inset-0 z-[80] flex flex-col bg-ink">
       <div className="safe-t flex items-center justify-between border-b border-white/10 px-4 pb-3">
         <h2 className="text-lg font-black text-amber-300">{title}</h2>
-        <button onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10" aria-label="關閉">
-          <X size={18} />
+        <button onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10" aria-label="關閉">
+          <X size={19} />
         </button>
       </div>
       <div className="scroll-y safe-b flex-1 p-3">{children}</div>

@@ -86,7 +86,7 @@ export default function ShopScreen() {
         })}
       </div>
 
-      {/* 拉麵盔甲人＆風獅爺的「郎」補給攤 */}
+      {/* 拉麵盔甲人＆獅薩的「郎」補給攤 */}
       <div className="card-paper mb-2.5 overflow-hidden">
         <img src="/assets/scenes/ramen_rou.png" alt="拉麵店郎" className="h-24 w-full object-cover" />
         <div className="flex items-center gap-2 p-2.5">
@@ -94,11 +94,11 @@ export default function ShopScreen() {
             <img src="/assets/characters/armor_ramen.png" alt="拉麵盔甲人" className="h-full w-full object-contain" />
           </span>
           <span className="avatar-cream flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden p-0.5">
-            <img src="/assets/characters/shisa.png" alt="風獅爺" className="h-full w-full object-contain" />
+            <img src="/assets/characters/shisa.png" alt="獅薩" className="h-full w-full object-contain" />
           </span>
           <div className="min-w-0">
-            <h3 className="text-sm font-black text-ink">拉麵盔甲人＆風獅爺的「郎」補給攤</h3>
-            <p className="text-[11px] font-bold text-ink2">風獅爺：「師父！蒜泥蔬菜雙倍嗎？馬上來！」</p>
+            <h3 className="text-sm font-black text-ink">拉麵盔甲人＆獅薩的「郎」補給攤</h3>
+            <p className="text-[11px] font-bold text-ink2">獅薩：「師父！蒜泥蔬菜雙倍嗎？馬上來！」</p>
           </div>
         </div>
       </div>

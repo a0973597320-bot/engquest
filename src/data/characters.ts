@@ -71,7 +71,7 @@ export const CHARACTERS: CharacterDef[] = [
   },
   {
     id: 'shisa',
-    name: '風獅爺',
+    name: '獅薩',
     img: '/assets/characters/shisa.png',
     flipInBattle: false,
     price: 600,
@@ -119,7 +119,7 @@ export const CHARACTERS: CharacterDef[] = [
   },
   {
     id: 'momonga',
-    name: '飛鼠',
+    name: '小桃',
     img: '/assets/scenes/momonga_night.png',
     crop: true,
     flipInBattle: false,

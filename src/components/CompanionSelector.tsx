@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Link2, Lock, X } from 'lucide-react'
 import type { CharacterId } from '../types'
 import { useGame } from '../store/GameContext'
@@ -39,6 +39,14 @@ export default function CompanionSelector({
   const [dailyChar, setDailyChar] = useState<CharacterId>(() =>
     getEffectiveDailyPartner(profileId, battleChar, unlocked),
   )
+  const listRef = useRef<HTMLDivElement | null>(null)
+
+  // Always reset scroll position to top when drawer opens or mode tab switches
+  useEffect(() => {
+    if (listRef.current) {
+      listRef.current.scrollTop = 0
+    }
+  }, [villageTab, mode])
 
   const handlePickDaily = (id: CharacterId) => {
     if (!unlocked.includes(id)) return
@@ -78,43 +86,46 @@ export default function CompanionSelector({
 
   return (
     <div
-      className="fade-in absolute inset-0 z-50 flex items-end bg-black/45 backdrop-blur-[1px]"
+      className="fade-in fixed inset-0 z-[90] flex flex-col justify-end bg-black/45 pt-[calc(var(--sat)+16px)] backdrop-blur-[1px]"
       onClick={onClose}
     >
+      {/* Explicit height + overflow-hidden prevents iOS WebKit flexbox from clipping top cards under header */}
       <div
-        className="drawer-up flex max-h-[calc(100dvh-var(--sat)-24px)] w-full flex-col rounded-t-3xl border-t-2 border-[#6B4E3D] bg-[#FFFDF6] text-[#4A3728] shadow-2xl safe-b"
+        className="drawer-up mx-auto flex h-[84dvh] max-h-[calc(100dvh-var(--sat)-18px)] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border-t-2 border-[#6B4E3D] bg-[#FFFDF6] text-[#4A3728] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="shrink-0 border-b border-[#E8D5C4] px-4 pb-3 pt-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
+        {/* Fixed Header — occupies real flex height, never overlaps card list */}
+        <div className="shrink-0 border-b border-[#E8D5C4] bg-[#FFFDF6] px-4 pb-2.5 pt-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 pt-0.5">
               <div className="flex items-center gap-2">
                 <h3 className="text-base font-black text-[#4A3728]">{title}</h3>
                 <span className="rounded-full bg-[#FFF4CC] px-2 py-0.5 text-[10px] font-black text-[#8F5312]">
                   👝 {save.coins.toLocaleString()}
                 </span>
               </div>
-              <p className="mt-0.5 text-[11px] font-bold text-[#8C7A6B]">{subtitle}</p>
+              <p className="mt-0.5 text-[11px] font-bold leading-snug text-[#8C7A6B]">{subtitle}</p>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              aria-label="關閉"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#D8BFA8] bg-[#FFF5E8] text-[#5C4D44]"
+              aria-label="關閉夥伴清單"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-[#D8BFA8] bg-[#FFF5E8] text-[#5C4D44] active:scale-95"
             >
-              <X size={16} />
+              <X size={18} strokeWidth={2.5} />
             </button>
           </div>
 
           {/* Village mode: 2-tab switch (Daily Companion vs Battle Companion) */}
           {mode === 'village' && (
-            <div className="mt-2.5 grid grid-cols-2 gap-1.5 rounded-full border border-[#DFC7AE] bg-[#F7EFE4] p-1">
+            <div className="mt-2 grid grid-cols-2 gap-1.5 rounded-full border border-[#DFC7AE] bg-[#F7EFE4] p-1">
               <button
+                type="button"
                 onClick={() => {
                   sfx.click()
                   setVillageTab('daily')
                 }}
-                className={`rounded-full py-1.5 text-xs font-black transition ${
+                className={`min-h-[38px] rounded-full py-1.5 text-xs font-black transition ${
                   villageTab === 'daily'
                     ? 'bg-[#D8F3DA] text-[#255C2A] shadow-sm'
                     : 'text-[#8C7A6B]'
@@ -123,11 +134,12 @@ export default function CompanionSelector({
                 🌿 日常同行夥伴
               </button>
               <button
+                type="button"
                 onClick={() => {
                   sfx.click()
                   setVillageTab('battle')
                 }}
-                className={`rounded-full py-1.5 text-xs font-black transition ${
+                className={`min-h-[38px] rounded-full py-1.5 text-xs font-black transition ${
                   villageTab === 'battle'
                     ? 'bg-[#F8BBD0] text-[#5C3443] shadow-sm'
                     : 'text-[#8C7A6B]'
@@ -140,19 +152,20 @@ export default function CompanionSelector({
 
           {/* Weeding mode: quick button to follow daily companion */}
           {mode === 'weeding' && onSelectWeeding && (
-            <div className="mt-2.5 flex items-center justify-between rounded-2xl border border-[#DFC7AE] bg-[#FFF8EC] px-3 py-1.5">
+            <div className="mt-2 flex items-center justify-between rounded-2xl border border-[#DFC7AE] bg-[#FFF8EC] px-3 py-1.5">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-[#5C4D44]">
                 <Link2 size={13} className="text-[#5D9460]" />
                 {weedingFollowingDaily ? '目前跟隨日常同行夥伴' : '目前為除草專屬指定夥伴'}
               </span>
               {!weedingFollowingDaily && (
                 <button
+                  type="button"
                   onClick={() => {
                     sfx.click()
                     onSelectWeeding(null)
                     onClose()
                   }}
-                  className="rounded-full border border-[#5D9460] bg-[#E4F4E5] px-2.5 py-0.5 text-[10px] font-black text-[#2F6834]"
+                  className="min-h-[32px] rounded-full border border-[#5D9460] bg-[#E4F4E5] px-2.5 py-0.5 text-[10px] font-black text-[#2F6834]"
                 >
                   恢復跟隨日常
                 </button>
@@ -161,8 +174,11 @@ export default function CompanionSelector({
           )}
         </div>
 
-        {/* Character Grid (Always uses daily/ artwork for clear selector portraits) */}
-        <div className="scroll-y min-h-0 flex-1 p-3.5">
+        {/* Scrollable Character Grid — starts cleanly below fixed header, resets to top on tab switch */}
+        <div
+          ref={listRef}
+          className="scroll-y min-h-0 flex-1 overscroll-contain px-3.5 pt-3 pb-[calc(var(--sab)+24px)]"
+        >
           <div className="grid grid-cols-2 gap-2.5">
             {CHARACTERS.map((c) => {
               const isUnlocked = unlocked.includes(c.id)
@@ -213,7 +229,7 @@ export default function CompanionSelector({
                       handlePickBattle(c.id)
                     }
                   }}
-                  className={`relative flex flex-col items-center rounded-2xl border-2 p-2.5 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B4E3D] ${
+                  className={`relative flex flex-col items-center rounded-2xl border-2 p-2 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B4E3D] ${
                     isSelected
                       ? selectedBorder
                       : isUnlocked
@@ -222,12 +238,12 @@ export default function CompanionSelector({
                   }`}
                 >
                   {isSelected && (
-                    <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[#5D9460] text-white shadow-sm">
+                    <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#5D9460] text-white shadow-sm">
                       <Check size={12} strokeWidth={3} />
                     </span>
                   )}
 
-                  <div className="relative h-14 w-14">
+                  <div className="relative h-16 w-16">
                     <img
                       src={DAILY_CHAR_IMG[c.id]}
                       alt={c.name}
@@ -241,14 +257,14 @@ export default function CompanionSelector({
                     )}
                   </div>
 
-                  <div className="mt-1.5 text-xs font-black text-[#4A3728]">{c.name}</div>
-                  <p className="mt-0.5 line-clamp-2 min-h-[26px] text-[10px] font-bold leading-snug text-[#8C7A6B]">
+                  <div className="mt-1 text-xs font-black text-[#4A3728]">{c.name}</div>
+                  <p className="mt-0.5 line-clamp-2 min-h-[24px] text-[10px] font-bold leading-tight text-[#8C7A6B]">
                     {mode === 'village' && villageTab === 'battle'
                       ? `${c.skillName}：${c.skillDesc}`
                       : CHARACTER_PERSONALITY[c.id]}
                   </p>
 
-                  <div className="mt-2 w-full">
+                  <div className="mt-1.5 w-full">
                     {isUnlocked ? (
                       <div
                         className={`rounded-xl py-1 text-[10px] font-black ${
@@ -275,8 +291,8 @@ export default function CompanionSelector({
                         }}
                         className={
                           canAfford
-                            ? 'btn-3d btn-butter w-full !rounded-xl !border-2 !border-b-[3px] !border-[#6B4E3D] py-1 text-[11px]'
-                            : 'w-full rounded-xl border border-[#D8C6B6] bg-[#EFE6DA] py-1 text-[10px] font-black text-[#8C7A6B]'
+                            ? 'btn-3d btn-butter min-h-[34px] w-full !rounded-xl !border-2 !border-b-[3px] !border-[#6B4E3D] py-1 text-[11px]'
+                            : 'min-h-[34px] w-full rounded-xl border border-[#D8C6B6] bg-[#EFE6DA] py-1 text-[10px] font-black text-[#8C7A6B]'
                         }
                       >
                         👝 {c.price.toLocaleString()} 招募

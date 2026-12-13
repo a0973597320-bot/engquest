@@ -334,7 +334,7 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
             sfx.click()
             onBack()
           }}
-          className="inline-flex min-h-[40px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF8E9] px-3.5 py-1 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5 active:border-b-2"
+          className="inline-flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF8E9] px-3.5 py-1 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5 active:border-b-2"
         >
           <ArrowLeft size={15} /> 生活村
         </button>
@@ -488,10 +488,10 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
               </div>
               <button
                 onClick={() => setDrawer(null)}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-[#D8BFA8] bg-[#FFF5E8] text-[#5C4D44]"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-[#D8BFA8] bg-[#FFF5E8] text-[#5C4D44]"
                 aria-label="關閉"
               >
-                <X size={16} />
+                <X size={18} />
               </button>
             </div>
 

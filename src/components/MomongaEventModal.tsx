@@ -6,7 +6,7 @@ import { sfx } from '../utils/sfx'
 const TAUNTS = [
   '「喂！看我看我！快點稱讚我超級可愛的ッ！（褒めろッ！）」',
   '「哼！這麼努力討伐，應該順便誇獎一下可愛的我吧！」',
-  '「喂——！不要只顧著看委託板！快說『飛鼠世界第一可愛』ッ！」',
+  '「喂——！不要只顧著看委託板！快說『小桃世界第一可愛』ッ！」',
 ]
 
 const PRAISE_REPLIES = [
@@ -53,14 +53,14 @@ export default function MomongaEventModal({ onClose }: { onClose: () => void }) 
     <div className="fade-in absolute inset-0 z-[85] flex items-center justify-center bg-black/85 p-4">
       <div className="w-full max-w-sm overflow-hidden rounded-3xl border-2 border-pink-300/70 bg-panel shadow-2xl">
         <div className="relative">
-          <img src="/assets/scenes/momonga_night.png" alt="飛鼠突襲" className="h-44 w-full object-cover" />
+          <img src="/assets/scenes/momonga_night.png" alt="小桃突襲" className="h-44 w-full object-cover" />
           <span className="absolute left-3 top-3 rounded-full bg-fuchsia-600 px-3 py-1 text-xs font-black text-white shadow">
-            ✨ 突發事件・飛鼠突襲！
+            ✨ 突發事件・小桃突襲！
           </span>
         </div>
 
         <div className="space-y-3 p-4 text-center">
-          <h3 className="text-lg font-black text-pink-200">飛鼠（モモンガ）</h3>
+          <h3 className="text-lg font-black text-pink-200">小桃（モモンガ）</h3>
           <p className="rounded-xl bg-white/5 p-3 text-sm leading-relaxed text-slate-100">
             {outcome ? outcome.reply : taunt}
           </p>

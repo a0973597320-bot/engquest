@@ -600,7 +600,7 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
                 sfx.click()
                 onBack()
               }}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF8E9] px-3.5 py-1 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5 active:border-b-2"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF8E9] px-3.5 py-1 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5 active:border-b-2"
             >
               <ArrowLeft size={15} /> 生活村
             </button>
@@ -645,9 +645,9 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
                     sfx.click()
                     setShowCompanionPicker(true)
                   }}
-                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[#6B4E3D]/50 bg-[#FFF8E9] px-2 py-0.5 text-[10px] font-black text-[#5C4D44]"
+                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border border-[#6B4E3D]/50 bg-[#FFF8E9] px-2.5 py-1 text-[10px] font-black text-[#5C4D44]"
                 >
-                  <Users size={10} /> 換夥伴
+                  <Users size={11} /> 換夥伴
                 </button>
               </div>
               {showCertInfo && (

@@ -71,17 +71,18 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
       <img
         src="/assets/scenes/village_map.png"
         alt="小可愛生活村"
+        draggable={false}
         className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
       />
 
-      {/* Top HUD overlaid cleanly on the blue sky area — protected by iPhone Safe Area */}
+      {/* Top HUD overlaid cleanly on the blue sky area — >= 44px touch targets, protected by Safe Area */}
       <div className="safe-t relative z-20 flex items-center justify-between gap-2 px-3">
-        {/* Left: clickable daily partner avatar + nickname + rank -> opens Global CompanionSelector */}
+        {/* Left: entire pill (avatar + player nickname + rank + chevron) opens Global CompanionSelector */}
         <button
           type="button"
           onClick={() => tap(() => setShowPartners(true))}
           aria-label="管理我的夥伴"
-          className="flex min-h-[42px] min-w-0 items-center gap-2 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6]/95 py-1 pl-1.5 pr-2.5 text-left shadow-md transition active:translate-y-0.5 active:border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B4E3D]"
+          className="flex min-h-[44px] min-w-0 items-center gap-2 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] py-1 pl-1.5 pr-3 text-left shadow-md transition active:translate-y-0.5 active:border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B4E3D]"
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#DFC7AE] bg-[#FFF8E9] p-0.5">
             <img src={DAILY_CHAR_IMG[dailyPartnerId]} alt="" className="h-full w-full object-contain" />
@@ -90,36 +91,37 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
             <div className="truncate text-xs font-black text-[#4A3728]">{save.profile?.nickname ?? '除草新人'}</div>
             <div className="truncate text-[10px] font-bold text-[#9A6619]">{rank.title}</div>
           </div>
-          <ChevronDown size={14} className="shrink-0 text-[#8C7A6B]" />
+          <ChevronDown size={15} className="shrink-0 text-[#8C7A6B]" />
         </button>
 
-        {/* Right: coins pill + hand-drawn Settings gear button */}
-        <div className="flex shrink-0 items-center gap-1.5">
-          <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC]/95 px-2.5 py-1.5 text-xs font-black text-[#6B4E3D] shadow-md">
+        {/* Right: coins display + 44x44 Settings gear button */}
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-1.5 text-xs font-black text-[#6B4E3D] shadow-md">
             👝 {save.coins.toLocaleString()}
           </div>
           <button
+            type="button"
             onClick={() => tap(onOpenSettings)}
             aria-label="設定與同步"
-            className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6]/95 text-[#5C4D44] shadow-md active:translate-y-0.5 active:border-b-2"
+            className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] text-[#5C4D44] shadow-md active:translate-y-0.5 active:border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B4E3D]"
           >
-            <Settings size={18} strokeWidth={2.4} />
+            <Settings size={19} strokeWidth={2.4} />
           </button>
         </div>
       </div>
 
-      {/* 6 Interactive Landmark Capsule Buttons positioned below each building */}
+      {/* 6 Non-overlapping Interactive Building + Label Hit Zones (tapping building OR label works!) */}
       <div className="pointer-events-none absolute inset-0 z-10">
         {/* 1. Top-Left: Pink dome house -> 我的小屋 */}
-        <LandmarkPin
-          className="left-[23%] top-[30%]"
+        <LandmarkZone
+          className="left-[4%] top-[16%] h-[19%] w-[44%]"
           label="我的小屋"
           onClick={() => tap(onOpenRoom)}
         />
 
         {/* 2. Top-Right: Clover & dandelion hill -> 除草草原 (打工 / 工作中 / 散步) */}
-        <LandmarkPin
-          className="left-[77%] top-[30%]"
+        <LandmarkZone
+          className="right-[4%] top-[16%] h-[19%] w-[44%]"
           label="除草草原"
           badge={weedingBadge.label}
           highlight={weedingBadge.isActive}
@@ -127,21 +129,21 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
         />
 
         {/* 3. Middle-Left: Wooden cabin & notice board -> 勞動受理處 */}
-        <LandmarkPin
-          className="left-[24%] top-[55%]"
+        <LandmarkZone
+          className="left-[4%] top-[39%] h-[20%] w-[44%]"
           label="勞動受理處"
           onClick={() => tap(onGoMap)}
         />
 
         {/* 4. Middle-Right: Orange-red curtain ramen shop -> 拉麵店「郎」 */}
-        <LandmarkPin
-          className="left-[77%] top-[55%]"
+        <LandmarkZone
+          className="right-[4%] top-[39%] h-[20%] w-[44%]"
           label="拉麵店「郎」"
           onClick={() =>
             tap(() =>
               setNotice({
                 title: '拉麵店「郎」',
-                message: '風獅爺備料中！即將開張 🍜',
+                message: '獅薩備料中！即將開張 🍜',
                 accent: '#FFE082',
               }),
             )
@@ -149,15 +151,15 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
         />
 
         {/* 5. Bottom-Left: Pink-white striped stall -> 鎧甲小攤販 */}
-        <LandmarkPin
-          className="left-[25%] top-[79%]"
+        <LandmarkZone
+          className="left-[4%] top-[63%] h-[20%] w-[44%]"
           label="鎧甲小攤販"
           onClick={() => tap(onGoShop)}
         />
 
         {/* 6. Bottom-Right: Giant pudding spring -> 美食湧出地 (Daily Free Reward) */}
-        <LandmarkPin
-          className="left-[76%] top-[79%]"
+        <LandmarkZone
+          className="right-[4%] top-[63%] h-[20%] w-[44%]"
           label="美食湧出地"
           badge={!springClaimed ? '✨領獎' : undefined}
           dot={!springClaimed}
@@ -171,7 +173,7 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
       {/* Cute Coming-Soon Modal Card */}
       {notice && (
         <div
-          className="fade-in absolute inset-0 z-40 flex items-center justify-center bg-black/45 p-6 backdrop-blur-[1px]"
+          className="fade-in fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-6 backdrop-blur-[1px]"
           onClick={() => setNotice(null)}
         >
           <div
@@ -186,11 +188,12 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
             </span>
             <p className="mt-3.5 text-base font-black leading-relaxed text-[#4A3728]">{notice.message}</p>
             <button
+              type="button"
               onClick={() => {
                 sfx.click()
                 setNotice(null)
               }}
-              className="btn-3d btn-butter mt-4 w-full !rounded-full !border-2 !border-b-4 !border-[#6B4E3D] py-2 text-sm"
+              className="btn-3d btn-butter mt-4 min-h-[44px] w-full !rounded-full !border-2 !border-b-4 !border-[#6B4E3D] py-2 text-sm"
             >
               好喔！
             </button>
@@ -201,7 +204,7 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
   )
 }
 
-function LandmarkPin({
+function LandmarkZone({
   className,
   label,
   badge,
@@ -218,24 +221,30 @@ function LandmarkPin({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      style={{ backgroundColor: '#FFF8E9' }}
-      className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1 whitespace-nowrap rounded-full border-2 border-b-[3.5px] border-[#6B4E3D] bg-[#FFF8E9] px-3 py-1 text-xs font-black text-[#4A3728] shadow-md transition active:translate-y-[calc(-50%+2px)] active:border-b-2 ${
-        highlight ? 'ring-2 ring-[#A5D6A7]' : dot ? 'ring-2 ring-[#FFE082]' : ''
-      } ${className}`}
+      aria-label={label}
+      className={`pointer-events-auto group absolute flex flex-col items-center justify-end pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B4E3D] rounded-3xl ${className}`}
     >
-      {dot && (
-        <span className="absolute -right-1 -top-1 flex h-3 w-3">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
-          <span className="relative inline-flex h-3 w-3 rounded-full border border-white bg-rose-500" />
-        </span>
-      )}
-      <span>{label}</span>
-      {badge && (
-        <span className="rounded-full border border-[#5D9460] bg-[#D8F3DA] px-1.5 py-0.5 text-[9px] font-black leading-none text-[#255C2A]">
-          {badge}
-        </span>
-      )}
+      <span
+        style={{ backgroundColor: '#FFF8E9' }}
+        className={`relative inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-full border-2 border-b-[3.5px] border-[#6B4E3D] bg-[#FFF8E9] px-3 py-1 text-xs font-black text-[#4A3728] shadow-md transition group-active:translate-y-0.5 group-active:border-b-2 ${
+          highlight ? 'ring-2 ring-[#A5D6A7]' : dot ? 'ring-2 ring-[#FFE082]' : ''
+        }`}
+      >
+        {dot && (
+          <span className="absolute -right-1 -top-1 flex h-3 w-3">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
+            <span className="relative inline-flex h-3 w-3 rounded-full border border-white bg-rose-500" />
+          </span>
+        )}
+        <span>{label}</span>
+        {badge && (
+          <span className="rounded-full border border-[#5D9460] bg-[#D8F3DA] px-1.5 py-0.5 text-[9px] font-black leading-none text-[#255C2A]">
+            {badge}
+          </span>
+        )}
+      </span>
     </button>
   )
 }

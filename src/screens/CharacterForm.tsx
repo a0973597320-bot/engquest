@@ -112,7 +112,7 @@ export default function CharacterForm({
             ))}
           </div>
           <p className="text-[11px] font-bold leading-snug text-ink2">
-            還有風獅爺、栗子饅頭、古本屋、飛鼠、海獺師父等 5 位夥伴，可在遊戲中用報酬招募！
+            還有獅薩、栗子饅頭、古本屋、小桃、海獺師父等 5 位夥伴，可在遊戲中用報酬招募！
           </p>
         </div>
       )}
