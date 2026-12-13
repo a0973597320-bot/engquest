@@ -138,6 +138,10 @@ function Shell() {
           setBattle(null)
           setPendingMomongaCheck(true)
         }}
+        onGoMistakes={() => {
+          setBattle(null)
+          setTab('mistakes')
+        }}
         onRetry={() => setBattle({ cfg: battle.cfg, key: battle.key + 1 })}
       />
     )

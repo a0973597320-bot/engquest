@@ -35,7 +35,17 @@ function getBattleBg(mode: 'noob' | 'toeic', chapter: Chapter | undefined, isBig
   return '/assets/scenes/battle_forest.png'
 }
 
-export default function BattleScreen({ config, onExit, onRetry }: { config: BattleConfig; onExit: () => void; onRetry: () => void }) {
+export default function BattleScreen({
+  config,
+  onExit,
+  onRetry,
+  onGoMistakes,
+}: {
+  config: BattleConfig
+  onExit: () => void
+  onRetry: () => void
+  onGoMistakes?: () => void
+}) {
   const g = useGame()
   const { save, content } = g
   const chapter: Chapter | undefined = config.type === 'stage' ? content.chapters.find((c) => c.id === config.chapterId) : undefined
@@ -73,8 +83,10 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
   const [broken, setBroken] = useState(0)
   const [heartBreak, setHeartBreak] = useState(0)
   const [totalDmg, setTotalDmg] = useState(0)
+  const [correctCount, setCorrectCount] = useState(0)
   const [coinsGained, setCoinsGained] = useState(0)
   const [wrongs, setWrongs] = useState<Wrong[]>([])
+  const newWordsRef = useRef<Set<string>>(new Set())
   const [idx, setIdx] = useState(0)
   const [attempt, setAttempt] = useState(0)
   const [q, setQ] = useState<Question | null>(null)
@@ -235,6 +247,7 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
     setPicked(p)
     setLastCorrect(ok)
     if (ok) {
+      setCorrectCount((c) => c + 1)
       const nc = combo + 1
       setCombo(nc)
       setMaxCombo((m) => Math.max(m, nc))
@@ -291,7 +304,10 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
         sayBubble(activeChar.quotes.passive, 2000)
       }
 
-      if (q.wordId && !isBoss && !revenge) g.unlockWord(q.wordId)
+      if (q.wordId && !isBoss && !revenge) {
+        if (!save.unlocked[q.wordId]) newWordsRef.current.add(q.wordId)
+        g.unlockWord(q.wordId)
+      }
       if (revenge) g.recordRevengeCorrect(q)
       const coinMult = revenge ? 2 : 1
       if (isBoss) {
@@ -541,11 +557,22 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
   if (phase === 'result')
     return (
       <ResultView
-        won={!!won} stars={stars} coins={coinsGained} maxCombo={maxCombo} dmg={totalDmg} wrongs={wrongs} title={title} revenge={config.type === 'revenge'}
+        won={!!won}
+        stars={stars}
+        coins={coinsGained}
+        maxCombo={maxCombo}
+        dmg={totalDmg}
+        correctCount={correctCount}
+        newWordsCount={newWordsRef.current.size}
+        wrongs={wrongs}
+        title={title}
+        revenge={config.type === 'revenge'}
         isReplay={isReplay}
         winQuote={won ? `${activeChar.name}：「${activeChar.quotes.win}」` : undefined}
         bonusSummary={bonusSummary}
-        onRetry={onRetry} onExit={onExit}
+        onRetry={onRetry}
+        onExit={onExit}
+        onGoMistakes={onGoMistakes}
       />
     )
 
@@ -816,75 +843,241 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
 }
 
 function ResultView({
-  won, stars, coins, maxCombo, dmg, wrongs, title, revenge, isReplay, winQuote, bonusSummary, onRetry, onExit,
+  won,
+  stars,
+  coins,
+  maxCombo,
+  dmg,
+  correctCount,
+  newWordsCount,
+  wrongs,
+  title,
+  revenge,
+  isReplay,
+  winQuote,
+  bonusSummary,
+  onRetry,
+  onExit,
+  onGoMistakes,
 }: {
-  won: boolean; stars: number; coins: number; maxCombo: number; dmg: number; wrongs: Wrong[]; title: string; revenge: boolean; isReplay?: boolean; winQuote?: string; bonusSummary?: string | null; onRetry: () => void; onExit: () => void
+  won: boolean
+  stars: number
+  coins: number
+  maxCombo: number
+  dmg: number
+  correctCount: number
+  newWordsCount: number
+  wrongs: Wrong[]
+  title: string
+  revenge: boolean
+  isReplay?: boolean
+  winQuote?: string
+  bonusSummary?: string | null
+  onRetry: () => void
+  onExit: () => void
+  onGoMistakes?: () => void
 }) {
+  const [displayCoins, setDisplayCoins] = useState(0)
+
+  // Roll reward number smoothly from 0 to final coins (~0.28s to ~0.70s)
+  useEffect(() => {
+    if (coins <= 0) {
+      setDisplayCoins(0)
+      return
+    }
+    let raf = 0
+    const delayMs = 280
+    const durationMs = 420
+    const startAt = performance.now() + delayMs
+    const tick = (now: number) => {
+      if (now < startAt) {
+        raf = requestAnimationFrame(tick)
+        return
+      }
+      const p = Math.min(1, (now - startAt) / durationMs)
+      const eased = 1 - Math.pow(1 - p, 3)
+      setDisplayCoins(Math.round(coins * eased))
+      if (p < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [coins])
+
   return (
-    <div className="relative flex h-full flex-col bg-rpg">
+    <div className="relative flex h-full flex-col overflow-hidden bg-rpg">
       {won && <Celebrate />}
-      <div className="scroll-y flex-1 space-y-4 p-4">
-        <div className="relative pt-2 text-center">
-          {won ? (
-            <img
-              src="/assets/scenes/armor_counter.png"
-              alt="勞動盔甲人發報酬"
-              className="mx-auto mb-2 h-32 w-full rounded-2xl border-2 border-amber-300/60 object-cover shadow-lg"
-            />
-          ) : (
-            <img
-              src="/assets/characters/chiikawa_nervous.png"
-              alt="吉伊擦眼淚"
-              className="mx-auto mb-2 h-24 w-24 rounded-2xl border-2 border-white/80 object-cover shadow"
-            />
-          )}
-          <h2 className={`mt-1 text-2xl font-black ${won ? 'text-amber-300' : 'text-rose-400'}`}>{won ? '討伐成功！領取報酬單' : '沒關係…擦乾眼淚拿好討伐棒再來！'}</h2>
-          {won && (
-            <div className="stamp-slam mx-auto mt-2 inline-block rounded-xl border-4 border-rose-500 bg-rose-500/15 px-4 py-1 text-lg font-black tracking-widest text-rose-500 shadow">
-              討伐合格 💮
+      <div className="scroll-y flex-1 space-y-3.5 px-3.5 pb-4 pt-3.5">
+        {/* Physical Paper Voucher: 勞動受理處・討伐報酬單 */}
+        <div className="voucher-slide-in reward-voucher relative p-2">
+          {/* Inner hairline double-border paper frame */}
+          <div className="relative rounded-[1.15rem] border border-[#DFC7AE] px-3.5 pb-4 pt-3">
+            {/* Circular Red Stamp: 討伐合格 (slams in at ~0.68s) */}
+            {won && (
+              <div
+                className="stamp-slam pointer-events-none absolute -right-1 top-2.5 z-20 flex h-[68px] w-[68px] flex-col items-center justify-center rounded-full border-[3px] border-[#D94A4A] bg-[#FFF5F5]/90 text-[#D94A4A] shadow-sm"
+                style={{ animationDelay: '0.68s' }}
+              >
+                <div className="flex h-[56px] w-[56px] flex-col items-center justify-center rounded-full border border-dashed border-[#D94A4A]/70 leading-tight">
+                  <span className="text-[11px] font-black tracking-wider">討伐</span>
+                  <span className="text-[12px] font-black tracking-wider">合格</span>
+                </div>
+              </div>
+            )}
+
+            {/* Top Printed Header */}
+            <div className="text-center">
+              <div className="flex items-center justify-center gap-2 text-[10px] font-black tracking-[0.2em] text-[#9A7E6B]">
+                <span className="h-[1px] w-7 bg-[#DFC7AE]" />
+                <span>勞動受理處 核發</span>
+                <span className="h-[1px] w-7 bg-[#DFC7AE]" />
+              </div>
+              <h2 className="mt-0.5 text-xl font-black tracking-wider text-[#4A3728]">
+                {won ? '討伐報酬單' : '討伐回報單'}
+              </h2>
+              <p className="mt-0.5 truncate px-6 text-[11px] font-bold text-[#8C7A6B]">{title}</p>
             </div>
-          )}
-          <p className="mt-2 text-sm text-slate-400">{title}</p>
-          {isReplay && (
-            <div className="mt-1.5 inline-block rounded-full border border-amber-300/50 bg-amber-400/15 px-3 py-0.5 text-[11px] font-black text-amber-200">
-              🔁 重複討伐報酬 30%
+
+            {/* Banner Image */}
+            <div className="mt-2.5 overflow-hidden rounded-xl border border-[#DFC7AE]">
+              {won ? (
+                <img
+                  src="/assets/scenes/armor_counter.png"
+                  alt="勞動盔甲人核發報酬"
+                  className="h-28 w-full object-cover object-center"
+                />
+              ) : (
+                <div className="flex items-center gap-3 bg-[#FFF4F6] px-3 py-2.5">
+                  <img
+                    src="/assets/characters/chiikawa_nervous.png"
+                    alt="吉伊擦眼淚"
+                    className="h-16 w-16 shrink-0 rounded-full border-2 border-[#E8D5C4] object-cover"
+                  />
+                  <div className="text-left text-xs font-black leading-relaxed text-[#A8405C]">
+                    沒關係…擦乾眼淚拿好討伐棒，下次一定能討伐成功！
+                  </div>
+                </div>
+              )}
             </div>
-          )}
-          {winQuote && <p className="mt-1 text-xs font-bold text-pink-200">{winQuote}</p>}
-          {bonusSummary && (
-            <div className="mt-2 rounded-xl border border-amber-300/50 bg-amber-400/15 px-3 py-1.5 text-xs font-black text-amber-200">
-              {bonusSummary}
+
+            {/* Sequential Popping 3 Stars */}
+            <div className="mt-3 flex items-center justify-center gap-3">
+              {[1, 2, 3].map((i) => {
+                const earned = won && i <= stars
+                return (
+                  <span
+                    key={i}
+                    className={`inline-block text-4xl leading-none ${earned ? 'star-pop drop-shadow-sm' : 'opacity-25 grayscale'}`}
+                    style={earned ? { animationDelay: `${0.18 + (i - 1) * 0.12}s` } : undefined}
+                  >
+                    ⭐
+                  </span>
+                )
+              })}
             </div>
-          )}
-          <div className="mt-2 text-4xl tracking-widest">{[1, 2, 3].map((i) => <span key={i} className={i <= stars ? '' : 'opacity-25 grayscale'}>⭐</span>)}</div>
+
+            {/* Dashed paper perforation divider */}
+            <div className="my-3 border-t border-dashed border-[#D8BFA8]" />
+
+            {/* Hero Reward Ledger Row */}
+            <div className="flex items-center justify-between rounded-xl border border-[#E8C882] bg-[#FFF4CC]/75 px-3.5 py-2.5">
+              <div>
+                <div className="text-[11px] font-black text-[#8C6D2E]">獲得討伐報酬</div>
+                {isReplay && (
+                  <div className="mt-0.5 text-[10px] font-bold text-[#B7791F]">🔁 重複討伐報酬 30%</div>
+                )}
+              </div>
+              <div className="text-2xl font-black tabular-nums text-[#8F5312]">
+                👝 +{displayCoins}
+              </div>
+            </div>
+
+            {/* Passive Bonus & Win Quote */}
+            {(bonusSummary || winQuote) && (
+              <div className="mt-2 space-y-1 text-center">
+                {bonusSummary && (
+                  <div className="rounded-lg border border-[#E8C882]/70 bg-[#FFF9E6] px-2.5 py-1 text-[11px] font-black text-[#8C6D2E]">
+                    {bonusSummary}
+                  </div>
+                )}
+                {winQuote && (
+                  <p className="text-[11px] font-bold text-[#8C7A6B]">{winQuote}</p>
+                )}
+              </div>
+            )}
+
+            {/* Ledger Stats Grid */}
+            <div className={`mt-2.5 grid gap-2 text-center ${newWordsCount > 0 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+              <VoucherStat label="最大 Combo" value={`🔥 ${maxCombo}`} />
+              <VoucherStat label="總輸出傷害" value={`⚔️ ${dmg}`} />
+              <VoucherStat label="答對題數" value={`✅ ${correctCount} 題`} />
+              {newWordsCount > 0 && <VoucherStat label="新掌握單字" value={`📖 +${newWordsCount} 字`} />}
+            </div>
+
+            {/* No-Damage Achievement Badge */}
+            {won && wrongs.length === 0 && (
+              <div className="mt-3 rounded-xl border-2 border-[#8CC690] bg-[#E8F6E9] px-3 py-2 text-center text-sm font-black text-[#2C6B32]">
+                🛡️ 完美無傷討伐達成！
+              </div>
+            )}
+          </div>
         </div>
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <Stat label="討伐報酬" value={`👝 ${coins}`} />
-          <Stat label="最大 Combo" value={`🔥 ${maxCombo}`} />
-          <Stat label="總輸出傷害" value={`⚔️ ${dmg}`} />
-        </div>
-        {wrongs.length === 0 ? (
-          <div className="rounded-2xl border border-emerald-400/50 bg-emerald-500/15 p-4 text-center text-lg font-black text-emerald-300">🛡️ 完美無傷討伐！</div>
-        ) : (
-          <div className="space-y-2">
-            <h3 className="font-bold text-rose-300">📕 本局錯題（{wrongs.length}）{revenge ? '' : '・已收錄至師父特訓場'}</h3>
-            {wrongs.map((w, i) => <WrongCard key={i} q={w.q} picked={w.picked} />)}
+
+        {/* Wrong Answers Section + Shortcut to Rakko Training */}
+        {wrongs.length > 0 && (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <h3 className="text-sm font-black text-rose-400">
+                📕 本局錯題（{wrongs.length}）{revenge ? '' : '・已收錄特訓場'}
+              </h3>
+              {onGoMistakes && (
+                <button
+                  onClick={() => {
+                    sfx.click()
+                    onGoMistakes()
+                  }}
+                  className="btn-3d btn-sky shrink-0 !rounded-full !border-2 !border-b-[3px] !border-[#4E859B] px-3 py-1 text-[11px]"
+                >
+                  前往師父特訓場複習 ▶
+                </button>
+              )}
+            </div>
+            {wrongs.map((w, i) => (
+              <WrongCard key={i} q={w.q} picked={w.picked} />
+            ))}
           </div>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-2.5 border-t-2 border-white/10 bg-ink p-3 safe-b">
-        <button onClick={onRetry} className="btn-3d btn-butter py-3 text-sm">🔁 再打一次</button>
-        <button onClick={onExit} className="btn-3d btn-ghost py-3 text-sm">🗺️ 返回委託板</button>
+
+      {/* Bottom Fixed Action Bar */}
+      <div className="grid shrink-0 grid-cols-2 gap-2.5 border-t-2 border-white/10 bg-ink px-3.5 pb-3.5 pt-2.5 safe-b">
+        <button
+          onClick={() => {
+            sfx.click()
+            onRetry()
+          }}
+          className="btn-3d btn-butter !border-2 !border-b-4 !border-[#6B4E3D] py-3 text-sm"
+        >
+          🔁 再次討伐
+        </button>
+        <button
+          onClick={() => {
+            sfx.click()
+            onExit()
+          }}
+          className="btn-3d btn-pink !border-2 !border-b-4 !border-[#6B4E3D] py-3 text-sm"
+        >
+          🗺️ 返回委託牆
+        </button>
       </div>
     </div>
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function VoucherStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-panel2 p-2">
-      <div className="text-lg font-black">{value}</div>
-      <div className="text-[11px] text-slate-400">{label}</div>
+    <div className="rounded-xl border border-[#E8D5C4] bg-[#FFF9EE] px-2 py-2">
+      <div className="text-sm font-black text-[#4A3728]">{value}</div>
+      <div className="mt-0.5 text-[10px] font-bold text-[#8C7A6B]">{label}</div>
     </div>
   )
 }

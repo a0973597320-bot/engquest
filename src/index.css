@@ -406,14 +406,39 @@ input { font-family: inherit; }
   );
 }
 
-/* Victory Red Stamp Slam */
-@keyframes stamp-slam {
-  0% { transform: scale(2.6) rotate(-18deg); opacity: 0; }
-  55% { transform: scale(0.92) rotate(-7deg); opacity: 1; }
-  75% { transform: scale(1.06) rotate(-9deg); opacity: 1; }
-  100% { transform: scale(1) rotate(-8deg); opacity: 1; }
+/* Victory Paper Voucher & Sequential Ceremonial Animations (~1s total) */
+@keyframes voucher-slide-in {
+  0% { transform: translateY(24px) scale(0.97); opacity: 0; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
 }
-.stamp-slam { animation: stamp-slam .55s cubic-bezier(.22, 1, .36, 1) forwards; }
+.voucher-slide-in { animation: voucher-slide-in .28s cubic-bezier(.22, 1, .36, 1) forwards; }
+
+@keyframes star-pop {
+  0% { transform: scale(0.2) rotate(-20deg); opacity: 0; }
+  60% { transform: scale(1.24) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+.star-pop { animation: star-pop .32s cubic-bezier(.22, 1, .36, 1) both; }
+
+@keyframes stamp-slam {
+  0% { transform: scale(2.4) rotate(-24deg); opacity: 0; }
+  62% { transform: scale(0.92) rotate(-9deg); opacity: 1; }
+  82% { transform: scale(1.05) rotate(-13deg); opacity: 1; }
+  100% { transform: scale(1) rotate(-11deg); opacity: 1; }
+}
+.stamp-slam { animation: stamp-slam .34s cubic-bezier(.22, 1, .36, 1) both; }
+
+.reward-voucher {
+  background-color: #FFFDF5;
+  background-image:
+    radial-gradient(rgba(185, 150, 120, .14) 1px, transparent 1.5px),
+    linear-gradient(180deg, #FFFDF7 0%, #FFF8EA 100%);
+  background-size: 18px 18px, 100% 100%;
+  border: 2px solid #B99678;
+  border-radius: 1.5rem;
+  box-shadow: 0 5px 0 rgba(120, 88, 60, .22), 0 12px 24px rgba(92, 64, 51, .18);
+  color: #5C4D44;
+}
 
 
 
