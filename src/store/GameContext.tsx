@@ -17,9 +17,9 @@ export const ITEM_INFO: Record<ItemKey, { name: string; icon: string; price: num
 
 export const WEAPON_INFO: Record<WeaponId, { name: string; icon: string; price: number; desc: string; color: string }> = {
   wood: { name: '練習用木製討伐叉', icon: '🪵', price: 0, desc: '討伐練習基本款・暖木揮擊特效', color: '#f59e0b' },
-  iron: { name: '小八的藍柄討伐叉', icon: '🔱', price: 120, desc: '雙叉銳利連擊・藍銀雙軌斬擊特效', color: '#38bdf8' },
-  star: { name: '吉伊的粉紅討伐叉', icon: '🌟', price: 250, desc: '粉嫩勇氣爆發・粉金星芒散射特效', color: '#f472b6' },
-  golden: { name: '烏薩奇的火藥討伐棒', icon: '👑', price: 450, desc: '呀哈！最高階神兵・金虹三連爆裂斬', color: '#facc15' },
+  iron: { name: '小八的藍柄討伐叉', icon: '🔱', price: 800, desc: '雙叉銳利連擊・藍銀雙軌斬擊特效', color: '#38bdf8' },
+  star: { name: '吉伊的粉紅討伐叉', icon: '🌟', price: 1800, desc: '粉嫩勇氣爆發・粉金星芒散射特效', color: '#f472b6' },
+  golden: { name: '烏薩奇的火藥討伐棒', icon: '👑', price: 3200, desc: '呀哈！最高階神兵・金虹三連爆裂斬', color: '#facc15' },
 }
 
 interface Ctx {

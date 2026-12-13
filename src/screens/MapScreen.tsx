@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Flame, Music, Volume2, VolumeX, Mic, MicOff, Lock, X } from 'lucide-react'
 import type { Chapter, Mode, StageNo } from '../types'
-import { useGame } from '../store/GameContext'
+import { useGame, WEAPON_INFO } from '../store/GameContext'
 import { getRankTitle, todayStr } from '../utils/storage'
 import { sfx } from '../utils/sfx'
 import CodexModal from './CodexModal'
@@ -39,12 +39,12 @@ const TOEIC_SCENES = [
 const PIN_COLORS = ['#F48FB1', '#81D4FA', '#FFD54F', '#A5D6A7', '#CE93D8']
 const MOMONGA_COOLDOWN_MS = 5 * 60 * 1000
 
-export default function MapScreen({ onStart, battleReturnSeq = 0 }: { onStart: (c: BattleConfig) => void; battleReturnSeq?: number }) {
+export default function MapScreen({ onStart, battleReturnSeq = 0, onGoShop }: { onStart: (c: BattleConfig) => void; battleReturnSeq?: number; onGoShop?: () => void }) {
   const g = useGame()
   const { save, content, profileId } = g
   const [codexTab, setCodexTab] = useState<'words' | 'certs' | null>(null)
   const [lb, setLb] = useState(false)
-  const [showPartners, setShowPartners] = useState(false)
+  const [loadoutTab, setLoadoutTab] = useState<'partner' | 'weapon' | null>(null)
   const [showMomonga, setShowMomonga] = useState(false)
   const [selectedChapter, setSelectedChapter] = useState<{ chapter: Chapter; listIdx: number } | null>(null)
   const [springEvent, setSpringEvent] = useState<SpringEvent | null>(null)
@@ -58,6 +58,8 @@ export default function MapScreen({ onStart, battleReturnSeq = 0 }: { onStart: (
   const rank = getRankTitle(totalUnlocked)
   const activeChar = getCharacter(save.activeCharacter ?? save.profile?.avatar)
   const unlockedCharCount = (save.unlockedCharacters ?? STARTER_CHARACTERS).length
+  const equippedWeaponId = save.equippedWeapon ?? 'wood'
+  const equippedWeapon = WEAPON_INFO[equippedWeaponId]
 
   useEffect(() => {
     const firstKey = `engquest_momonga_seen_v1_${profileId}`
@@ -108,7 +110,7 @@ export default function MapScreen({ onStart, battleReturnSeq = 0 }: { onStart: (
         {/* 緊湊手遊頂部玩家 HUD */}
         <div className="sticky top-0 z-10 space-y-2 border-b-2 border-white/10 bg-ink/95 px-3 pb-2.5 pt-2.5 backdrop-blur">
           <div className="flex items-center gap-2">
-            <button onClick={() => { sfx.click(); setShowPartners(true) }} aria-label="切換或招募夥伴" className="active:scale-95">
+            <button onClick={() => { sfx.click(); setLoadoutTab('partner') }} aria-label="切換或招募夥伴" className="active:scale-95">
               <AvatarBadge id={activeChar.id} size={44} />
             </button>
             <div className="min-w-0 flex-1">
@@ -160,19 +162,31 @@ export default function MapScreen({ onStart, battleReturnSeq = 0 }: { onStart: (
             </button>
           </div>
 
-          <button
-            onClick={() => { sfx.click(); setShowPartners(true) }}
-            className="card-paper flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs active:scale-[.98]"
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              <AvatarBadge id={activeChar.id} size={28} />
-              <div className="flex min-w-0 items-center gap-1.5 font-black text-ink">
-                <span className="truncate">{activeChar.name}</span>
-                <span className="chip shrink-0">{activeChar.shortBadge}</span>
+          {/* 出戰整備快捷列：左邊夥伴 / 右邊目前裝備討伐叉 */}
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={() => { sfx.click(); setLoadoutTab('partner') }}
+              className="card-paper flex items-center gap-2 px-2 py-1.5 text-left active:scale-[.98]"
+            >
+              <AvatarBadge id={activeChar.id} size={30} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[11px] font-black text-ink">{activeChar.name}</div>
+                <div className="truncate text-[10px] font-bold text-ink2">夥伴 {unlockedCharCount}/{CHARACTERS.length}</div>
               </div>
-            </div>
-            <span className="btn-3d btn-pink shrink-0 px-2 py-0.5 text-[10px]">夥伴 {unlockedCharCount}/{CHARACTERS.length}</span>
-          </button>
+            </button>
+            <button
+              onClick={() => { sfx.click(); setLoadoutTab('weapon') }}
+              className="card-paper flex items-center gap-2 px-2 py-1.5 text-left active:scale-[.98]"
+            >
+              <span className="avatar-cream flex h-8 w-8 shrink-0 items-center justify-center p-0.5">
+                <WeaponSvg id={equippedWeaponId} size={24} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[11px] font-black text-ink">{equippedWeapon.name}</div>
+                <div className="truncate text-[10px] font-bold text-ink2">點擊切換裝備</div>
+              </div>
+            </button>
+          </div>
         </div>
 
         <div className="space-y-3 p-3">
@@ -423,7 +437,7 @@ export default function MapScreen({ onStart, battleReturnSeq = 0 }: { onStart: (
 
       {codexTab && <CodexModal initialTab={codexTab} onClose={() => setCodexTab(null)} />}
       {lb && <LeaderboardModal onClose={() => setLb(false)} />}
-      {showPartners && <PartnerDrawer onClose={() => setShowPartners(false)} />}
+      {loadoutTab && <PartnerDrawer initialTab={loadoutTab} onGoShop={onGoShop} onClose={() => setLoadoutTab(null)} />}
       {showMomonga && <MomongaEventModal onClose={() => setShowMomonga(false)} />}
       {springEvent && <FoodSpringModal event={springEvent} onClose={() => setSpringEvent(null)} />}
     </div>

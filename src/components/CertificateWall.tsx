@@ -2,9 +2,9 @@ import { Lock } from 'lucide-react'
 import { getRankTitle } from '../utils/storage'
 
 const CERTS = [
-  { id: 'weeding5', title: '除草檢定 5 級證書', req: 20, img: '/assets/scenes/cert_weeding_5.png' },
-  { id: 'weeding2', title: '除草檢定 2 級證書', req: 50, img: '/assets/scenes/cert_weeding_2.png' },
-  { id: 'super', title: '超級打工人證書', req: 90, img: '/assets/scenes/cert_super_worker.png' },
+  { id: 'weeding5', title: '除草檢定 5 級證書', req: 150, img: '/assets/scenes/cert_weeding_5.png' },
+  { id: 'weeding2', title: '除草檢定 2 級證書', req: 450, img: '/assets/scenes/cert_weeding_2.png' },
+  { id: 'super', title: '超級打工人證書', req: 900, img: '/assets/scenes/cert_super_worker.png' },
 ]
 
 export default function CertificateWall({ unlockedCount }: { unlockedCount: number }) {
@@ -16,7 +16,7 @@ export default function CertificateWall({ unlockedCount }: { unlockedCount: numb
         <div className="mt-0.5 text-lg font-black text-amber-200">
           {rank.badge} {rank.title}
         </div>
-        <div className="mt-0.5 text-[11px] text-slate-400">已掌握單字：{unlockedCount} 字（130 字晉級「討伐上位者」）</div>
+        <div className="mt-0.5 text-[11px] text-slate-400">已掌握單字：{unlockedCount} 字（1,500 字晉級「討伐上位者」）</div>
       </div>
 
       <div className="grid gap-3">

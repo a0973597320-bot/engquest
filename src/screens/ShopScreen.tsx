@@ -42,18 +42,25 @@ export default function ShopScreen() {
               </div>
               <div className="mt-2 text-xs font-black text-ink">{info.name}</div>
               <p className="mt-1 flex-1 text-[10px] leading-snug text-ink2">{info.desc}</p>
-              <div className="mt-2.5 w-full">
-                {isEq ? (
-                  <button disabled className="btn-3d btn-ghost w-full py-1.5 text-xs">裝備中 ✓</button>
-                ) : owned ? (
-                  <button onClick={() => g.equipWeapon(w)} className="btn-3d btn-sky w-full py-1.5 text-xs">裝備</button>
+              <div className="mt-2.5 w-full space-y-1">
+                {owned ? (
+                  <>
+                    <div className="rounded-xl bg-emerald-500/15 py-1 text-[11px] font-black text-emerald-400">
+                      {isEq ? '已擁有・裝備中 ✓' : '已擁有'}
+                    </div>
+                    {!isEq && (
+                      <button onClick={() => g.equipWeapon(w)} className="w-full rounded-lg border border-white/15 bg-white/10 py-1 text-[10px] font-bold text-ink2 active:scale-95">
+                        快捷裝備
+                      </button>
+                    )}
+                  </>
                 ) : (
                   <button
                     onClick={() => g.buyWeapon(w)}
                     disabled={!canBuy}
                     className={canBuy ? 'btn-3d btn-butter w-full py-1.5 text-xs' : 'shop-locked-btn w-full rounded-xl border-2 py-1.5 text-xs font-bold'}
                   >
-                    👝 {info.price}
+                    👝 {info.price.toLocaleString()}
                   </button>
                 )}
               </div>

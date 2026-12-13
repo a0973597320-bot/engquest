@@ -168,7 +168,7 @@ function Shell() {
   return (
     <div className="flex h-full flex-col bg-rpg">
       <div className="min-h-0 flex-1">
-        {tab === 'map' && <MapScreen onStart={start} battleReturnSeq={battleReturnSeq} />}
+        {tab === 'map' && <MapScreen onStart={start} battleReturnSeq={battleReturnSeq} onGoShop={() => setTab('shop')} />}
         {tab === 'mistakes' && <MistakesScreen onStart={start} />}
         {tab === 'shop' && <ShopScreen />}
         {tab === 'settings' && <SettingsScreen />}

@@ -36,6 +36,10 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
   const mode = chapter?.mode ?? save.mode
   const modePool = useMemo(() => content.vocab.filter((v) => v.mode === mode), [content, mode])
   const weapon = save.equippedWeapon ?? 'wood'
+  // Snapshot whether this stage was already cleared before battle starts (replay -> 30% reward)
+  const [isReplay] = useState(
+    () => config.type === 'stage' && ((save.stars[config.chapterId]?.[config.stage - 1] ?? 0) > 0),
+  )
 
   const words = useMemo(() => {
     if (!chapter || isBoss) return []
@@ -354,9 +358,10 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
   }
 
   function gain(c: number) {
-    coinsRef.current += c
-    setCoinsGained((x) => x + c)
-    g.addCoins(c)
+    const actual = isReplay ? Math.max(1, Math.round(c * 0.3)) : c
+    coinsRef.current += actual
+    setCoinsGained((x) => x + actual)
+    g.addCoins(actual)
   }
 
   // ---- progression ----
@@ -506,6 +511,7 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
     return (
       <ResultView
         won={!!won} stars={stars} coins={coinsGained} maxCombo={maxCombo} dmg={totalDmg} wrongs={wrongs} title={title} revenge={config.type === 'revenge'}
+        isReplay={isReplay}
         winQuote={won ? `${activeChar.name}：「${activeChar.quotes.win}」` : undefined}
         bonusSummary={bonusSummary}
         onRetry={onRetry} onExit={onExit}
@@ -715,9 +721,9 @@ export default function BattleScreen({ config, onExit, onRetry }: { config: Batt
 }
 
 function ResultView({
-  won, stars, coins, maxCombo, dmg, wrongs, title, revenge, winQuote, bonusSummary, onRetry, onExit,
+  won, stars, coins, maxCombo, dmg, wrongs, title, revenge, isReplay, winQuote, bonusSummary, onRetry, onExit,
 }: {
-  won: boolean; stars: number; coins: number; maxCombo: number; dmg: number; wrongs: Wrong[]; title: string; revenge: boolean; winQuote?: string; bonusSummary?: string | null; onRetry: () => void; onExit: () => void
+  won: boolean; stars: number; coins: number; maxCombo: number; dmg: number; wrongs: Wrong[]; title: string; revenge: boolean; isReplay?: boolean; winQuote?: string; bonusSummary?: string | null; onRetry: () => void; onExit: () => void
 }) {
   return (
     <div className="relative flex h-full flex-col bg-rpg">
@@ -744,6 +750,11 @@ function ResultView({
             </div>
           )}
           <p className="mt-2 text-sm text-slate-400">{title}</p>
+          {isReplay && (
+            <div className="mt-1.5 inline-block rounded-full border border-amber-300/50 bg-amber-400/15 px-3 py-0.5 text-[11px] font-black text-amber-200">
+              🔁 重複討伐報酬 30%
+            </div>
+          )}
           {winQuote && <p className="mt-1 text-xs font-bold text-pink-200">{winQuote}</p>}
           {bonusSummary && (
             <div className="mt-2 rounded-xl border border-amber-300/50 bg-amber-400/15 px-3 py-1.5 text-xs font-black text-amber-200">

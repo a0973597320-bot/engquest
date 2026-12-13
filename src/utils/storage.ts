@@ -140,9 +140,9 @@ export function totalStars(s: Save) {
 }
 
 export function getRankTitle(vocabCount: number): { title: string; badge: string } {
-  if (vocabCount >= 130) return { title: '討伐上位者（師父級）', badge: '👑' }
-  if (vocabCount >= 90) return { title: '超級打工人', badge: '💼' }
-  if (vocabCount >= 50) return { title: '除草檢定 2 級', badge: '🌿' }
-  if (vocabCount >= 20) return { title: '除草檢定 5 級', badge: '🌱' }
+  if (vocabCount >= 1500) return { title: '討伐上位者（師父級）', badge: '👑' }
+  if (vocabCount >= 900) return { title: '超級打工人', badge: '💼' }
+  if (vocabCount >= 450) return { title: '除草檢定 2 級', badge: '🌿' }
+  if (vocabCount >= 150) return { title: '除草檢定 5 級', badge: '🌱' }
   return { title: '見習小可愛', badge: '🐹' }
 }
