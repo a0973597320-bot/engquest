@@ -252,7 +252,22 @@ export function restoreCloudLifestyleData(profileId: string, bundle: CloudSaveBu
   const mergedRamen = mergeDailyRamen(readJsonLocal(`engquest_ramen_v1_${profileId}`), bundle.ramen)
   writeJsonLocal(`engquest_weeding_v2_${profileId}`, mergedWeeding)
   writeJsonLocal(`engquest_ramen_v1_${profileId}`, mergedRamen)
-  writeJsonLocal(`engquest_lifestyle_companions_${profileId}`, bundle.lifestyleCompanions)
+  // Merge lifestyleCompanions without letting an older snapshot overwrite a newer exploreAvatarId
+  const localComp = readJsonLocal(`engquest_lifestyle_companions_${profileId}`) as Record<string, unknown> | undefined
+  const cloudComp = bundle.lifestyleCompanions as Record<string, unknown> | undefined
+  if (cloudComp && typeof cloudComp === 'object') {
+    const locTs = Number(localComp?.exploreAvatarUpdatedAt) || 0
+    const cldTs = Number(cloudComp.exploreAvatarUpdatedAt) || 0
+    const mergedComp =
+      locTs > cldTs && localComp
+        ? {
+            ...cloudComp,
+            exploreAvatarId: localComp.exploreAvatarId,
+            exploreAvatarUpdatedAt: locTs,
+          }
+        : cloudComp
+    writeJsonLocal(`engquest_lifestyle_companions_${profileId}`, mergedComp)
+  }
   writeJsonLocal(`engquest_tutorials_v1_${profileId}`, bundle.tutorials)
 }
 

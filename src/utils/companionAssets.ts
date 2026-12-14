@@ -103,6 +103,10 @@ export interface LifestyleCompanions {
   dailyPartnerId: CharacterId | null
   /** Weeding companion (null = follow dailyPartnerId) */
   weedingPartnerId: CharacterId | null
+  /** Independent 2.5D Village exploration avatar (null = default to dailyPartnerId) */
+  exploreAvatarId?: CharacterId | null
+  /** Timestamp for conflict-safe cloud sync merge */
+  exploreAvatarUpdatedAt?: number
 }
 
 function lifestyleKey(profileId: string) {
@@ -117,12 +121,39 @@ export function readLifestyleCompanions(profileId: string): LifestyleCompanions 
       return {
         dailyPartnerId: p.dailyPartnerId ?? null,
         weedingPartnerId: p.weedingPartnerId ?? null,
+        exploreAvatarId: p.exploreAvatarId ?? null,
+        exploreAvatarUpdatedAt: typeof p.exploreAvatarUpdatedAt === 'number' ? p.exploreAvatarUpdatedAt : 0,
       }
     }
   } catch {
     /* ignore */
   }
-  return { dailyPartnerId: null, weedingPartnerId: null }
+  return { dailyPartnerId: null, weedingPartnerId: null, exploreAvatarId: null, exploreAvatarUpdatedAt: 0 }
+}
+
+export function getEffectiveExploreAvatar(
+  profileId: string,
+  battleActiveId: CharacterId,
+  unlockedChars: CharacterId[],
+): CharacterId {
+  const st = readLifestyleCompanions(profileId)
+  if (st.exploreAvatarId && unlockedChars.includes(st.exploreAvatarId)) {
+    return st.exploreAvatarId
+  }
+  const daily = getEffectiveDailyPartner(profileId, battleActiveId, unlockedChars)
+  if (unlockedChars.includes(daily)) return daily
+  return unlockedChars[0] ?? 'chiikawa'
+}
+
+export function setExploreAvatar(profileId: string, id: CharacterId): LifestyleCompanions {
+  const cur = readLifestyleCompanions(profileId)
+  const next: LifestyleCompanions = {
+    ...cur,
+    exploreAvatarId: id,
+    exploreAvatarUpdatedAt: Date.now(),
+  }
+  writeLifestyleCompanions(profileId, next)
+  return next
 }
 
 export function writeLifestyleCompanions(profileId: string, next: LifestyleCompanions) {

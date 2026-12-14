@@ -27,6 +27,9 @@ import {
   type TerrainType,
 } from './villageMapData'
 import { VILLAGE_NPCS, type VillageNpcDef } from './npcData'
+import { IllustrationActor } from './IllustrationActor'
+
+export type CameraMode = 'follow' | 'free'
 
 export interface ExploreBridge {
   playerCharId: CharacterId
@@ -36,13 +39,16 @@ export interface ExploreBridge {
   paused: boolean
   onNearbyLandmark: (lm: LandmarkDef | null) => void
   onNearbyNpc: (npc: VillageNpcDef | null) => void
+  onRequestChatNpc?: (npc: VillageNpcDef) => void
+  onRequestEnterLandmark?: (lm: LandmarkDef) => void
+  onCameraModeChange?: (mode: CameraMode) => void
   onPlayerTileChange?: (tx: number, ty: number) => void
-  onMovedEnough?: () => void
   onReady?: () => void
-  /** Bound by scene so React UI buttons can control camera cleanly */
+  /** Bound by scene for React UI controls */
   zoomBy?: (delta: number) => void
   recenter?: () => void
   getZoom?: () => number
+  setPlayerAvatar?: (charId: CharacterId) => void
 }
 
 interface NpcRuntime {
@@ -51,9 +57,7 @@ interface NpcRuntime {
   ty: number
   wpIndex: number
   waitTimer: number
-  bobPhase: number
-  container: Phaser.GameObjects.Container
-  sprite: Phaser.GameObjects.Image
+  actor: IllustrationActor
 }
 
 const TERRAIN_FILL: Record<TerrainType, number> = {
@@ -80,13 +84,9 @@ export class IsometricVillageScene extends Phaser.Scene {
   private bridge: ExploreBridge
   private playerTx = DEFAULT_SPAWN_TILE.tx
   private playerTy = DEFAULT_SPAWN_TILE.ty
-  private playerContainer!: Phaser.GameObjects.Container
-  private playerSprite!: Phaser.GameObjects.Image
-  private playerBob = 0
-  private movedDist = 0
-  private movedNotified = false
+  private playerActor!: IllustrationActor
 
-  private tapTarget: { tx: number; ty: number } | null = null
+  private tapTarget: { tx: number; ty: number; pendingNpcId?: string; pendingLandmarkId?: string } | null = null
   private tapMarker!: Phaser.GameObjects.Graphics
   private waterOverlay!: Phaser.GameObjects.Graphics
   private waterPhase = 0
@@ -103,6 +103,17 @@ export class IsometricVillageScene extends Phaser.Scene {
     RIGHT: Phaser.Input.Keyboard.Key
   }
 
+  // Hybrid Camera state (follow by default; drag map -> free; recenter or move -> follow)
+  private cameraMode: CameraMode = 'follow'
+  private dragState: { active: boolean; startX: number; startY: number; lastX: number; lastY: number; dragged: boolean } = {
+    active: false,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastY: 0,
+    dragged: false,
+  }
+
   private lastLandmarkId: string | null = null
   private lastNpcId: string | null = null
   private lastZoom = 0.92
@@ -115,16 +126,12 @@ export class IsometricVillageScene extends Phaser.Scene {
   }
 
   preload() {
-    // Load player's daily character sprite + all active NPC sprites on demand
-    const playerKey = `char_${this.bridge.playerCharId}`
-    if (!this.textures.exists(playerKey)) {
-      this.load.image(playerKey, DAILY_CHAR_IMG[this.bridge.playerCharId])
-    }
-    for (const npc of VILLAGE_NPCS) {
-      if (npc.id === this.bridge.playerCharId) continue
-      const k = `npc_${npc.id}`
-      if (!this.textures.exists(k)) {
-        this.load.image(k, npc.spriteUrl)
+    // Load all 8 official daily character transparent PNGs once (avoids duplicate downloads on avatar swap!)
+    const allIds = Object.keys(DAILY_CHAR_IMG) as CharacterId[]
+    for (const id of allIds) {
+      const key = `char_${id}`
+      if (!this.textures.exists(key)) {
+        this.load.image(key, DAILY_CHAR_IMG[id])
       }
     }
   }
@@ -137,7 +144,7 @@ export class IsometricVillageScene extends Phaser.Scene {
     this.drawTerrainLayer()
     this.waterOverlay = this.add.graphics().setDepth(12)
 
-    // Layer 3: Ground Decorations (non-blocking flowers, entrance mats, future signposts)
+    // Layer 3: Ground Decorations (non-blocking flowers, entrance pads, future signposts)
     this.drawGroundDecorLayer()
 
     // Layer 4: 6 Official 2.5D Isometric Buildings, 12 Trees & 3 Benches (foot-anchor depth sorted)
@@ -147,11 +154,11 @@ export class IsometricVillageScene extends Phaser.Scene {
     // Tap-to-walk target ring
     this.tapMarker = this.add.graphics().setDepth(25)
 
-    // Layer 5: Player + Autonomous NPCs
+    // Layer 5: Player + Autonomous NPCs (IllustrationActor)
     this.createPlayer()
-    this.createNpcs()
+    this.rebuildNpcs()
 
-    // Input: WASD + Arrows + Tap-to-Walk on canvas
+    // Keyboard input (WASD + Arrow keys)
     if (this.input.keyboard) {
       this.keys = {
         W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
@@ -165,37 +172,141 @@ export class IsometricVillageScene extends Phaser.Scene {
       }
     }
 
-    // Tap ground to auto-walk (reserved tap-to-walk feature)
+    // Hybrid Camera pointer drag + tap-to-walk / click NPC / click Building
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (this.bridge.paused) return
-      const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y)
-      const tile = isoToTile(worldPt.x, worldPt.y)
-      if (!isPositionBlocked(tile.tx, tile.ty, 0.34)) {
-        this.tapTarget = { tx: tile.tx, ty: tile.ty }
-        this.drawTapMarker(tile.tx, tile.ty)
+      this.dragState = {
+        active: true,
+        startX: pointer.x,
+        startY: pointer.y,
+        lastX: pointer.x,
+        lastY: pointer.y,
+        dragged: false,
       }
     })
 
-    // Camera smooth follow & responsive initial zoom
-    const initialZoom = this.scale.width < 430 ? 0.86 : 0.96
+    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      if (!this.dragState.active || !pointer.isDown || this.bridge.paused) return
+      const totalDist = Math.hypot(pointer.x - this.dragState.startX, pointer.y - this.dragState.startY)
+      if (!this.dragState.dragged && totalDist > 9) {
+        this.dragState.dragged = true
+        this.setCameraMode('free')
+      }
+      if (this.dragState.dragged) {
+        const cam = this.cameras.main
+        const dx = (pointer.x - this.dragState.lastX) / cam.zoom
+        const dy = (pointer.y - this.dragState.lastY) / cam.zoom
+        cam.scrollX -= dx
+        cam.scrollY -= dy
+      }
+      this.dragState.lastX = pointer.x
+      this.dragState.lastY = pointer.y
+    })
+
+    const finishPointer = (pointer: Phaser.Input.Pointer) => {
+      if (!this.dragState.active) return
+      const wasDrag = this.dragState.dragged
+      this.dragState.active = false
+      this.dragState.dragged = false
+      if (wasDrag || this.bridge.paused) return
+
+      // Short tap -> check NPC click, Building click, or walkable ground tap-to-walk
+      const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y)
+      this.handleWorldTap(worldPt.x, worldPt.y)
+    }
+
+    this.input.on('pointerup', finishPointer)
+    this.input.on('pointerupoutside', () => {
+      this.dragState.active = false
+      this.dragState.dragged = false
+    })
+
+    // Initial responsive camera zoom & smooth follow
+    const initialZoom = this.scale.width < 430 ? 0.88 : 0.98
     this.lastZoom = initialZoom
     this.cameras.main.setZoom(initialZoom)
-    this.cameras.main.startFollow(this.playerContainer, true, 0.12, 0.12)
-    this.cameras.main.centerOn(this.playerContainer.x, this.playerContainer.y)
+    this.cameras.main.startFollow(this.playerActor.container, true, 0.12, 0.12)
+    this.cameras.main.centerOn(this.playerActor.container.x, this.playerActor.container.y)
+    this.setCameraMode('follow')
 
-    // Bind camera control helpers for React HUD
+    // Bind camera & avatar control helpers for React HUD
     this.bridge.zoomBy = (delta: number) => {
       const next = Phaser.Math.Clamp(Number((this.lastZoom + delta).toFixed(2)), 0.58, 1.45)
       this.lastZoom = next
       this.cameras.main.zoomTo(next, 180, 'Sine.easeOut')
     }
     this.bridge.recenter = () => {
-      this.cameras.main.startFollow(this.playerContainer, true, 0.14, 0.14)
-      this.cameras.main.pan(this.playerContainer.x, this.playerContainer.y, 200, 'Sine.easeOut')
+      this.setCameraMode('follow')
     }
     this.bridge.getZoom = () => this.lastZoom
+    this.bridge.setPlayerAvatar = (charId: CharacterId) => {
+      this.bridge.playerCharId = charId
+      this.playerActor.updateTexture(`char_${charId}`, charId, true)
+      this.playerActor.setAction('happy')
+      this.time.delayedCall(650, () => this.playerActor.setAction('idle'))
+      this.rebuildNpcs()
+    }
 
     this.bridge.onReady?.()
+  }
+
+  private setCameraMode(mode: CameraMode) {
+    if (mode === 'free') {
+      if (this.cameraMode !== 'free') {
+        this.cameraMode = 'free'
+        this.cameras.main.stopFollow()
+        this.bridge.onCameraModeChange?.('free')
+      }
+      return
+    }
+    this.cameraMode = 'follow'
+    this.cameras.main.startFollow(this.playerActor.container, true, 0.12, 0.12)
+    this.bridge.onCameraModeChange?.('follow')
+  }
+
+  private handleWorldTap(worldX: number, worldY: number) {
+    // 1. Check direct click on an NPC (within 46px of NPC sprite center)
+    for (const npc of this.npcs) {
+      const nx = npc.actor.container.x
+      const ny = npc.actor.container.y - 32
+      if (Math.hypot(worldX - nx, worldY - ny) <= 46) {
+        const distTiles = Math.hypot(this.playerTx - npc.tx, this.playerTy - npc.ty)
+        if (distTiles <= 2.3) {
+          npc.actor.setAction('wave')
+          this.bridge.onRequestChatNpc?.(npc.def)
+        } else {
+          // Walk smoothly toward this NPC and open chat on arrival
+          this.setCameraMode('follow')
+          this.tapTarget = { tx: npc.tx, ty: npc.ty, pendingNpcId: npc.def.id }
+          this.drawTapMarker(npc.tx, npc.ty)
+        }
+        return
+      }
+    }
+
+    // 2. Check direct click on a Building (near building center/roof or entrance)
+    for (const lm of VILLAGE_LANDMARKS) {
+      const c = tileToIso((lm.footprint.tx0 + lm.footprint.tx1) / 2, (lm.footprint.ty0 + lm.footprint.ty1) / 2)
+      if (Math.hypot(worldX - c.x, worldY - (c.y - 45)) <= 92) {
+        const distToDoor = Math.hypot(this.playerTx - lm.entrance.tx, this.playerTy - lm.entrance.ty)
+        if (distToDoor <= lm.entrance.radius + 0.5) {
+          this.bridge.onRequestEnterLandmark?.(lm)
+        } else {
+          this.setCameraMode('follow')
+          this.tapTarget = { tx: lm.entrance.tx, ty: lm.entrance.ty, pendingLandmarkId: lm.id }
+          this.drawTapMarker(lm.entrance.tx, lm.entrance.ty)
+        }
+        return
+      }
+    }
+
+    // 3. Otherwise walkable ground tap-to-walk
+    const tile = isoToTile(worldX, worldY)
+    if (!isPositionBlocked(tile.tx, tile.ty, 0.34)) {
+      this.setCameraMode('follow')
+      this.tapTarget = { tx: tile.tx, ty: tile.ty }
+      this.drawTapMarker(tile.tx, tile.ty)
+    }
   }
 
   private drawIsoDiamond(
@@ -228,14 +339,12 @@ export class IsometricVillageScene extends Phaser.Scene {
         const { x, y } = tileToIso(tx + 0.5, ty + 0.5)
         this.drawIsoDiamond(g, x, y, TERRAIN_FILL[type], TERRAIN_STROKE[type])
 
-        // Wooden bridge plank lines
         if (type === 'bridge') {
           g.lineStyle(2, 0x8d5b34, 0.75)
           g.beginPath()
           g.moveTo(x - TILE_W * 0.28, y - TILE_H * 0.22)
           g.lineTo(x + TILE_W * 0.28, y + TILE_H * 0.22)
           g.strokePath()
-          // Subtle rail posts
           g.fillStyle(0x7c4d28, 1)
           g.fillCircle(x, y - TILE_H * 0.36, 3.5)
           g.fillCircle(x, y + TILE_H * 0.36, 3.5)
@@ -243,7 +352,6 @@ export class IsometricVillageScene extends Phaser.Scene {
       }
     }
 
-    // Central plaza cozy decorative stone circle
     const plazaCenter = tileToIso(13.5, 14.5)
     g.lineStyle(3, 0xd8c3a5, 0.9)
     g.strokeEllipse(plazaCenter.x, plazaCenter.y, 180, 90)
@@ -252,7 +360,6 @@ export class IsometricVillageScene extends Phaser.Scene {
   private drawGroundDecorLayer() {
     const g = this.add.graphics().setDepth(20)
 
-    // Non-blocking decorative wildflowers
     for (const fl of VILLAGE_FLOWERS) {
       const { x, y } = tileToIso(fl.tx, fl.ty)
       g.fillStyle(0x66aa5e, 0.85)
@@ -264,16 +371,14 @@ export class IsometricVillageScene extends Phaser.Scene {
       g.fillCircle(x - 4, y - 2, 1.5)
     }
 
-    // Entrance glowing trigger pads for all 6 landmarks
     for (const lm of VILLAGE_LANDMARKS) {
       const { x, y } = tileToIso(lm.entrance.tx, lm.entrance.ty)
-      g.fillStyle(0xffe082, 0.35)
-      g.lineStyle(2, 0xd98a2b, 0.8)
-      g.fillEllipse(x, y, 54, 28)
-      g.strokeEllipse(x, y, 54, 28)
+      g.fillStyle(0xffe082, 0.38)
+      g.lineStyle(2, 0xd98a2b, 0.85)
+      g.fillEllipse(x, y, 56, 28)
+      g.strokeEllipse(x, y, 56, 28)
     }
 
-    // Future expansion signposts
     for (const sign of FUTURE_SIGNPOSTS) {
       const { x, y } = tileToIso(sign.tx, sign.ty)
       g.fillStyle(0x8d5b34, 1)
@@ -294,7 +399,6 @@ export class IsometricVillageScene extends Phaser.Scene {
     }
   }
 
-  /** Renders 6 placeholder 2.5D extruded isometric buildings sorted by front-ground anchor */
   private drawBuildingsLayer() {
     for (const lm of VILLAGE_LANDMARKS) {
       const { tx0, ty0, tx1, ty1 } = lm.footprint
@@ -305,19 +409,13 @@ export class IsometricVillageScene extends Phaser.Scene {
 
       const wallH = 66
       const roofPeakH = 44
-      const center = {
-        x: (pTop.x + pBottom.x) / 2,
-        y: (pTop.y + pBottom.y) / 2,
-      }
-
+      const center = { x: (pTop.x + pBottom.x) / 2, y: (pTop.y + pBottom.y) / 2 }
       const depth = depthFromFoot(lm.depthAnchor.tx, lm.depthAnchor.ty, 0)
       const g = this.add.graphics().setDepth(depth)
 
-      // Soft ground shadow
       g.fillStyle(0x3a2a1d, 0.16)
       g.fillEllipse(center.x, pBottom.y - 6, (pRight.x - pLeft.x) * 0.92, (pBottom.y - pTop.y) * 0.88)
 
-      // Left front wall (pLeft -> pBottom)
       g.fillStyle(lm.wallColor, 1)
       g.lineStyle(2.5, 0x6b4e3d, 1)
       g.beginPath()
@@ -329,7 +427,6 @@ export class IsometricVillageScene extends Phaser.Scene {
       g.fillPath()
       g.strokePath()
 
-      // Right front wall (pBottom -> pRight), slightly shaded for 2.5D depth
       const shadedWall = Phaser.Display.Color.IntegerToColor(lm.wallColor).darken(8).color
       g.fillStyle(shadedWall, 1)
       g.beginPath()
@@ -341,26 +438,22 @@ export class IsometricVillageScene extends Phaser.Scene {
       g.fillPath()
       g.strokePath()
 
-      // Warm doorway on front-left wall
       const doorX = (pLeft.x + pBottom.x) / 2
       const doorY = (pLeft.y + pBottom.y) / 2
       g.fillStyle(0x7c5338, 1)
       g.fillRoundedRect(doorX - 14, doorY - 36, 28, 36, { tl: 12, tr: 12, bl: 0, br: 0 })
       g.strokeRoundedRect(doorX - 14, doorY - 36, 28, 36, { tl: 12, tr: 12, bl: 0, br: 0 })
 
-      // Cozy lit window on right wall
       const winX = (pBottom.x + pRight.x) / 2
       const winY = (pBottom.y + pRight.y) / 2 - 28
       g.fillStyle(0xfff59d, 1)
       g.fillRoundedRect(winX - 13, winY - 12, 26, 22, 5)
       g.strokeRoundedRect(winX - 13, winY - 12, 26, 22, 5)
 
-      // 2.5D Pitched Isometric Roof (4 faces meeting at peak)
       const peakX = center.x
       const peakY = center.y - wallH - roofPeakH
-
-      // Back-left & back-right roof eaves
       const roofDark = Phaser.Display.Color.IntegerToColor(lm.roofColor).darken(12).color
+
       g.fillStyle(lm.roofColor, 1)
       g.beginPath()
       g.moveTo(pTop.x, pTop.y - wallH)
@@ -381,9 +474,8 @@ export class IsometricVillageScene extends Phaser.Scene {
       g.fillPath()
       g.strokePath()
 
-      // Floating Landmark Signplate (clearly labeled prototype)
       const signBg = this.add.graphics().setDepth(depth + 6)
-      signBg.fillStyle(0xfffdf6, 0.95)
+      signBg.fillStyle(0xfffdf6, 0.96)
       signBg.lineStyle(2, 0x6b4e3d, 1)
       signBg.fillRoundedRect(peakX - 58, peakY - 34, 116, 26, 13)
       signBg.strokeRoundedRect(peakX - 58, peakY - 34, 116, 26, 13)
@@ -406,17 +498,13 @@ export class IsometricVillageScene extends Phaser.Scene {
       const depth = depthFromFoot(tr.tx, tr.ty, 0)
       const g = this.add.graphics().setDepth(depth)
 
-      // Shadow
       g.fillStyle(0x3a2a1d, 0.18)
       g.fillEllipse(x, y + 2, 46, 20)
-
-      // Trunk (matches ground collision circle!)
       g.fillStyle(0x8d5b34, 1)
       g.lineStyle(2, 0x5c3a21, 1)
       g.fillRoundedRect(x - 7, y - 30, 14, 32, 4)
       g.strokeRoundedRect(x - 7, y - 30, 14, 32, 4)
 
-      // Foliage canopy
       const canopyColor = tr.variant === 'sakura' ? 0xf8bbd0 : tr.variant === 'pine' ? 0x6ea86e : 0x81c784
       const canopyDark = Phaser.Display.Color.IntegerToColor(canopyColor).darken(10).color
       g.fillStyle(canopyDark, 1)
@@ -446,57 +534,35 @@ export class IsometricVillageScene extends Phaser.Scene {
 
   private createPlayer() {
     const pos = tileToIso(this.playerTx, this.playerTy)
-    this.playerContainer = this.add.container(pos.x, pos.y)
-
-    const shadow = this.add.ellipse(0, 2, 44, 18, 0x3a2a1d, 0.28)
-    this.playerSprite = this.add
-      .image(0, 4, `char_${this.bridge.playerCharId}`)
-      .setOrigin(0.5, 0.92)
-      .setDisplaySize(66, 66)
-
-    const tag = this.add
-      .text(0, -68, `${this.bridge.playerNickname} (你)`, {
-        fontFamily: '"Zen Maru Gothic", "Noto Sans TC", sans-serif',
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#4A3728',
-        backgroundColor: '#FFFDF6',
-        padding: { left: 6, right: 6, top: 2, bottom: 2 },
-      })
-      .setOrigin(0.5)
-
-    this.playerContainer.add([shadow, this.playerSprite, tag])
-    this.playerContainer.setDepth(depthFromFoot(this.playerTx, this.playerTy, 10))
+    this.playerActor = new IllustrationActor({
+      scene: this,
+      x: pos.x,
+      y: pos.y,
+      textureKey: `char_${this.bridge.playerCharId}`,
+      characterId: this.bridge.playerCharId,
+      label: `${this.bridge.playerNickname} (你)`,
+      isPlayer: true,
+    })
+    this.playerActor.container.setDepth(depthFromFoot(this.playerTx, this.playerTy, 10))
   }
 
-  private createNpcs() {
+  private rebuildNpcs() {
+    for (const n of this.npcs) n.actor.destroy()
     this.npcs = []
     for (const def of VILLAGE_NPCS) {
-      // Never spawn a duplicate NPC of the player's currently active exploration character!
       if (def.id === this.bridge.playerCharId) continue
       const startWp = def.waypoints[0]
       const pos = tileToIso(startWp.tx, startWp.ty)
-      const container = this.add.container(pos.x, pos.y)
-
-      const shadow = this.add.ellipse(0, 2, 40, 16, 0x3a2a1d, 0.24)
-      const sprite = this.add
-        .image(0, 4, `npc_${def.id}`)
-        .setOrigin(0.5, 0.92)
-        .setDisplaySize(60, 60)
-
-      const label = this.add
-        .text(0, -60, def.name, {
-          fontFamily: '"Zen Maru Gothic", "Noto Sans TC", sans-serif',
-          fontSize: '10px',
-          fontStyle: 'bold',
-          color: '#5C4D44',
-          backgroundColor: '#FFF8E9',
-          padding: { left: 5, right: 5, top: 1, bottom: 1 },
-        })
-        .setOrigin(0.5)
-
-      container.add([shadow, sprite, label])
-      container.setDepth(depthFromFoot(startWp.tx, startWp.ty, 5))
+      const actor = new IllustrationActor({
+        scene: this,
+        x: pos.x,
+        y: pos.y,
+        textureKey: `char_${def.id}`,
+        characterId: def.id,
+        label: def.name,
+        isPlayer: false,
+      })
+      actor.container.setDepth(depthFromFoot(startWp.tx, startWp.ty, 5))
 
       this.npcs.push({
         def,
@@ -504,9 +570,7 @@ export class IsometricVillageScene extends Phaser.Scene {
         ty: startWp.ty,
         wpIndex: 1 % def.waypoints.length,
         waitTimer: 0.6 + Math.random() * 1.8,
-        bobPhase: Math.random() * Math.PI * 2,
-        container,
-        sprite,
+        actor,
       })
     }
   }
@@ -521,15 +585,16 @@ export class IsometricVillageScene extends Phaser.Scene {
   update(_time: number, deltaMs: number) {
     const dt = Math.min(0.05, deltaMs / 1000)
 
-    // Subtle river shimmer animation
     this.waterPhase += dt * 1.6
     this.drawRiverShimmer()
 
-    // Always update autonomous NPCs softly unless paused
     if (!this.bridge.paused) {
       this.updatePlayer(dt)
       this.updateNpcs(dt)
       this.updateProximityTriggers()
+    } else {
+      this.playerActor.setAction('interact')
+      this.playerActor.tick(dt)
     }
   }
 
@@ -548,7 +613,6 @@ export class IsometricVillageScene extends Phaser.Scene {
   }
 
   private updatePlayer(dt: number) {
-    // 1. Gather keyboard + virtual joystick screen-space vector
     let sx = this.bridge.joystick.x
     let sy = this.bridge.joystick.y
 
@@ -564,7 +628,7 @@ export class IsometricVillageScene extends Phaser.Scene {
     let vty = 0
 
     if (Math.hypot(sx, sy) > 0.08) {
-      // Manual input cancels tap-to-walk immediately
+      if (this.cameraMode === 'free') this.setCameraMode('follow')
       if (this.tapTarget) {
         this.tapTarget = null
         this.tapMarker.clear()
@@ -576,9 +640,18 @@ export class IsometricVillageScene extends Phaser.Scene {
       const dx = this.tapTarget.tx - this.playerTx
       const dy = this.tapTarget.ty - this.playerTy
       const dist = Math.hypot(dx, dy)
-      if (dist < 0.18) {
+      const arriveRadius = this.tapTarget.pendingNpcId ? 1.45 : 0.25
+      if (dist <= arriveRadius) {
+        const finished = this.tapTarget
         this.tapTarget = null
         this.tapMarker.clear()
+        if (finished.pendingNpcId) {
+          const hitNpc = this.npcs.find((n) => n.def.id === finished.pendingNpcId)
+          if (hitNpc) this.bridge.onRequestChatNpc?.(hitNpc.def)
+        } else if (finished.pendingLandmarkId) {
+          const hitLm = VILLAGE_LANDMARKS.find((l) => l.id === finished.pendingLandmarkId)
+          if (hitLm) this.bridge.onRequestEnterLandmark?.(hitLm)
+        }
       } else {
         vtx = (dx / dist) * speedTilesPerSec
         vty = (dy / dist) * speedTilesPerSec
@@ -589,15 +662,12 @@ export class IsometricVillageScene extends Phaser.Scene {
       const nextTx = this.playerTx + vtx * dt
       const nextTy = this.playerTy + vty * dt
 
-      // Axis-separated sliding collision so player glides smoothly along walls & riverbanks
       let moved = false
       if (!isPositionBlocked(nextTx, this.playerTy, 0.34)) {
-        this.movedDist += Math.abs(nextTx - this.playerTx)
         this.playerTx = nextTx
         moved = true
       }
       if (!isPositionBlocked(this.playerTx, nextTy, 0.34)) {
-        this.movedDist += Math.abs(nextTy - this.playerTy)
         this.playerTy = nextTy
         moved = true
       }
@@ -607,37 +677,42 @@ export class IsometricVillageScene extends Phaser.Scene {
         this.tapMarker.clear()
       }
 
-      // Face left/right cleanly in screen-space
       const screenDx = vtx - vty
       if (Math.abs(screenDx) > 0.15) {
-        this.playerSprite.setFlipX(screenDx < 0)
+        this.playerActor.setFacingLeft(screenDx < 0)
       }
 
-      // Cute frame-rate independent walking bounce
-      this.playerBob += dt * 13
-      this.playerSprite.setY(4 - Math.abs(Math.sin(this.playerBob)) * 6)
-
+      this.playerActor.setAction('walk')
       const pos = tileToIso(this.playerTx, this.playerTy)
-      this.playerContainer.setPosition(pos.x, pos.y)
-      this.playerContainer.setDepth(depthFromFoot(this.playerTx, this.playerTy, 10))
+      this.playerActor.container.setPosition(pos.x, pos.y)
+      this.playerActor.container.setDepth(depthFromFoot(this.playerTx, this.playerTy, 10))
       this.bridge.onPlayerTileChange?.(this.playerTx, this.playerTy)
-
-      if (!this.movedNotified && this.movedDist >= 1.2) {
-        this.movedNotified = true
-        this.bridge.onMovedEnough?.()
-      }
     } else {
-      this.playerSprite.setY(4)
+      this.playerActor.setAction('idle')
     }
+
+    this.playerActor.tick(dt)
   }
 
   private updateNpcs(dt: number) {
     for (const npc of this.npcs) {
-      if (npc.waitTimer > 0) {
-        npc.waitTimer -= dt
-        npc.sprite.setY(4)
+      // Nameplate anti-overlap when NPC stands close to player
+      const distToPlayer = Math.hypot(this.playerTx - npc.tx, this.playerTy - npc.ty)
+      npc.actor.setNameplateLift(distToPlayer < 1.35 ? 18 : 0)
+
+      if (distToPlayer < 1.6) {
+        npc.actor.setAction('wave')
+        npc.actor.tick(dt)
         continue
       }
+
+      if (npc.waitTimer > 0) {
+        npc.waitTimer -= dt
+        npc.actor.setAction('idle')
+        npc.actor.tick(dt)
+        continue
+      }
+
       const target = npc.def.waypoints[npc.wpIndex]
       const dx = target.tx - npc.tx
       const dy = target.ty - npc.ty
@@ -646,7 +721,8 @@ export class IsometricVillageScene extends Phaser.Scene {
       if (dist < 0.2) {
         npc.wpIndex = (npc.wpIndex + 1) % npc.def.waypoints.length
         npc.waitTimer = 1.4 + Math.random() * 2.2
-        npc.sprite.setY(4)
+        npc.actor.setAction('idle')
+        npc.actor.tick(dt)
         continue
       }
 
@@ -658,17 +734,17 @@ export class IsometricVillageScene extends Phaser.Scene {
         npc.tx = nx
         npc.ty = ny
         const screenDx = dx - dy
-        if (Math.abs(screenDx) > 0.05) npc.sprite.setFlipX(screenDx < 0)
-        npc.bobPhase += dt * 9
-        npc.sprite.setY(4 - Math.abs(Math.sin(npc.bobPhase)) * 4)
+        if (Math.abs(screenDx) > 0.05) npc.actor.setFacingLeft(screenDx < 0)
+        npc.actor.setAction('walk')
         const pos = tileToIso(npc.tx, npc.ty)
-        npc.container.setPosition(pos.x, pos.y)
-        npc.container.setDepth(depthFromFoot(npc.tx, npc.ty, 5))
+        npc.actor.container.setPosition(pos.x, pos.y)
+        npc.actor.container.setDepth(depthFromFoot(npc.tx, npc.ty, 5))
       } else {
-        // Advance waypoint if blocked
         npc.wpIndex = (npc.wpIndex + 1) % npc.def.waypoints.length
         npc.waitTimer = 1.0
+        npc.actor.setAction('idle')
       }
+      npc.actor.tick(dt)
     }
   }
 
@@ -681,7 +757,7 @@ export class IsometricVillageScene extends Phaser.Scene {
     }
 
     let nearestNpc: VillageNpcDef | null = null
-    let bestDist = 1.75
+    let bestDist = 1.85
     for (const npc of this.npcs) {
       const d = Math.hypot(this.playerTx - npc.tx, this.playerTy - npc.ty)
       if (d < bestDist) {

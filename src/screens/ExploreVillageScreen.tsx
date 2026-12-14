@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Phaser from 'phaser'
-import { ArrowLeft, Compass, HelpCircle, MessageCircle, Minus, Plus, DoorOpen, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Compass, DoorOpen, HelpCircle, MessageCircle, Minus, Plus, X } from 'lucide-react'
+import type { CharacterId } from '../types'
 import { useGame } from '../store/GameContext'
-import { STARTER_CHARACTERS } from '../data/characters'
-import { DAILY_CHAR_IMG, getEffectiveDailyPartner } from '../utils/companionAssets'
+import { getCharacter, STARTER_CHARACTERS } from '../data/characters'
+import {
+  DAILY_CHAR_IMG,
+  getEffectiveExploreAvatar,
+  setExploreAvatar,
+} from '../utils/companionAssets'
 import { sfx } from '../utils/sfx'
 import { TutorialModalGuide, type GuideStep } from '../components/TutorialOverlay'
+import ExploreAvatarPicker from '../components/ExploreAvatarPicker'
 import { setTutorialStatus, shouldAutoStartTutorial } from '../utils/tutorialStore'
-import { IsometricVillageScene, type ExploreBridge } from '../explore/IsometricVillageScene'
+import { IsometricVillageScene, type CameraMode, type ExploreBridge } from '../explore/IsometricVillageScene'
 import { DEFAULT_SPAWN_TILE, type LandmarkAction, type LandmarkDef } from '../explore/villageMapData'
 import type { VillageNpcDef } from '../explore/npcData'
 
@@ -19,34 +25,22 @@ interface Props {
 
 const EXPLORE_TUTORIAL_STEPS: GuideStep[] = [
   {
-    title: '用左下角搖桿自由移動',
-    text: '按住左下角的圓形虛擬搖桿就能往任意方向散步！電腦版支援 WASD／方向鍵，也可以直接點擊草地自動走過去喔！',
+    title: '自由移動與切換化身',
+    text: '用左下角虛擬搖桿（或電腦 WASD／方向鍵、點擊草地）自由散步！點上方角色膠囊還能切換已招募的 2.5D 村莊化身，不影響戰鬥與其他夥伴設定喔！',
     speaker: '小八貓',
     avatarImg: '/assets/characters/daily/hachiware_daily.png',
   },
   {
-    title: '鏡頭縮放與置中',
-    text: '右側有「＋／－」可放大縮小視野，點指南針按鈕可讓鏡頭平滑回到角色身上。',
+    title: 'Hybrid 混合相機',
+    text: '平常鏡頭會平滑跟隨你；你也可以直接拖曳地圖查看遠方，點右側「＋／－」縮放或點指南針「回到角色」恢復跟隨！',
     speaker: '吉伊卡哇',
     avatarImg: '/assets/characters/daily/chiikawa_daily.png',
   },
   {
-    title: '靠近夥伴打招呼聊天',
-    text: '其他小可愛會在村莊道路與廣場自由散步！靠近他們時會出現「聊天」按鈕，點擊即可聽聽他們的心情。',
+    title: '遇見夥伴聊天與進入建築',
+    text: '直接點擊或靠近散步中的小可愛就能聊天；點擊或靠近六大建築門口就能主動確認進入既有功能，隨時可切回快速導航！',
     speaker: '烏薩奇',
     avatarImg: '/assets/characters/daily/usagi_daily.png',
-  },
-  {
-    title: '靠近建築入口主動進入',
-    text: '走到我的小屋、除草草原、勞動受理處、拉麵店「郎」、鎧甲小攤販或美食湧出地門口時，會出現進入按鈕，由你決定是否進入！',
-    speaker: '獅薩',
-    avatarImg: '/assets/characters/ramen/shisa_welcome.png',
-  },
-  {
-    title: '隨時切換回快速導航',
-    text: '這是 2.5D 探索試玩版（不額外發放工資），隨時可按左上角「快速導航」回到原本的生活村！',
-    speaker: '小八貓',
-    avatarImg: '/assets/characters/daily/hachiware_daily.png',
   },
 ]
 
@@ -55,57 +49,87 @@ const JOYSTICK_MAX_RADIUS = 40
 export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onEnterLandmark }: Props) {
   const g = useGame()
   const { save, profileId } = g
-  const unlockedChars = save.unlockedCharacters ?? STARTER_CHARACTERS
-  const dailyPartnerId = useMemo(
-    () => getEffectiveDailyPartner(profileId, save.activeCharacter ?? 'chiikawa', unlockedChars),
-    [profileId, save.activeCharacter, unlockedChars],
+  const unlockedChars = useMemo(
+    () => (save.unlockedCharacters?.length ? save.unlockedCharacters : STARTER_CHARACTERS),
+    [save.unlockedCharacters],
   )
+
+  const [avatarId, setAvatarId] = useState<CharacterId>(() =>
+    getEffectiveExploreAvatar(profileId, save.activeCharacter ?? 'chiikawa', unlockedChars),
+  )
+
+  // Keep avatar valid if profile switches
+  useEffect(() => {
+    setAvatarId(getEffectiveExploreAvatar(profileId, save.activeCharacter ?? 'chiikawa', unlockedChars))
+  }, [profileId, save.activeCharacter, unlockedChars])
 
   const hostRef = useRef<HTMLDivElement | null>(null)
   const gameRef = useRef<Phaser.Game | null>(null)
   const [sceneReady, setSceneReady] = useState(false)
+  const [cameraMode, setCameraMode] = useState<CameraMode>('follow')
   const [nearbyLandmark, setNearbyLandmark] = useState<LandmarkDef | null>(null)
   const [nearbyNpc, setNearbyNpc] = useState<VillageNpcDef | null>(null)
   const [activeChat, setActiveChat] = useState<{ npc: VillageNpcDef; line: string } | null>(null)
+  const [showAvatarPicker, setShowAvatarPicker] = useState(false)
   const [showGuide, setShowGuide] = useState(() => shouldAutoStartTutorial(profileId, 'explore_village'))
   const chatIdxRef = useRef<Record<string, number>>({})
 
-  // Virtual joystick visual knob offset
   const [knob, setKnob] = useState<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false })
   const joyOriginRef = useRef<{ x: number; y: number } | null>(null)
 
+  const openNpcChat = (npc: VillageNpcDef) => {
+    sfx.click()
+    const idx = chatIdxRef.current[npc.id] ?? 0
+    chatIdxRef.current[npc.id] = (idx + 1) % npc.dialogues.length
+    setActiveChat({ npc, line: npc.dialogues[idx] })
+  }
+
+  const openNpcChatRef = useRef(openNpcChat)
+  openNpcChatRef.current = openNpcChat
+  const enterLandmarkRef = useRef(onEnterLandmark)
+  enterLandmarkRef.current = onEnterLandmark
+
   const bridgeRef = useRef<ExploreBridge>({
-    playerCharId: dailyPartnerId,
+    playerCharId: avatarId,
     playerNickname: save.profile?.nickname ?? '除草新人',
     spawnTile: initialSpawn ?? DEFAULT_SPAWN_TILE,
     joystick: { x: 0, y: 0 },
     paused: false,
     onNearbyLandmark: (lm) => setNearbyLandmark(lm),
     onNearbyNpc: (npc) => setNearbyNpc(npc),
+    onRequestChatNpc: (npc) => openNpcChatRef.current(npc),
+    onRequestEnterLandmark: (lm) => {
+      sfx.click()
+      enterLandmarkRef.current(lm.id, lm.returnTile)
+    },
+    onCameraModeChange: (m) => setCameraMode(m),
     onReady: () => setSceneReady(true),
   })
 
-  // Keep pause state synced when modal/chat is open
+  // Pause movement cleanly while chat, avatar picker, or guide modal is open
   useEffect(() => {
-    bridgeRef.current.paused = !!activeChat || showGuide
+    bridgeRef.current.paused = !!activeChat || showAvatarPicker || showGuide
     if (bridgeRef.current.paused) {
       bridgeRef.current.joystick = { x: 0, y: 0 }
       setKnob({ x: 0, y: 0, active: false })
     }
-  }, [activeChat, showGuide])
+  }, [activeChat, showAvatarPicker, showGuide])
 
   // Mount Phaser Game cleanly (StrictMode-safe, single instance, full teardown on unmount)
   useEffect(() => {
     const parent = hostRef.current
     if (!parent) return
 
-    // Destroy any stray instance defensively
     if (gameRef.current) {
       gameRef.current.destroy(true)
       gameRef.current = null
     }
 
-    bridgeRef.current.playerCharId = dailyPartnerId
+    bridgeRef.current.playerCharId = getEffectiveExploreAvatar(
+      profileId,
+      save.activeCharacter ?? 'chiikawa',
+      unlockedChars,
+    )
     bridgeRef.current.playerNickname = save.profile?.nickname ?? '除草新人'
     bridgeRef.current.spawnTile = initialSpawn ?? DEFAULT_SPAWN_TILE
 
@@ -130,7 +154,6 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
     })
     gameRef.current = game
 
-    // Pause game loop when mobile browser goes to background; resume on foreground
     const onVisibility = () => {
       if (!gameRef.current) return
       if (document.hidden) {
@@ -154,15 +177,26 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
       bridgeRef.current.joystick = { x: 0, y: 0 }
       bridgeRef.current.zoomBy = undefined
       bridgeRef.current.recenter = undefined
+      bridgeRef.current.setPlayerAvatar = undefined
       if (gameRef.current) {
         gameRef.current.destroy(true)
         gameRef.current = null
       }
     }
-    // Re-init cleanly if profileId or active daily character changes
-  }, [profileId, dailyPartnerId, initialSpawn, save.profile?.nickname])
+    // Note: avatarId swaps live via bridgeRef.current.setPlayerAvatar without destroying Phaser!
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileId, initialSpawn, save.profile?.nickname])
 
-  // ---- Mobile Virtual Joystick Pointer Handlers (touch-action: none, zero page scroll) ----
+  const handleConfirmAvatar = (nextId: CharacterId) => {
+    setExploreAvatar(profileId, nextId)
+    setAvatarId(nextId)
+    bridgeRef.current.setPlayerAvatar?.(nextId)
+    setShowAvatarPicker(false)
+    // Trigger silent cloud backup of lifestyleCompanions without touching Save fields
+    void g.syncLeaderboard()
+  }
+
+  // ---- Mobile Virtual Joystick Pointer Handlers (touch-action: none, isolated from map drag) ----
   const onJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault()
     e.stopPropagation()
@@ -172,9 +206,7 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
       /* ignore */
     }
     const rect = e.currentTarget.getBoundingClientRect()
-    const cx = rect.left + rect.width / 2
-    const cy = rect.top + rect.height / 2
-    joyOriginRef.current = { x: cx, y: cy }
+    joyOriginRef.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
     updateJoy(e.clientX, e.clientY)
   }
 
@@ -215,12 +247,7 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
     bridgeRef.current.joystick = { x: 0, y: 0 }
   }
 
-  const openNpcChat = (npc: VillageNpcDef) => {
-    sfx.click()
-    const idx = chatIdxRef.current[npc.id] ?? 0
-    chatIdxRef.current[npc.id] = (idx + 1) % npc.dialogues.length
-    setActiveChat({ npc, line: npc.dialogues[idx] })
-  }
+  const currentAvatarName = getCharacter(avatarId).name
 
   return (
     <div className="relative h-full w-full overflow-hidden select-none bg-[#A6D89A]">
@@ -234,37 +261,43 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
       {/* Lightweight loading curtain while Phaser boots */}
       {!sceneReady && (
         <div className="pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#FFF9EE]/90">
-          <img
-            src={DAILY_CHAR_IMG[dailyPartnerId]}
-            alt=""
-            className="h-16 w-16 animate-bounce object-contain"
-          />
+          <img src={DAILY_CHAR_IMG[avatarId]} alt="" className="h-16 w-16 animate-bounce object-contain" />
           <div className="mt-2 text-xs font-black text-[#5C4D44]">正在準備 2.5D 探索生活村…</div>
         </div>
       )}
 
       {/* Top Safe-Area HUD (fixed on screen, never moves with camera) */}
-      <div className="safe-t pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-3">
+      <div className="safe-t pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-1.5 px-3">
         <button
           type="button"
           onClick={() => {
             sfx.click()
             onExitQuickNav()
           }}
-          className="pointer-events-auto inline-flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] px-3 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5"
+          className="pointer-events-auto inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] px-3 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5"
         >
           <ArrowLeft size={15} /> 快速導航
         </button>
 
-        <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9] py-1 pl-1.5 pr-3 shadow-md">
-          <img src={DAILY_CHAR_IMG[dailyPartnerId]} alt="" className="h-6 w-6 object-contain" />
-          <div className="leading-none">
-            <div className="text-[10px] font-black text-[#4A3728]">探索村莊・試玩版</div>
-            <div className="mt-0.5 text-[9px] font-bold text-[#9A5B25]">占位原型</div>
+        {/* Center: Clickable Village Avatar Switcher Pill */}
+        <button
+          type="button"
+          onClick={() => {
+            sfx.click()
+            setShowAvatarPicker(true)
+          }}
+          aria-label="切換 2.5D 村莊化身"
+          className="pointer-events-auto flex min-h-[44px] min-w-0 items-center gap-1.5 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF8E9] py-1 pl-1.5 pr-2.5 shadow-md active:translate-y-0.5"
+        >
+          <img src={DAILY_CHAR_IMG[avatarId]} alt={currentAvatarName} className="h-7 w-7 shrink-0 object-contain" />
+          <div className="min-w-0 text-left leading-tight">
+            <div className="truncate text-[11px] font-black text-[#4A3728]">{currentAvatarName}</div>
+            <div className="text-[9px] font-bold text-[#9A5B25]">點此換化身</div>
           </div>
-        </div>
+          <ChevronDown size={13} className="shrink-0 text-[#8C7A6B]" />
+        </button>
 
-        <div className="pointer-events-auto flex items-center gap-1.5">
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             aria-label="探索玩法說明"
@@ -282,6 +315,22 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
         </div>
       </div>
 
+      {/* Hybrid Camera Mode Indicator (shows clearly when user dragged map manually) */}
+      {cameraMode === 'free' && (
+        <div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center safe-t">
+          <button
+            type="button"
+            onClick={() => {
+              sfx.click()
+              bridgeRef.current.recenter?.()
+            }}
+            className="pointer-events-auto fade-in inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFE082] px-3.5 py-1 text-xs font-black text-[#4A3728] shadow-lg active:translate-y-0.5"
+          >
+            <Compass size={14} /> 自由瀏覽中・點此回到角色
+          </button>
+        </div>
+      )}
+
       {/* Right-side Camera Zoom & Recenter Controls (>=44px touch targets) */}
       <div className="pointer-events-none absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button
@@ -291,7 +340,7 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
             sfx.click()
             bridgeRef.current.zoomBy?.(0.16)
           }}
-          className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6]/95 text-[#4A3728] shadow-md active:translate-y-0.5"
+          className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] text-[#4A3728] shadow-md active:translate-y-0.5"
         >
           <Plus size={18} strokeWidth={2.6} />
         </button>
@@ -302,7 +351,7 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
             sfx.click()
             bridgeRef.current.zoomBy?.(-0.16)
           }}
-          className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6]/95 text-[#4A3728] shadow-md active:translate-y-0.5"
+          className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] text-[#4A3728] shadow-md active:translate-y-0.5"
         >
           <Minus size={18} strokeWidth={2.6} />
         </button>
@@ -313,7 +362,11 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
             sfx.click()
             bridgeRef.current.recenter?.()
           }}
-          className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFE8B6] text-[#5C3A21] shadow-md active:translate-y-0.5"
+          className={`pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] shadow-md active:translate-y-0.5 ${
+            cameraMode === 'free'
+              ? 'bg-[#FFE082] text-[#4A3728] ring-2 ring-[#FFFDF6]'
+              : 'bg-[#FFF8E9] text-[#5C3A21]'
+          }`}
         >
           <Compass size={18} strokeWidth={2.4} />
         </button>
@@ -321,7 +374,6 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
 
       {/* Bottom Interactive Controls (Virtual Joystick Left + Context Action Buttons Right) */}
       <div className="safe-b pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-3 px-4 pb-4">
-        {/* Left: Virtual Joystick (touch-action: none, stops immediately on release/cancel/blur) */}
         <div
           role="application"
           aria-label="移動虛擬搖桿"
@@ -331,7 +383,7 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
           onPointerCancel={resetJoy}
           onLostPointerCapture={resetJoy}
           style={{ touchAction: 'none' }}
-          className="pointer-events-auto relative flex h-[112px] w-[112px] shrink-0 items-center justify-center rounded-full border-2 border-[#6B4E3D]/70 bg-[#FFFDF6]/65 shadow-lg backdrop-blur-[2px]"
+          className="pointer-events-auto relative flex h-[112px] w-[112px] shrink-0 items-center justify-center rounded-full border-2 border-[#6B4E3D]/70 bg-[#FFFDF6]/70 shadow-lg backdrop-blur-[2px]"
         >
           <div className="pointer-events-none h-14 w-14 rounded-full border border-dashed border-[#6B4E3D]/40" />
           <div
@@ -344,7 +396,6 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
           </div>
         </div>
 
-        {/* Right: Contextual Interaction Prompts (NPC Chat & Landmark Enter — player-confirmed!) */}
         <div className="pointer-events-auto flex flex-col items-end gap-2">
           {nearbyNpc && !activeChat && (
             <button
@@ -373,10 +424,11 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
         </div>
       </div>
 
-      {/* NPC Dialogue Modal (pauses player movement while open) */}
+      {/* NPC Dialogue Overlay (explicit translucent dark tint so 2.5D village remains clearly visible!) */}
       {activeChat && (
         <div
-          className="fade-in fixed inset-0 z-[95] flex items-end justify-center bg-black/30 p-4 pb-8"
+          className="fade-in fixed inset-0 z-[95] flex items-end justify-center p-4 pb-8"
+          style={{ backgroundColor: 'rgba(26, 20, 16, 0.34)' }}
           onClick={() => {
             sfx.click()
             setActiveChat(null)
@@ -389,7 +441,7 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
             <div className="flex items-start gap-3">
               <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-[#E6D5C3] bg-[#FFF6E5] p-1">
                 <img
-                  src={activeChat.npc.spriteUrl}
+                  src={DAILY_CHAR_IMG[activeChat.npc.id]}
                   alt={activeChat.npc.name}
                   className="h-full w-full object-contain"
                 />
@@ -406,7 +458,7 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
                       sfx.click()
                       setActiveChat(null)
                     }}
-                    className="flex h-10 w-10 items-center justify-center rounded-full border border-[#DFC7AE] bg-white text-[#5C4D44]"
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#DFC7AE] bg-white text-[#5C4D44]"
                   >
                     <X size={15} />
                   </button>
@@ -438,10 +490,20 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
         </div>
       )}
 
-      {/* First-Time Exploration Guide (using shared TutorialOverlay) */}
+      {/* Independent 2.5D Village Avatar Picker */}
+      {showAvatarPicker && (
+        <ExploreAvatarPicker
+          currentAvatarId={avatarId}
+          unlockedChars={unlockedChars}
+          onConfirm={handleConfirmAvatar}
+          onClose={() => setShowAvatarPicker(false)}
+        />
+      )}
+
+      {/* First-Time Exploration Guide */}
       {showGuide && (
         <TutorialModalGuide
-          title="2.5D 探索村莊・試玩導覽"
+          title="2.5D 探索村莊・操作導覽"
           steps={EXPLORE_TUTORIAL_STEPS}
           onComplete={() => {
             setTutorialStatus(profileId, 'explore_village', 'completed')
