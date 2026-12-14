@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Phaser from 'phaser'
-import { ArrowLeft, ChevronDown, Compass, DoorOpen, HelpCircle, MessageCircle, Minus, Plus, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Compass, DoorOpen, HelpCircle, MessageCircle, Minus, Plus, Volume2, X } from 'lucide-react'
 import type { CharacterId } from '../types'
 import { useGame } from '../store/GameContext'
 import { getCharacter, STARTER_CHARACTERS } from '../data/characters'
@@ -10,6 +10,7 @@ import {
   setExploreAvatar,
 } from '../utils/companionAssets'
 import { sfx } from '../utils/sfx'
+import { speak } from '../utils/speech'
 import { TutorialModalGuide, type GuideStep } from '../components/TutorialOverlay'
 import ExploreAvatarPicker from '../components/ExploreAvatarPicker'
 import { setTutorialStatus, shouldAutoStartTutorial } from '../utils/tutorialStore'
@@ -21,7 +22,7 @@ import {
   type LandmarkAction,
   type LandmarkDef,
 } from '../explore/villageMapData'
-import { VILLAGE_NPCS, type VillageNpcDef } from '../explore/npcData'
+import { VILLAGE_NPCS, type NpcDialogueLine, type VillageNpcDef } from '../explore/npcData'
 
 const TC_FONT_STACK = '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif'
 
@@ -74,11 +75,14 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
   const hostRef = useRef<HTMLDivElement | null>(null)
   const gameRef = useRef<Phaser.Game | null>(null)
   const labelRefs = useRef<Map<string, HTMLDivElement>>(new Map())
+  const moodRefs = useRef<Map<string, HTMLSpanElement>>(new Map())
+  const encounterTimerRef = useRef<number | undefined>(undefined)
   const [sceneReady, setSceneReady] = useState(false)
   const [cameraMode, setCameraMode] = useState<CameraMode>('follow')
   const [nearbyLandmark, setNearbyLandmark] = useState<LandmarkDef | null>(null)
   const [nearbyNpc, setNearbyNpc] = useState<VillageNpcDef | null>(null)
-  const [activeChat, setActiveChat] = useState<{ npc: VillageNpcDef; line: string } | null>(null)
+  const [activeChat, setActiveChat] = useState<{ npc: VillageNpcDef; line: NpcDialogueLine } | null>(null)
+  const [encounterToast, setEncounterToast] = useState<{ npc: VillageNpcDef; text: string } | null>(null)
   const [showAvatarPicker, setShowAvatarPicker] = useState(false)
   const [showGuide, setShowGuide] = useState(() => shouldAutoStartTutorial(profileId, 'explore_village'))
   const chatIdxRef = useRef<Record<string, number>>({})
@@ -111,9 +115,15 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
       sfx.click()
       enterLandmarkRef.current(lm.id, lm.returnTile)
     },
+    onEncounter: (npc, text) => {
+      window.clearTimeout(encounterTimerRef.current)
+      setEncounterToast({ npc, text })
+      encounterTimerRef.current = window.setTimeout(() => setEncounterToast(null), 3200)
+    },
     onCameraModeChange: (m) => setCameraMode(m),
     onSyncLabels: (positions: WorldLabelPos[]) => {
       const map = labelRefs.current
+      const moods = moodRefs.current
       const seen = new Set<string>()
       for (const p of positions) {
         seen.add(p.id)
@@ -125,8 +135,16 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
           el.style.opacity = '1'
           el.style.transform = `translate3d(${p.sx.toFixed(1)}px, ${p.sy.toFixed(1)}px, 0) translate(-50%, -100%)`
         }
+        const mEl = moods.get(p.id)
+        if (mEl) {
+          if (p.mood) {
+            if (mEl.textContent !== p.mood) mEl.textContent = p.mood
+            mEl.style.display = 'inline-block'
+          } else if (mEl.style.display !== 'none') {
+            mEl.style.display = 'none'
+          }
+        }
       }
-      // Hide any label not active (e.g., NPC hidden because player chose that avatar)
       for (const [id, el] of map.entries()) {
         if (!seen.has(id)) el.style.opacity = '0'
       }
@@ -322,7 +340,7 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
           </div>
         ))}
 
-        {/* Autonomous NPC Nameplates (13px crisp bold TC) */}
+        {/* Autonomous NPC Nameplates (13px crisp bold TC + optional daily mood bubble) */}
         {VILLAGE_NPCS.map((npc) => (
           <div
             key={npc.id}
@@ -331,9 +349,19 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
               else labelRefs.current.delete(`npc_${npc.id}`)
             }}
             style={{ opacity: 0, willChange: 'transform' }}
-            className="absolute left-0 top-0 whitespace-nowrap rounded-full border-[1.5px] border-[#8C6A52] bg-[#FFFDF6]/95 px-2.5 py-0.5 text-[13px] font-bold leading-tight text-[#4A3728] shadow-sm"
+            className="absolute left-0 top-0 flex flex-col items-center gap-0.5"
           >
-            {npc.name}
+            <span
+              ref={(el) => {
+                if (el) moodRefs.current.set(`npc_${npc.id}`, el)
+                else moodRefs.current.delete(`npc_${npc.id}`)
+              }}
+              style={{ display: 'none' }}
+              className="whitespace-nowrap rounded-full border border-[#D8BFA5] bg-[#FFF8E9]/95 px-2 py-0.5 text-[11px] font-bold leading-none text-[#7A4B16] shadow-sm"
+            />
+            <span className="whitespace-nowrap rounded-full border-[1.5px] border-[#8C6A52] bg-[#FFFDF6]/95 px-2.5 py-0.5 text-[13px] font-bold leading-tight text-[#4A3728] shadow-sm">
+              {npc.name}
+            </span>
           </div>
         ))}
 
@@ -406,6 +434,24 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
           </div>
         </div>
       </div>
+
+      {/* Spontaneous Road Encounter Toast (pure social interaction, non-blocking) */}
+      {encounterToast && !activeChat && cameraMode === 'follow' && (
+        <div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center px-4 safe-t">
+          <button
+            type="button"
+            onClick={() => openNpcChat(encounterToast.npc)}
+            className="pointer-events-auto fade-in flex max-w-[330px] items-center gap-2 rounded-full border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 py-1 pl-1.5 pr-3.5 text-left shadow-lg active:scale-95"
+          >
+            <img
+              src={DAILY_CHAR_IMG[encounterToast.npc.id]}
+              alt={encounterToast.npc.name}
+              className="h-7 w-7 shrink-0 object-contain"
+            />
+            <span className="text-xs font-bold text-[#4A3728]">{encounterToast.text}</span>
+          </button>
+        </div>
+      )}
 
       {/* Hybrid Camera Mode Indicator (shows clearly when user dragged map manually) */}
       {cameraMode === 'free' && (
@@ -496,7 +542,7 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
               className="fade-in inline-flex min-h-[46px] items-center gap-1.5 rounded-full border-2 border-b-4 border-[#6B4E3D] bg-[#FFFDF6] px-4 py-2 text-xs font-black text-[#4A3728] shadow-xl active:translate-y-0.5 active:border-b-2"
             >
               <MessageCircle size={16} className="text-[#D96B27]" />
-              和 {nearbyNpc.name} 聊天
+              向 {nearbyNpc.name} 打招呼
             </button>
           )}
 
@@ -555,7 +601,25 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
                     <X size={15} />
                   </button>
                 </div>
-                <p className="mt-1.5 text-sm font-bold leading-relaxed text-[#4A3728]">{activeChat.line}</p>
+                <p className="mt-1.5 text-sm font-bold leading-relaxed text-[#4A3728]">{activeChat.line.text}</p>
+                {activeChat.line.en && (
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[#E6D5C3] bg-[#FFF8EC] px-2.5 py-1.5">
+                    <div className="min-w-0 flex-1 leading-snug">
+                      <div className="text-xs font-black text-[#5C3A21]">{activeChat.line.en}</div>
+                      {activeChat.line.enZh && (
+                        <div className="text-[11px] font-bold text-[#8C7A6B]">{activeChat.line.enZh}</div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="聽英文發音"
+                      onClick={() => speak(activeChat.line.en!, 1.0)}
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#6B4E3D] bg-[#FFE082] text-[#4A3728] active:scale-95"
+                    >
+                      <Volume2 size={16} />
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 

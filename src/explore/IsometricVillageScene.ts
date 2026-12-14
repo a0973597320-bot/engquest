@@ -26,7 +26,7 @@ import {
   type LandmarkDef,
   type TerrainType,
 } from './villageMapData'
-import { VILLAGE_NPCS, type VillageNpcDef } from './npcData'
+import { VILLAGE_NPCS, type NpcMoodIcon, type VillageNpcDef } from './npcData'
 import { IllustrationActor } from './IllustrationActor'
 
 export type CameraMode = 'follow' | 'free'
@@ -36,6 +36,7 @@ export interface WorldLabelPos {
   sx: number
   sy: number
   visible: boolean
+  mood?: string
 }
 
 export interface ExploreBridge {
@@ -48,6 +49,7 @@ export interface ExploreBridge {
   onNearbyNpc: (npc: VillageNpcDef | null) => void
   onRequestChatNpc?: (npc: VillageNpcDef) => void
   onRequestEnterLandmark?: (lm: LandmarkDef) => void
+  onEncounter?: (npc: VillageNpcDef, text: string) => void
   onCameraModeChange?: (mode: CameraMode) => void
   onPlayerTileChange?: (tx: number, ty: number) => void
   /** Direct DOM transform sync callback (zero React re-renders per frame!) */
@@ -66,8 +68,17 @@ interface NpcRuntime {
   ty: number
   wpIndex: number
   waitTimer: number
+  isMoving: boolean
+  mood: NpcMoodIcon | null
+  moodTimer: number
+  reactTimer: number
+  lastEncounterAt: number
   actor: IllustrationActor
 }
+
+const MAX_MOVING_NPCS = 4
+const NPC_ENCOUNTER_COOLDOWN_MS = 20_000
+const GLOBAL_ENCOUNTER_COOLDOWN_MS = 8_000
 
 const TERRAIN_FILL: Record<TerrainType, number> = {
   grass: 0xbce3a5,
@@ -106,11 +117,14 @@ export class IsometricVillageScene extends Phaser.Scene {
     A: Phaser.Input.Keyboard.Key
     S: Phaser.Input.Keyboard.Key
     D: Phaser.Input.Keyboard.Key
+    E: Phaser.Input.Keyboard.Key
     UP: Phaser.Input.Keyboard.Key
     DOWN: Phaser.Input.Keyboard.Key
     LEFT: Phaser.Input.Keyboard.Key
     RIGHT: Phaser.Input.Keyboard.Key
   }
+
+  private lastGlobalEncounterAt = 0
 
   // Hybrid Camera state (follow by default; drag map -> free; recenter or move -> follow)
   private cameraMode: CameraMode = 'follow'
@@ -169,18 +183,27 @@ export class IsometricVillageScene extends Phaser.Scene {
     this.createPlayer()
     this.rebuildNpcs()
 
-    // Keyboard input (WASD + Arrow keys)
+    // Keyboard input (WASD + Arrow keys + E to greet nearby NPC)
     if (this.input.keyboard) {
       this.keys = {
         W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
         A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
         S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
         D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+        E: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E),
         UP: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.UP),
         DOWN: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.DOWN),
         LEFT: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.LEFT),
         RIGHT: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.RIGHT),
       }
+      this.keys.E.on('down', () => {
+        if (this.bridge.paused || !this.lastNpcId) return
+        const hit = this.npcs.find((n) => n.def.id === this.lastNpcId)
+        if (hit) {
+          hit.actor.setAction('wave')
+          this.bridge.onRequestChatNpc?.(hit.def)
+        }
+      })
     }
 
     // Hybrid Camera pointer drag + tap-to-walk / click NPC / click Building
@@ -555,7 +578,12 @@ export class IsometricVillageScene extends Phaser.Scene {
         tx: startWp.tx,
         ty: startWp.ty,
         wpIndex: 1 % def.waypoints.length,
-        waitTimer: 0.6 + Math.random() * 1.8,
+        waitTimer: def.restMinSec * 0.5 + Math.random() * def.restMaxSec,
+        isMoving: false,
+        mood: null,
+        moodTimer: 0,
+        reactTimer: 0,
+        lastEncounterAt: 0,
         actor,
       })
     }
@@ -597,11 +625,11 @@ export class IsometricVillageScene extends Phaser.Scene {
     const ch = this.scale.height
     const out: WorldLabelPos[] = []
 
-    const push = (id: string, wx: number, wy: number, extraScreenLift = 0) => {
+    const push = (id: string, wx: number, wy: number, extraScreenLift = 0, mood?: string) => {
       const sx = (wx - wv.x) * zoom
       const sy = (wy - wv.y) * zoom - extraScreenLift
       const visible = sx >= -110 && sx <= cw + 110 && sy >= -60 && sy <= ch + 60
-      out.push({ id, sx, sy, visible })
+      out.push({ id, sx, sy, visible, mood })
     }
 
     // 1. Player nameplate
@@ -611,15 +639,24 @@ export class IsometricVillageScene extends Phaser.Scene {
       this.playerActor.container.y - this.playerActor.getHeadOffsetPx(),
     )
 
-    // 2. NPC nameplates (with clean screen-space anti-overlap lift when close to player)
-    for (const npc of this.npcs) {
-      const dist = Math.hypot(this.playerTx - npc.tx, this.playerTy - npc.ty)
-      const lift = dist < 1.35 ? 24 : 0
+    // 2. NPC nameplates (with anti-overlap lift against player & other NPCs + optional mood bubble)
+    for (let i = 0; i < this.npcs.length; i++) {
+      const npc = this.npcs[i]
+      const distPlayer = Math.hypot(this.playerTx - npc.tx, this.playerTy - npc.ty)
+      let lift = distPlayer < 1.35 ? 24 : 0
+      for (let j = 0; j < i; j++) {
+        const other = this.npcs[j]
+        if (Math.hypot(other.tx - npc.tx, other.ty - npc.ty) < 1.25) {
+          lift += 22
+          break
+        }
+      }
       push(
         `npc_${npc.def.id}`,
         npc.actor.container.x,
         npc.actor.container.y - npc.actor.getHeadOffsetPx(),
         lift,
+        npc.mood ?? '',
       )
     }
 
@@ -733,17 +770,57 @@ export class IsometricVillageScene extends Phaser.Scene {
   }
 
   private updateNpcs(dt: number) {
+    const now = performance.now()
+    let activeMovers = this.npcs.filter((n) => n.isMoving).length
+
     for (const npc of this.npcs) {
+      if (npc.moodTimer > 0) {
+        npc.moodTimer -= dt
+        if (npc.moodTimer <= 0) npc.mood = null
+      }
+      if (npc.reactTimer > 0) {
+        npc.reactTimer -= dt
+      }
+
       const distToPlayer = Math.hypot(this.playerTx - npc.tx, this.playerTy - npc.ty)
 
-      if (distToPlayer < 1.6) {
-        npc.actor.setAction('wave')
+      // Spontaneous road encounter with per-NPC + global cooldown (pure social interaction, 0 rewards)
+      if (
+        distToPlayer < 2.35 &&
+        now - npc.lastEncounterAt > NPC_ENCOUNTER_COOLDOWN_MS &&
+        now - this.lastGlobalEncounterAt > GLOBAL_ENCOUNTER_COOLDOWN_MS
+      ) {
+        npc.lastEncounterAt = now
+        if (Math.random() <= npc.def.encounterChance) {
+          this.lastGlobalEncounterAt = now
+          npc.reactTimer = 2.0
+          npc.isMoving = false
+          npc.waitTimer = Math.max(npc.waitTimer, 1.8)
+          const screenDx = (this.playerTx - npc.tx) - (this.playerTy - npc.ty)
+          if (Math.abs(screenDx) > 0.05) npc.actor.setFacingLeft(screenDx < 0)
+          const line = npc.def.encounterLines[Math.floor(Math.random() * npc.def.encounterLines.length)]
+          this.bridge.onEncounter?.(npc.def, line)
+        }
+      }
+
+      if (npc.reactTimer > 0 || distToPlayer < 1.6) {
+        npc.isMoving = false
+        npc.actor.setAction(npc.reactTimer > 0 ? npc.def.encounterReaction : 'wave')
         npc.actor.tick(dt)
         continue
       }
 
       if (npc.waitTimer > 0) {
+        npc.isMoving = false
         npc.waitTimer -= dt
+        npc.actor.setAction('idle')
+        npc.actor.tick(dt)
+        continue
+      }
+
+      // Cap simultaneously walking NPCs for smooth mobile 60 FPS
+      if (!npc.isMoving && activeMovers >= MAX_MOVING_NPCS) {
+        npc.waitTimer = 0.8 + Math.random() * 1.2
         npc.actor.setAction('idle')
         npc.actor.tick(dt)
         continue
@@ -754,21 +831,47 @@ export class IsometricVillageScene extends Phaser.Scene {
       const dy = target.ty - npc.ty
       const dist = Math.hypot(dx, dy)
 
-      if (dist < 0.2) {
-        npc.wpIndex = (npc.wpIndex + 1) % npc.def.waypoints.length
-        npc.waitTimer = 1.4 + Math.random() * 2.2
+      if (dist < 0.22) {
+        npc.isMoving = false
+        // Pick next waypoint or occasionally wander to a random waypoint in their zone
+        if (Math.random() < 0.35 && npc.def.waypoints.length > 2) {
+          npc.wpIndex = Math.floor(Math.random() * npc.def.waypoints.length)
+        } else {
+          npc.wpIndex = (npc.wpIndex + 1) % npc.def.waypoints.length
+        }
+        const span = Math.max(0.5, npc.def.restMaxSec - npc.def.restMinSec)
+        npc.waitTimer = npc.def.restMinSec + Math.random() * span
+        // Occasionally display a light daily mood bubble while resting
+        if (Math.random() < 0.55 && npc.def.moodBubbles.length > 0) {
+          npc.mood = npc.def.moodBubbles[Math.floor(Math.random() * npc.def.moodBubbles.length)]
+          npc.moodTimer = Math.min(npc.waitTimer, 2.5 + Math.random() * 1.6)
+        }
         npc.actor.setAction('idle')
         npc.actor.tick(dt)
         continue
       }
 
+      if (!npc.isMoving) {
+        npc.isMoving = true
+        activeMovers += 1
+      }
+      npc.mood = null
+
       const step = npc.def.speed * dt
       const nx = npc.tx + (dx / dist) * step
       const ny = npc.ty + (dy / dist) * step
 
-      if (!isPositionBlocked(nx, ny, 0.32)) {
+      let moved = false
+      if (!isPositionBlocked(nx, npc.ty, 0.32)) {
         npc.tx = nx
+        moved = true
+      }
+      if (!isPositionBlocked(npc.tx, ny, 0.32)) {
         npc.ty = ny
+        moved = true
+      }
+
+      if (moved) {
         const screenDx = dx - dy
         if (Math.abs(screenDx) > 0.05) npc.actor.setFacingLeft(screenDx < 0)
         npc.actor.setAction('walk')
@@ -776,8 +879,9 @@ export class IsometricVillageScene extends Phaser.Scene {
         npc.actor.container.setPosition(pos.x, pos.y)
         npc.actor.container.setDepth(depthFromFoot(npc.tx, npc.ty, 5))
       } else {
+        npc.isMoving = false
         npc.wpIndex = (npc.wpIndex + 1) % npc.def.waypoints.length
-        npc.waitTimer = 1.0
+        npc.waitTimer = 1.2
         npc.actor.setAction('idle')
       }
       npc.actor.tick(dt)
