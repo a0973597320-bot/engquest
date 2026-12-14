@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ChevronDown, HelpCircle, Settings } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ChevronDown, Compass, HelpCircle, Settings } from 'lucide-react'
 import { useGame } from '../store/GameContext'
 import { getRankTitle, todayStr } from '../utils/storage'
 import { STARTER_CHARACTERS } from '../data/characters'
@@ -19,7 +19,10 @@ interface Props {
   onOpenWeeding: () => void
   onOpenRoom: () => void
   onOpenRamen: () => void
+  onOpenExplore: () => void
   onOpenSettings: () => void
+  autoOpenFoodSpring?: boolean
+  onFoodSpringHandled?: () => void
 }
 
 interface LandmarkNotice {
@@ -28,7 +31,17 @@ interface LandmarkNotice {
   accent: string
 }
 
-export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpenRoom, onOpenRamen, onOpenSettings }: Props) {
+export default function VillageScreen({
+  onGoMap,
+  onGoShop,
+  onOpenWeeding,
+  onOpenRoom,
+  onOpenRamen,
+  onOpenExplore,
+  onOpenSettings,
+  autoOpenFoodSpring = false,
+  onFoodSpringHandled,
+}: Props) {
   const g = useGame()
   const { save, profileId } = g
   const [notice, setNotice] = useState<LandmarkNotice | null>(null)
@@ -73,6 +86,13 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
     setSpringClaimed(true)
     setSpringEvent(ev)
   }
+
+  useEffect(() => {
+    if (!autoOpenFoodSpring) return
+    onFoodSpringHandled?.()
+    openFoodSpring()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpenFoodSpring])
 
   return (
     <div className="relative h-full w-full overflow-hidden select-none">
@@ -125,6 +145,19 @@ export default function VillageScreen({ onGoMap, onGoShop, onOpenWeeding, onOpen
             <Settings size={19} strokeWidth={2.4} />
           </button>
         </div>
+      </div>
+
+      {/* Compact 2.5D Explore Prototype entry pill cleanly tucked in upper sky area */}
+      <div className="pointer-events-none relative z-20 mt-1.5 flex justify-center px-3">
+        <button
+          type="button"
+          onClick={() => tap(onOpenExplore)}
+          className="pointer-events-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF8E9]/95 px-3.5 py-1 text-xs font-black text-[#5C3A21] shadow-md active:translate-y-0.5 active:border-b-2"
+        >
+          <Compass size={15} className="text-[#D96B27]" />
+          <span>探索村莊・試玩版</span>
+          <span className="rounded-full bg-[#FFE082] px-1.5 py-0.5 text-[9px] font-black text-[#6B4E3D]">2.5D</span>
+        </button>
       </div>
 
       {/* 6 Non-overlapping Interactive Building + Label Hit Zones (tapping building OR label works!) */}

@@ -1,5 +1,6 @@
 export type TutorialId =
   | 'village'
+  | 'explore_village'
   | 'weeding'
   | 'ramen_cooking'
   | 'ramen_dining'
@@ -29,6 +30,7 @@ export interface TutorialMeta {
 }
 
 export const TUTORIAL_CATALOG: TutorialMeta[] = [
+  { id: 'explore_village', title: '2.5D 探索村莊・試玩導覽', subtitle: '虛擬搖桿移動、鏡頭縮放、NPC 聊天與進入建築', category: 'guide' },
   { id: 'weeding', title: '除草草原・互動教學', subtitle: '普通雜草點擊、深根長按、成簇滑動與工資說明', category: 'interactive' },
   { id: 'ramen_cooking', title: '拉麵店「郎」・料理教學', subtitle: '獅薩親授煮麵、撈麵、加湯、加料與拖曳出餐', category: 'interactive' },
   { id: 'ramen_dining', title: '拉麵店「郎」・聚餐導覽', subtitle: '邀夥伴點餐、客製口味、確認付款與餐點圖鑑', category: 'guide' },

@@ -3,6 +3,19 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/phaser')) return 'vendor-phaser'
+          if (id.includes('/explore/') || id.includes('\\explore\\') || id.includes('ExploreVillageScreen')) {
+            return 'explore-village'
+          }
+          return undefined
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
@@ -26,10 +39,35 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg}'],
+        // Exclude lazy-loaded 2.5D exploration engine & future exploration assets from initial precache
+        globIgnores: [
+          '**/vendor-phaser*.js',
+          '**/explore-village*.js',
+          '**/assets/explore/**',
+        ],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
+        runtimeCaching: [
+          {
+            // On-demand cache for 2.5D village engine chunks & exploration assets only (never caches auth/API/transactions)
+            urlPattern: ({ url }) =>
+              /\/assets\/(vendor-phaser|explore-village)-.*\.js$/.test(url.pathname) ||
+              url.pathname.startsWith('/assets/explore/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'engquest-explore-runtime-v1',
+              expiration: {
+                maxEntries: 60,
+                maxAgeSeconds: 7 * 24 * 60 * 60,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+        ],
       },
     }),
   ],

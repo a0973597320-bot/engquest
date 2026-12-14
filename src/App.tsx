@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Component, Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, BookX, Home, ScrollText, Settings, ShoppingBag } from 'lucide-react'
 import { GameProvider, useGame } from './store/GameContext'
 import AuthScreen from './screens/AuthScreen'
@@ -17,6 +17,48 @@ import { supabase } from './lib/supabase'
 import { initSpeech } from './utils/speech'
 import { sfx } from './utils/sfx'
 import { bgm } from './utils/bgm'
+
+// Strictly lazy-loaded 2.5D Phaser village prototype (never bundled into home JS or initial PWA precache)
+const ExploreVillageScreen = lazy(() => import('./screens/ExploreVillageScreen'))
+
+class ExploreErrorBoundary extends Component<
+  { onFallback: () => void; children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false }
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex h-full flex-col items-center justify-center bg-[#FFF9EE] p-6 text-center text-[#4A3728]">
+          <div className="text-base font-black">2.5D 探索村莊載入失敗</div>
+          <p className="mt-1.5 text-xs font-bold text-[#7C6758]">
+            可能是網路中斷或裝置不支援 WebGL，別擔心，你的存檔與報酬完全不受影響！
+          </p>
+          <div className="mt-4 flex gap-2">
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false })}
+              className="min-h-[44px] rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#FFE082] px-4 text-xs font-black"
+            >
+              重試載入
+            </button>
+            <button
+              type="button"
+              onClick={this.props.onFallback}
+              className="min-h-[44px] rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-white px-4 text-xs font-black"
+            >
+              返回快速導航生活村
+            </button>
+          </div>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
 
 type Tab = 'village' | 'map' | 'mistakes' | 'shop'
 const TABS: { id: Tab; label: string; icon: typeof Home }[] = [
@@ -119,6 +161,10 @@ function Shell() {
   const [inWeeding, setInWeeding] = useState(false)
   const [inRoom, setInRoom] = useState(false)
   const [inRamen, setInRamen] = useState(false)
+  const [inExplore, setInExplore] = useState(false)
+  const [exploreReturnTile, setExploreReturnTile] = useState<{ tx: number; ty: number } | undefined>(undefined)
+  const [returnToExploreAfterSub, setReturnToExploreAfterSub] = useState(false)
+  const [triggerFoodSpring, setTriggerFoodSpring] = useState(false)
   const [battle, setBattle] = useState<{ cfg: BattleConfig; key: number } | null>(null)
   const [pendingMomongaCheck, setPendingMomongaCheck] = useState(false)
 
@@ -186,17 +232,44 @@ function Shell() {
     )
 
   if (inRoom)
-    return <RoomScreen onBack={() => setInRoom(false)} />
+    return (
+      <RoomScreen
+        onBack={() => {
+          setInRoom(false)
+          if (returnToExploreAfterSub) {
+            setReturnToExploreAfterSub(false)
+            setInExplore(true)
+          }
+        }}
+      />
+    )
 
   if (inRamen)
-    return <RamenScreen onBack={() => setInRamen(false)} />
+    return (
+      <RamenScreen
+        onBack={() => {
+          setInRamen(false)
+          if (returnToExploreAfterSub) {
+            setReturnToExploreAfterSub(false)
+            setInExplore(true)
+          }
+        }}
+      />
+    )
 
   if (inWeeding)
     return (
       <WeedingScreen
-        onBack={() => setInWeeding(false)}
+        onBack={() => {
+          setInWeeding(false)
+          if (returnToExploreAfterSub) {
+            setReturnToExploreAfterSub(false)
+            setInExplore(true)
+          }
+        }}
         onGoMap={() => {
           setInWeeding(false)
+          setReturnToExploreAfterSub(false)
           setTab('map')
         }}
         onGoRoom={() => {
@@ -204,6 +277,56 @@ function Shell() {
           setInRoom(true)
         }}
       />
+    )
+
+  if (inExplore)
+    return (
+      <ExploreErrorBoundary onFallback={() => setInExplore(false)}>
+        <Suspense
+          fallback={
+            <div className="flex h-full flex-col items-center justify-center bg-[#FFF9EE] p-6 text-center text-[#4A3728]">
+              <img src="/assets/characters/daily/chiikawa_daily.png" alt="" className="h-16 w-16 animate-bounce object-contain" />
+              <div className="mt-2 text-sm font-black">正在載入 2.5D 探索村莊…</div>
+              <button
+                type="button"
+                onClick={() => setInExplore(false)}
+                className="mt-4 min-h-[44px] rounded-2xl border-2 border-[#6B4E3D] bg-white px-4 text-xs font-black"
+              >
+                返回快速導航
+              </button>
+            </div>
+          }
+        >
+          <ExploreVillageScreen
+            initialSpawn={exploreReturnTile}
+            onExitQuickNav={() => setInExplore(false)}
+            onEnterLandmark={(action, returnTile) => {
+              setExploreReturnTile(returnTile)
+              setInExplore(false)
+              if (action === 'room') {
+                setReturnToExploreAfterSub(true)
+                setInRoom(true)
+              } else if (action === 'weeding') {
+                setReturnToExploreAfterSub(true)
+                setInWeeding(true)
+              } else if (action === 'ramen') {
+                setReturnToExploreAfterSub(true)
+                setInRamen(true)
+              } else if (action === 'map') {
+                setReturnToExploreAfterSub(false)
+                setTab('map')
+              } else if (action === 'shop') {
+                setReturnToExploreAfterSub(false)
+                setTab('shop')
+              } else if (action === 'food_spring') {
+                setReturnToExploreAfterSub(false)
+                setTab('village')
+                setTriggerFoodSpring(true)
+              }
+            }}
+          />
+        </Suspense>
+      </ExploreErrorBoundary>
     )
 
   if (showSettings)
@@ -290,7 +413,10 @@ function Shell() {
             onOpenWeeding={() => setInWeeding(true)}
             onOpenRoom={() => setInRoom(true)}
             onOpenRamen={() => setInRamen(true)}
+            onOpenExplore={() => setInExplore(true)}
             onOpenSettings={() => setShowSettings(true)}
+            autoOpenFoodSpring={triggerFoodSpring}
+            onFoodSpringHandled={() => setTriggerFoodSpring(false)}
           />
         )}
         {tab === 'map' && (
