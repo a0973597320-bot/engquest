@@ -3,6 +3,7 @@ import { Check, Lock, Sparkles, X } from 'lucide-react'
 import type { CharacterId } from '../types'
 import { CHARACTERS } from '../data/characters'
 import { CHARACTER_PERSONALITY, DAILY_CHAR_IMG } from '../utils/companionAssets'
+import { isExploreSheetReady } from '../explore/exploreAnimMeta'
 import { sfx } from '../utils/sfx'
 
 interface Props {
@@ -104,6 +105,11 @@ export default function ExploreAvatarPicker({ currentAvatarId, unlockedChars, on
                     className={`mt-2 h-14 w-14 object-contain ${!owned ? 'grayscale opacity-50' : ''}`}
                   />
                   <div className="mt-1 text-xs font-black text-[#4A3728]">{c.name}</div>
+                  {owned && !isExploreSheetReady(c.id) && (
+                    <div className="mt-0.5 rounded-full bg-[#EFE6DA] px-2 py-0.5 text-[9px] font-bold text-[#7C6758]">
+                      中性佔位・行走圖待補
+                    </div>
+                  )}
                   {owned ? (
                     <div className="mt-0.5 line-clamp-1 text-[10px] font-bold text-[#7C6758]">
                       {CHARACTER_PERSONALITY[c.id]}

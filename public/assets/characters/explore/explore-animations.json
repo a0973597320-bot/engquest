@@ -1,5 +1,7 @@
 {
   "version": 1,
+  "fallbackMode": "neutral_placeholder",
+  "dailyFallbackForbidden": true,
   "grid": {
     "frameWidth": 128,
     "frameHeight": 128,

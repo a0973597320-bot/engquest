@@ -49,4 +49,37 @@ assert.deepEqual(resolveCardinalDir(1, -1, 'left'), { moving: true, dir: 'right'
 // Pure screen left (-tx, +ty)
 assert.deepEqual(resolveCardinalDir(-1, 1, 'right'), { moving: true, dir: 'left' })
 
-console.log('ALL EXPLORE ANIMATION METADATA, 64 CLIP KEYS & 4-DIR RESOLVER TESTS PASSED!')
+// 4. Enforce strict separation: ZERO daily/ contextual fallback allowed in src/explore/
+assert.equal(json.fallbackMode, 'neutral_placeholder')
+assert.equal(json.dailyFallbackForbidden, true)
+const exploreDir = path.resolve(process.cwd(), 'src/explore')
+for (const file of fs.readdirSync(exploreDir)) {
+  if (!file.endsWith('.ts')) continue
+  const content = fs.readFileSync(path.join(exploreDir, file), 'utf8')
+  assert.equal(
+    content.includes('DAILY_CHAR_IMG'),
+    false,
+    `src/explore/${file} must NEVER reference DAILY_CHAR_IMG`,
+  )
+  assert.equal(
+    content.includes('/assets/characters/daily/'),
+    false,
+    `src/explore/${file} must NEVER reference /assets/characters/daily/`,
+  )
+}
+
+for (const id of ids) {
+  const cfg = EXPLORE_CHAR_ANIMS[id]
+  assert.match(cfg.placeholderColor, /^#[0-9A-Fa-f]{6}$/)
+  assert.match(cfg.placeholderAccent, /^#[0-9A-Fa-f]{6}$/)
+  // Verify sheetReady strictly matches whether the PNG actually exists on disk
+  const diskPath = path.resolve(process.cwd(), 'public', cfg.sheetUrl.replace(/^\//, ''))
+  assert.equal(
+    cfg.sheetReady,
+    fs.existsSync(diskPath),
+    `${id}: sheetReady must strictly match real PNG presence on disk`,
+  )
+  assert.equal(json.characters[id].ready, cfg.sheetReady)
+}
+
+console.log('ALL EXPLORE ANIMATION, ANTI-DAILY FALLBACK & NEUTRAL PLACEHOLDER TESTS PASSED!')

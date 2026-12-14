@@ -13,12 +13,14 @@ import {
  * Shared Phaser 4-direction Walking Sprite Sheet animation controller.
  * Used identically by:
  *   1. Player's active 2.5D village avatar (exploreAvatarId)
- *   2. All autonomous village NPCs
+ *   2. All village NPCs
  *   3. Future remote multiplayer players (by CharacterId)
  *
- * Loads sprite sheets lazily on demand, caches textures across re-entries,
- * registers all 8 directional clips (4 idle + 4 walk) per character,
- * and gracefully reports availability so missing sheets never cause 404s or broken sprites.
+ * Strictly separated from daily/ contextual illustrations:
+ * - When a character's verified 512x1024 Walking Sprite Sheet is ready (`sheetReady: true`),
+ *   loads it lazily on demand and registers all 8 directional clips (4 idle + 4 walk).
+ * - While a character's sprite sheet is not yet ready (`sheetReady: false`), provides a clean
+ *   neutral standing placeholder texture (NEVER falls back to daily/ contextual illustrations).
  */
 export class ExploreAnimationController {
   private scene: Phaser.Scene
@@ -28,6 +30,111 @@ export class ExploreAnimationController {
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene
+  }
+
+  public getPlaceholderTextureKey(id: CharacterId): string {
+    return `explore_placeholder_${id}`
+  }
+
+  /**
+   * Generates a clean, neutral hand-drawn standing placeholder standee (128x128 transparent Canvas)
+   * with the character's soft pastel palette and zero contextual props (no books/pillows/food).
+   */
+  public ensurePlaceholderTexture(id: CharacterId): string {
+    const key = this.getPlaceholderTextureKey(id)
+    if (this.scene.textures.exists(key)) return key
+
+    const cfg = EXPLORE_CHAR_ANIMS[id]
+    const tex = this.scene.textures.createCanvas(key, 128, 128)
+    if (!tex) return key
+
+    const ctx = tex.getContext()
+    ctx.clearRect(0, 0, 128, 128)
+
+    const outline = '#5C4D44'
+    const bodyFill = cfg.placeholderColor
+    const accentFill = cfg.placeholderAccent
+
+    // Subtle wooden standee base (signals neutral standing placeholder clearly)
+    ctx.fillStyle = '#E8D5C0'
+    ctx.strokeStyle = outline
+    ctx.lineWidth = 3.5
+    ctx.beginPath()
+    ctx.ellipse(64, 114, 28, 9, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+
+    // Two simple neutral standing feet
+    ctx.fillStyle = bodyFill
+    ctx.beginPath()
+    ctx.ellipse(52, 107, 9, 7, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.ellipse(76, 107, 9, 7, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+
+    // Neutral rounded torso (pastel explorer standee, no props)
+    ctx.fillStyle = bodyFill
+    ctx.beginPath()
+    ctx.roundRect(42, 66, 44, 42, 20)
+    ctx.fill()
+    ctx.stroke()
+
+    // Soft pastel collar / scarf accent identifying character theme neutrally
+    ctx.fillStyle = accentFill
+    ctx.beginPath()
+    ctx.roundRect(44, 67, 40, 13, 6.5)
+    ctx.fill()
+    ctx.stroke()
+
+    // Small neutral explorer badge dot in center of collar
+    ctx.fillStyle = '#FFFDF6'
+    ctx.beginPath()
+    ctx.arc(64, 73.5, 4, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+
+    // Neutral round head (plain standee silhouette, no contextual expression/props)
+    ctx.fillStyle = bodyFill
+    ctx.beginPath()
+    ctx.arc(64, 46, 26, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+
+    // Calm neutral eyes (two small dots) & tiny gentle smile
+    ctx.fillStyle = outline
+    ctx.beginPath()
+    ctx.arc(55, 46, 2.8, 0, Math.PI * 2)
+    ctx.arc(73, 46, 2.8, 0, Math.PI * 2)
+    ctx.fill()
+
+    ctx.strokeStyle = outline
+    ctx.lineWidth = 2.4
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.arc(64, 51, 4.2, 0.15 * Math.PI, 0.85 * Math.PI)
+    ctx.stroke()
+
+    // Soft pastel cheeks
+    ctx.fillStyle = accentFill
+    ctx.globalAlpha = 0.55
+    ctx.beginPath()
+    ctx.ellipse(49, 51, 4.5, 2.8, 0, 0, Math.PI * 2)
+    ctx.ellipse(79, 51, 4.5, 2.8, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.globalAlpha = 1
+
+    tex.refresh()
+    return key
+  }
+
+  /** Pre-creates neutral standing placeholder textures for all 8 characters (zero network requests). */
+  public ensureAllPlaceholders() {
+    for (const id of Object.keys(EXPLORE_CHAR_ANIMS) as CharacterId[]) {
+      this.ensurePlaceholderTexture(id)
+    }
   }
 
   /** Pre-queues any sprite sheets marked ready in metadata (prioritizing player avatar first). */

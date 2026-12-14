@@ -12,7 +12,6 @@ export interface NpcDialogueLine {
 export interface VillageNpcDef {
   id: CharacterId
   name: string
-  spriteUrl: string
   homeZone: string
   /** Patrol waypoints along verified obstacle-free roads, plaza & paths */
   waypoints: Array<{ tx: number; ty: number }>
@@ -35,7 +34,6 @@ export const VILLAGE_NPCS: VillageNpcDef[] = [
   {
     id: 'chiikawa',
     name: '吉伊卡哇',
-    spriteUrl: '/assets/characters/daily/chiikawa_daily.png',
     homeZone: '住宅區與花園小徑',
     waypoints: [
       { tx: 7.2, ty: 9.2 },
@@ -64,7 +62,6 @@ export const VILLAGE_NPCS: VillageNpcDef[] = [
   {
     id: 'hachiware',
     name: '小八貓',
-    spriteUrl: '/assets/characters/daily/hachiware_daily.png',
     homeZone: '村莊主道路與河岸邊',
     waypoints: [
       { tx: 13.0, ty: 9.4 },
@@ -93,7 +90,6 @@ export const VILLAGE_NPCS: VillageNpcDef[] = [
   {
     id: 'usagi',
     name: '烏薩奇',
-    spriteUrl: '/assets/characters/daily/usagi_daily.png',
     homeZone: '中央廣場與開闊草地',
     waypoints: [
       { tx: 12.0, ty: 13.0 },
@@ -122,7 +118,6 @@ export const VILLAGE_NPCS: VillageNpcDef[] = [
   {
     id: 'shisa',
     name: '獅薩',
-    spriteUrl: '/assets/characters/daily/shisa_daily.png',
     homeZone: '拉麵店「郎」門口道路',
     waypoints: [
       { tx: 20.0, ty: 10.6 },
@@ -151,7 +146,6 @@ export const VILLAGE_NPCS: VillageNpcDef[] = [
   {
     id: 'kurimanju',
     name: '栗子饅頭',
-    spriteUrl: '/assets/characters/daily/kurimanju_daily.png',
     homeZone: '美食湧出地與南側河橋',
     waypoints: [
       { tx: 20.0, ty: 18.2 },
@@ -180,7 +174,6 @@ export const VILLAGE_NPCS: VillageNpcDef[] = [
   {
     id: 'furuhonya',
     name: '古本屋',
-    spriteUrl: '/assets/characters/daily/furuhonya_daily.png',
     homeZone: '安靜西側小路與休憩區',
     waypoints: [
       { tx: 7.2, ty: 15.6 },
@@ -209,7 +202,6 @@ export const VILLAGE_NPCS: VillageNpcDef[] = [
   {
     id: 'momonga',
     name: '小桃',
-    spriteUrl: '/assets/characters/daily/momonga_daily.png',
     homeZone: '廣場北緣與住宅路口',
     waypoints: [
       { tx: 9.6, ty: 13.6 },
@@ -238,7 +230,6 @@ export const VILLAGE_NPCS: VillageNpcDef[] = [
   {
     id: 'rakko',
     name: '海獺師父',
-    spriteUrl: '/assets/characters/daily/rakko_daily.png',
     homeZone: '北側特訓場大道',
     waypoints: [
       { tx: 12.6, ty: 5.0 },

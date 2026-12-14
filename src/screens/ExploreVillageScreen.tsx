@@ -23,6 +23,7 @@ import {
   type LandmarkDef,
 } from '../explore/villageMapData'
 import { VILLAGE_NPCS, type NpcDialogueLine, type VillageNpcDef } from '../explore/npcData'
+import { isExploreSheetReady } from '../explore/exploreAnimMeta'
 
 const TC_FONT_STACK = '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif'
 
@@ -340,30 +341,38 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
           </div>
         ))}
 
-        {/* Autonomous NPC Nameplates (13px crisp bold TC + optional daily mood bubble) */}
-        {VILLAGE_NPCS.map((npc) => (
-          <div
-            key={npc.id}
-            ref={(el) => {
-              if (el) labelRefs.current.set(`npc_${npc.id}`, el)
-              else labelRefs.current.delete(`npc_${npc.id}`)
-            }}
-            style={{ opacity: 0, willChange: 'transform' }}
-            className="absolute left-0 top-0 flex flex-col items-center gap-0.5"
-          >
-            <span
+        {/* Village NPC Nameplates (13px crisp bold TC + honest placeholder badge while sheetReady=false) */}
+        {VILLAGE_NPCS.map((npc) => {
+          const ready = isExploreSheetReady(npc.id)
+          return (
+            <div
+              key={npc.id}
               ref={(el) => {
-                if (el) moodRefs.current.set(`npc_${npc.id}`, el)
-                else moodRefs.current.delete(`npc_${npc.id}`)
+                if (el) labelRefs.current.set(`npc_${npc.id}`, el)
+                else labelRefs.current.delete(`npc_${npc.id}`)
               }}
-              style={{ display: 'none' }}
-              className="whitespace-nowrap rounded-full border border-[#D8BFA5] bg-[#FFF8E9]/95 px-2 py-0.5 text-[11px] font-bold leading-none text-[#7A4B16] shadow-sm"
-            />
-            <span className="whitespace-nowrap rounded-full border-[1.5px] border-[#8C6A52] bg-[#FFFDF6]/95 px-2.5 py-0.5 text-[13px] font-bold leading-tight text-[#4A3728] shadow-sm">
-              {npc.name}
-            </span>
-          </div>
-        ))}
+              style={{ opacity: 0, willChange: 'transform' }}
+              className="absolute left-0 top-0 flex flex-col items-center gap-0.5"
+            >
+              <span
+                ref={(el) => {
+                  if (el) moodRefs.current.set(`npc_${npc.id}`, el)
+                  else moodRefs.current.delete(`npc_${npc.id}`)
+                }}
+                style={{ display: 'none' }}
+                className="whitespace-nowrap rounded-full border border-[#D8BFA5] bg-[#FFF8E9]/95 px-2 py-0.5 text-[11px] font-bold leading-none text-[#7A4B16] shadow-sm"
+              />
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border-[1.5px] border-[#8C6A52] bg-[#FFFDF6]/95 px-2.5 py-0.5 text-[13px] font-bold leading-tight text-[#4A3728] shadow-sm">
+                <span>{npc.name}</span>
+                {!ready && (
+                  <span className="rounded-full bg-[#EFE6DA] px-1.5 py-0 text-[10px] font-bold text-[#7C6758]">
+                    佔位
+                  </span>
+                )}
+              </span>
+            </div>
+          )
+        })}
 
         {/* Player Nameplate (13.5px crisp bold TC with warm butter tint) */}
         <div
@@ -372,9 +381,14 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
             else labelRefs.current.delete('player')
           }}
           style={{ opacity: 0, willChange: 'transform' }}
-          className="absolute left-0 top-0 whitespace-nowrap rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-0.5 text-[13.5px] font-bold leading-tight text-[#4A3728] shadow-md"
+          className="absolute left-0 top-0 inline-flex items-center gap-1 whitespace-nowrap rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-0.5 text-[13.5px] font-bold leading-tight text-[#4A3728] shadow-md"
         >
-          {save.profile?.nickname ?? '除草新人'} (你)
+          <span>{save.profile?.nickname ?? '除草新人'} (你)</span>
+          {!isExploreSheetReady(avatarId) && (
+            <span className="rounded-full bg-[#EFE0B9] px-1.5 py-0 text-[10px] font-bold text-[#7A5A32]">
+              佔位
+            </span>
+          )}
         </div>
       </div>
 

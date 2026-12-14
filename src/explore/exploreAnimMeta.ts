@@ -21,6 +21,10 @@ export interface ExploreCharAnimConfig {
   walkFps: number
   originX: number
   originY: number
+  /** Neutral standing placeholder pastel accent color while sheetReady is false */
+  placeholderColor: string
+  /** Neutral standing placeholder soft cheek/badge tint */
+  placeholderAccent: string
   /** Flip to true once the verified 512x1024 PNG is placed in public/assets/characters/explore/ */
   sheetReady: boolean
 }
@@ -65,6 +69,8 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
     walkFps: 7.5,
     originX: 0.5,
     originY: 0.96,
+    placeholderColor: '#FFF8F6',
+    placeholderAccent: '#F8BBD0',
     sheetReady: false,
   },
   hachiware: {
@@ -76,6 +82,8 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
     walkFps: 8.2,
     originX: 0.5,
     originY: 0.96,
+    placeholderColor: '#F3FAFF',
+    placeholderAccent: '#90CAF9',
     sheetReady: false,
   },
   usagi: {
@@ -87,6 +95,8 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
     walkFps: 9.0,
     originX: 0.5,
     originY: 0.96,
+    placeholderColor: '#FFF9E2',
+    placeholderAccent: '#FFD54F',
     sheetReady: false,
   },
   shisa: {
@@ -98,6 +108,8 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
     walkFps: 8.0,
     originX: 0.5,
     originY: 0.96,
+    placeholderColor: '#FFF3E4',
+    placeholderAccent: '#FFB74D',
     sheetReady: false,
   },
   kurimanju: {
@@ -109,6 +121,8 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
     walkFps: 6.8,
     originX: 0.5,
     originY: 0.96,
+    placeholderColor: '#F8EFE6',
+    placeholderAccent: '#C59B76',
     sheetReady: false,
   },
   furuhonya: {
@@ -120,6 +134,8 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
     walkFps: 7.4,
     originX: 0.5,
     originY: 0.96,
+    placeholderColor: '#FDF2F7',
+    placeholderAccent: '#F48FB1',
     sheetReady: false,
   },
   momonga: {
@@ -131,6 +147,8 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
     walkFps: 8.6,
     originX: 0.5,
     originY: 0.96,
+    placeholderColor: '#F4F8FF',
+    placeholderAccent: '#B3D4FC',
     sheetReady: false,
   },
   rakko: {
@@ -142,8 +160,14 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
     walkFps: 7.6,
     originX: 0.5,
     originY: 0.96,
+    placeholderColor: '#F5F2FA',
+    placeholderAccent: '#B39DDB',
     sheetReady: false,
   },
+}
+
+export function isExploreSheetReady(id: CharacterId): boolean {
+  return EXPLORE_CHAR_ANIMS[id].sheetReady
 }
 
 export function getAnimKey(id: CharacterId, kind: MoveAnimKind, dir: CardinalDir): string {

@@ -1,6 +1,5 @@
 import Phaser from 'phaser'
 import type { CharacterId } from '../types'
-import { DAILY_CHAR_IMG } from '../utils/companionAssets'
 import {
   MAP_COLS,
   MAP_ROWS,
@@ -154,20 +153,13 @@ export class IsometricVillageScene extends Phaser.Scene {
 
   preload() {
     this.animController = new ExploreAnimationController(this)
-    // Priority-load any ready 4-direction explore sprite sheets (player avatar first, lazy on-demand!)
+    // Priority-load any ready 4-direction explore sprite sheets (player avatar first, lazy on-demand!).
+    // Strictly NEVER load daily/ contextual illustrations into the 2.5D exploration world.
     this.animController.preloadReadySheets(this.bridge.playerCharId)
-
-    // Load fallback daily character PNGs once (avoids duplicate downloads)
-    const allIds = Object.keys(DAILY_CHAR_IMG) as CharacterId[]
-    for (const id of allIds) {
-      const key = `char_${id}`
-      if (!this.textures.exists(key)) {
-        this.load.image(key, DAILY_CHAR_IMG[id])
-      }
-    }
   }
 
   create() {
+    this.animController.ensureAllPlaceholders()
     this.animController.registerAllLoaded()
     this.cameras.main.setBackgroundColor('#a6d89a')
     this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT)
@@ -282,14 +274,13 @@ export class IsometricVillageScene extends Phaser.Scene {
     this.bridge.getZoom = () => this.lastZoom
     this.bridge.setPlayerAvatar = (charId: CharacterId) => {
       this.bridge.playerCharId = charId
-      this.playerActor.updateCharacter(charId, `char_${charId}`)
+      this.playerActor.updateCharacter(charId)
       this.animController.ensureSheetLoaded(charId, () => {
         if (this.bridge.playerCharId === charId) {
-          this.playerActor.updateCharacter(charId, `char_${charId}`)
+          this.playerActor.updateCharacter(charId)
         }
       })
-      this.playerActor.setAction('happy')
-      this.time.delayedCall(650, () => this.playerActor.setAction('idle'))
+      this.playerActor.setAction('idle')
       this.rebuildNpcs()
     }
 
@@ -561,7 +552,6 @@ export class IsometricVillageScene extends Phaser.Scene {
       scene: this,
       x: pos.x,
       y: pos.y,
-      fallbackTextureKey: `char_${this.bridge.playerCharId}`,
       characterId: this.bridge.playerCharId,
       isPlayer: true,
       animController: this.animController,
@@ -580,7 +570,6 @@ export class IsometricVillageScene extends Phaser.Scene {
         scene: this,
         x: pos.x,
         y: pos.y,
-        fallbackTextureKey: `char_${def.id}`,
         characterId: def.id,
         isPlayer: false,
         animController: this.animController,
@@ -789,6 +778,17 @@ export class IsometricVillageScene extends Phaser.Scene {
       }
       if (npc.reactTimer > 0) {
         npc.reactTimer -= dt
+      }
+
+      // Pause autonomous NPC strolling until this character's official 4-direction
+      // Walking Sprite Sheet is ready (`sheetReady: true`). NPCs remain standing calmly
+      // at their home spot and are still clickable/greetable by the player.
+      if (!npc.actor.isUsingSpriteSheet()) {
+        npc.isMoving = false
+        npc.mood = null
+        npc.actor.setAction('idle')
+        npc.actor.tick(dt)
+        continue
       }
 
       const distToPlayer = Math.hypot(this.playerTx - npc.tx, this.playerTy - npc.ty)
