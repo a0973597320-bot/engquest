@@ -72,14 +72,16 @@ for (const id of ids) {
   const cfg = EXPLORE_CHAR_ANIMS[id]
   assert.match(cfg.placeholderColor, /^#[0-9A-Fa-f]{6}$/)
   assert.match(cfg.placeholderAccent, /^#[0-9A-Fa-f]{6}$/)
-  // Verify sheetReady strictly matches whether the PNG actually exists on disk
+  assert.equal(cfg.sheetUrl, `/assets/characters/explore/${id}_spritesheet.png`)
+  // Verify sheetReady strictly matches whether the official 512x1024 PNG exists on disk
   const diskPath = path.resolve(process.cwd(), 'public', cfg.sheetUrl.replace(/^\//, ''))
-  assert.equal(
-    cfg.sheetReady,
-    fs.existsSync(diskPath),
-    `${id}: sheetReady must strictly match real PNG presence on disk`,
-  )
-  assert.equal(json.characters[id].ready, cfg.sheetReady)
+  assert.equal(fs.existsSync(diskPath), true, `${id}: official PNG must exist at ${diskPath}`)
+  assert.equal(cfg.sheetReady, true, `${id}: sheetReady must be true`)
+  assert.equal(json.characters[id].ready, true, `${id}: JSON ready must be true`)
+  // Verify PNG IHDR width/height = 512x1024
+  const buf = fs.readFileSync(diskPath)
+  assert.equal(buf.readUInt32BE(16), 512, `${id}: PNG width must be 512`)
+  assert.equal(buf.readUInt32BE(20), 1024, `${id}: PNG height must be 1024`)
 }
 
 console.log('ALL EXPLORE ANIMATION, ANTI-DAILY FALLBACK & NEUTRAL PLACEHOLDER TESTS PASSED!')

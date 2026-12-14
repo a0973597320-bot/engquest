@@ -23,67 +23,67 @@
   "characters": {
     "chiikawa": {
       "name": "吉伊卡哇",
-      "sheetUrl": "/assets/characters/explore/chiikawa_explore_sheet.png",
+      "sheetUrl": "/assets/characters/explore/chiikawa_spritesheet.png",
       "idleFps": 2.4,
       "walkFps": 7.5,
-      "origin": { "x": 0.5, "y": 0.96 },
-      "ready": false
+      "origin": { "x": 0.5, "y": 0.92 },
+      "ready": true
     },
     "hachiware": {
       "name": "小八貓",
-      "sheetUrl": "/assets/characters/explore/hachiware_explore_sheet.png",
+      "sheetUrl": "/assets/characters/explore/hachiware_spritesheet.png",
       "idleFps": 2.6,
       "walkFps": 8.2,
-      "origin": { "x": 0.5, "y": 0.96 },
-      "ready": false
+      "origin": { "x": 0.5, "y": 0.92 },
+      "ready": true
     },
     "usagi": {
       "name": "烏薩奇",
-      "sheetUrl": "/assets/characters/explore/usagi_explore_sheet.png",
+      "sheetUrl": "/assets/characters/explore/usagi_spritesheet.png",
       "idleFps": 3.0,
       "walkFps": 9.0,
-      "origin": { "x": 0.5, "y": 0.96 },
-      "ready": false
+      "origin": { "x": 0.5, "y": 0.92 },
+      "ready": true
     },
     "shisa": {
       "name": "獅薩",
-      "sheetUrl": "/assets/characters/explore/shisa_explore_sheet.png",
+      "sheetUrl": "/assets/characters/explore/shisa_spritesheet.png",
       "idleFps": 2.5,
       "walkFps": 8.0,
-      "origin": { "x": 0.5, "y": 0.96 },
-      "ready": false
+      "origin": { "x": 0.5, "y": 0.92 },
+      "ready": true
     },
     "kurimanju": {
       "name": "栗子饅頭",
-      "sheetUrl": "/assets/characters/explore/kurimanju_explore_sheet.png",
+      "sheetUrl": "/assets/characters/explore/kurimanju_spritesheet.png",
       "idleFps": 2.0,
       "walkFps": 6.8,
-      "origin": { "x": 0.5, "y": 0.96 },
-      "ready": false
+      "origin": { "x": 0.5, "y": 0.92 },
+      "ready": true
     },
     "furuhonya": {
       "name": "古本屋",
-      "sheetUrl": "/assets/characters/explore/furuhonya_explore_sheet.png",
+      "sheetUrl": "/assets/characters/explore/furuhonya_spritesheet.png",
       "idleFps": 2.2,
       "walkFps": 7.4,
-      "origin": { "x": 0.5, "y": 0.96 },
-      "ready": false
+      "origin": { "x": 0.5, "y": 0.92 },
+      "ready": true
     },
     "momonga": {
       "name": "小桃",
-      "sheetUrl": "/assets/characters/explore/momonga_explore_sheet.png",
+      "sheetUrl": "/assets/characters/explore/momonga_spritesheet.png",
       "idleFps": 2.8,
       "walkFps": 8.6,
-      "origin": { "x": 0.5, "y": 0.96 },
-      "ready": false
+      "origin": { "x": 0.5, "y": 0.92 },
+      "ready": true
     },
     "rakko": {
       "name": "海獺師父",
-      "sheetUrl": "/assets/characters/explore/rakko_explore_sheet.png",
+      "sheetUrl": "/assets/characters/explore/rakko_spritesheet.png",
       "idleFps": 2.2,
       "walkFps": 7.6,
-      "origin": { "x": 0.5, "y": 0.96 },
-      "ready": false
+      "origin": { "x": 0.5, "y": 0.92 },
+      "ready": true
     }
   }
 }
