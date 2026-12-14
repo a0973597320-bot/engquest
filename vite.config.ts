@@ -39,11 +39,12 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg}'],
-        // Exclude lazy-loaded 2.5D exploration engine & future exploration assets from initial precache
+        // Exclude lazy-loaded 2.5D exploration engine & exploration sprite sheets from initial precache
         globIgnores: [
           '**/vendor-phaser*.js',
           '**/explore-village*.js',
           '**/assets/explore/**',
+          '**/assets/characters/explore/**',
         ],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         cleanupOutdatedCaches: true,
@@ -54,7 +55,8 @@ export default defineConfig({
             // On-demand cache for 2.5D village engine chunks & exploration assets only (never caches auth/API/transactions)
             urlPattern: ({ url }) =>
               /\/assets\/(vendor-phaser|explore-village)-.*\.js$/.test(url.pathname) ||
-              url.pathname.startsWith('/assets/explore/'),
+              url.pathname.startsWith('/assets/explore/') ||
+              url.pathname.startsWith('/assets/characters/explore/'),
             handler: 'CacheFirst',
             options: {
               cacheName: 'engquest-explore-runtime-v1',

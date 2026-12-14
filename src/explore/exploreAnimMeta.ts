@@ -1,0 +1,180 @@
+import type { CharacterId } from '../types'
+
+export type CardinalDir = 'down' | 'up' | 'left' | 'right'
+export type MoveAnimKind = 'idle' | 'walk'
+
+export interface ExploreSheetGridSpec {
+  frameWidth: number
+  frameHeight: number
+  columns: number
+  rows: number
+  sheetWidth: number
+  sheetHeight: number
+}
+
+export interface ExploreCharAnimConfig {
+  id: CharacterId
+  name: string
+  sheetUrl: string
+  textureKey: string
+  idleFps: number
+  walkFps: number
+  originX: number
+  originY: number
+  /** Flip to true once the verified 512x1024 PNG is placed in public/assets/characters/explore/ */
+  sheetReady: boolean
+}
+
+export const EXPLORE_SHEET_GRID: ExploreSheetGridSpec = {
+  frameWidth: 128,
+  frameHeight: 128,
+  columns: 4,
+  rows: 8,
+  sheetWidth: 512,
+  sheetHeight: 1024,
+}
+
+export interface RowAnimSpec {
+  kind: MoveAnimKind
+  dir: CardinalDir
+  row: number
+  startFrame: number
+  frameCount: number
+  repeat: number
+}
+
+/** Fixed 4-column × 8-row sprite sheet layout shared by all 8 companions */
+export const EXPLORE_ROW_SPECS: RowAnimSpec[] = [
+  { kind: 'idle', dir: 'down', row: 0, startFrame: 0, frameCount: 2, repeat: -1 },
+  { kind: 'idle', dir: 'up', row: 1, startFrame: 4, frameCount: 2, repeat: -1 },
+  { kind: 'idle', dir: 'left', row: 2, startFrame: 8, frameCount: 2, repeat: -1 },
+  { kind: 'idle', dir: 'right', row: 3, startFrame: 12, frameCount: 2, repeat: -1 },
+  { kind: 'walk', dir: 'down', row: 4, startFrame: 16, frameCount: 4, repeat: -1 },
+  { kind: 'walk', dir: 'up', row: 5, startFrame: 20, frameCount: 4, repeat: -1 },
+  { kind: 'walk', dir: 'left', row: 6, startFrame: 24, frameCount: 4, repeat: -1 },
+  { kind: 'walk', dir: 'right', row: 7, startFrame: 28, frameCount: 4, repeat: -1 },
+]
+
+export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
+  chiikawa: {
+    id: 'chiikawa',
+    name: '吉伊卡哇',
+    sheetUrl: '/assets/characters/explore/chiikawa_explore_sheet.png',
+    textureKey: 'explore_sheet_chiikawa',
+    idleFps: 2.4,
+    walkFps: 7.5,
+    originX: 0.5,
+    originY: 0.96,
+    sheetReady: false,
+  },
+  hachiware: {
+    id: 'hachiware',
+    name: '小八貓',
+    sheetUrl: '/assets/characters/explore/hachiware_explore_sheet.png',
+    textureKey: 'explore_sheet_hachiware',
+    idleFps: 2.6,
+    walkFps: 8.2,
+    originX: 0.5,
+    originY: 0.96,
+    sheetReady: false,
+  },
+  usagi: {
+    id: 'usagi',
+    name: '烏薩奇',
+    sheetUrl: '/assets/characters/explore/usagi_explore_sheet.png',
+    textureKey: 'explore_sheet_usagi',
+    idleFps: 3.0,
+    walkFps: 9.0,
+    originX: 0.5,
+    originY: 0.96,
+    sheetReady: false,
+  },
+  shisa: {
+    id: 'shisa',
+    name: '獅薩',
+    sheetUrl: '/assets/characters/explore/shisa_explore_sheet.png',
+    textureKey: 'explore_sheet_shisa',
+    idleFps: 2.5,
+    walkFps: 8.0,
+    originX: 0.5,
+    originY: 0.96,
+    sheetReady: false,
+  },
+  kurimanju: {
+    id: 'kurimanju',
+    name: '栗子饅頭',
+    sheetUrl: '/assets/characters/explore/kurimanju_explore_sheet.png',
+    textureKey: 'explore_sheet_kurimanju',
+    idleFps: 2.0,
+    walkFps: 6.8,
+    originX: 0.5,
+    originY: 0.96,
+    sheetReady: false,
+  },
+  furuhonya: {
+    id: 'furuhonya',
+    name: '古本屋',
+    sheetUrl: '/assets/characters/explore/furuhonya_explore_sheet.png',
+    textureKey: 'explore_sheet_furuhonya',
+    idleFps: 2.2,
+    walkFps: 7.4,
+    originX: 0.5,
+    originY: 0.96,
+    sheetReady: false,
+  },
+  momonga: {
+    id: 'momonga',
+    name: '小桃',
+    sheetUrl: '/assets/characters/explore/momonga_explore_sheet.png',
+    textureKey: 'explore_sheet_momonga',
+    idleFps: 2.8,
+    walkFps: 8.6,
+    originX: 0.5,
+    originY: 0.96,
+    sheetReady: false,
+  },
+  rakko: {
+    id: 'rakko',
+    name: '海獺師父',
+    sheetUrl: '/assets/characters/explore/rakko_explore_sheet.png',
+    textureKey: 'explore_sheet_rakko',
+    idleFps: 2.2,
+    walkFps: 7.6,
+    originX: 0.5,
+    originY: 0.96,
+    sheetReady: false,
+  },
+}
+
+export function getAnimKey(id: CharacterId, kind: MoveAnimKind, dir: CardinalDir): string {
+  return `${id}_${kind}_${dir}`
+}
+
+/**
+ * Resolves isometric tile-space velocity (vtx, vty) to cardinal screen-space direction
+ * with hysteresis bias so diagonal or low-speed movement never flickers.
+ */
+export function resolveCardinalDir(
+  vtx: number,
+  vty: number,
+  currentDir: CardinalDir,
+  speedThreshold = 0.12,
+): { moving: boolean; dir: CardinalDir } {
+  const speed = Math.hypot(vtx, vty)
+  if (speed < speedThreshold) {
+    return { moving: false, dir: currentDir }
+  }
+  // Convert tile velocity to actual isometric screen direction:
+  // screenVx ~ (vtx - vty), screenVy ~ (vtx + vty) * 0.5
+  const sx = vtx - vty
+  const sy = (vtx + vty) * 0.5
+  const ax = Math.abs(sx)
+  const ay = Math.abs(sy)
+
+  // Slight hysteresis (1.15x) favors keeping current axis when moving nearly 45° diagonally
+  const horizBias = currentDir === 'left' || currentDir === 'right' ? 1.15 : 0.87
+  if (ax * horizBias >= ay) {
+    return { moving: true, dir: sx < 0 ? 'left' : 'right' }
+  }
+  return { moving: true, dir: sy < 0 ? 'up' : 'down' }
+}

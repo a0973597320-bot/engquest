@@ -28,6 +28,7 @@ import {
 } from './villageMapData'
 import { VILLAGE_NPCS, type NpcMoodIcon, type VillageNpcDef } from './npcData'
 import { IllustrationActor } from './IllustrationActor'
+import { ExploreAnimationController } from './ExploreAnimationController'
 
 export type CameraMode = 'follow' | 'free'
 
@@ -102,6 +103,7 @@ const TERRAIN_STROKE: Record<TerrainType, number> = {
 
 export class IsometricVillageScene extends Phaser.Scene {
   private bridge: ExploreBridge
+  private animController!: ExploreAnimationController
   private playerTx = DEFAULT_SPAWN_TILE.tx
   private playerTy = DEFAULT_SPAWN_TILE.ty
   private playerActor!: IllustrationActor
@@ -151,7 +153,11 @@ export class IsometricVillageScene extends Phaser.Scene {
   }
 
   preload() {
-    // Load all 8 official daily character transparent PNGs once (avoids duplicate downloads on avatar swap!)
+    this.animController = new ExploreAnimationController(this)
+    // Priority-load any ready 4-direction explore sprite sheets (player avatar first, lazy on-demand!)
+    this.animController.preloadReadySheets(this.bridge.playerCharId)
+
+    // Load fallback daily character PNGs once (avoids duplicate downloads)
     const allIds = Object.keys(DAILY_CHAR_IMG) as CharacterId[]
     for (const id of allIds) {
       const key = `char_${id}`
@@ -162,6 +168,7 @@ export class IsometricVillageScene extends Phaser.Scene {
   }
 
   create() {
+    this.animController.registerAllLoaded()
     this.cameras.main.setBackgroundColor('#a6d89a')
     this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT)
 
@@ -275,7 +282,12 @@ export class IsometricVillageScene extends Phaser.Scene {
     this.bridge.getZoom = () => this.lastZoom
     this.bridge.setPlayerAvatar = (charId: CharacterId) => {
       this.bridge.playerCharId = charId
-      this.playerActor.updateTexture(`char_${charId}`, charId, true)
+      this.playerActor.updateCharacter(charId, `char_${charId}`)
+      this.animController.ensureSheetLoaded(charId, () => {
+        if (this.bridge.playerCharId === charId) {
+          this.playerActor.updateCharacter(charId, `char_${charId}`)
+        }
+      })
       this.playerActor.setAction('happy')
       this.time.delayedCall(650, () => this.playerActor.setAction('idle'))
       this.rebuildNpcs()
@@ -549,9 +561,10 @@ export class IsometricVillageScene extends Phaser.Scene {
       scene: this,
       x: pos.x,
       y: pos.y,
-      textureKey: `char_${this.bridge.playerCharId}`,
+      fallbackTextureKey: `char_${this.bridge.playerCharId}`,
       characterId: this.bridge.playerCharId,
       isPlayer: true,
+      animController: this.animController,
     })
     this.playerActor.container.setDepth(depthFromFoot(this.playerTx, this.playerTy, 10))
   }
@@ -567,9 +580,10 @@ export class IsometricVillageScene extends Phaser.Scene {
         scene: this,
         x: pos.x,
         y: pos.y,
-        textureKey: `char_${def.id}`,
+        fallbackTextureKey: `char_${def.id}`,
         characterId: def.id,
         isPlayer: false,
+        animController: this.animController,
       })
       actor.container.setDepth(depthFromFoot(startWp.tx, startWp.ty, 5))
 
@@ -752,18 +766,13 @@ export class IsometricVillageScene extends Phaser.Scene {
         this.tapMarker.clear()
       }
 
-      const screenDx = vtx - vty
-      if (Math.abs(screenDx) > 0.15) {
-        this.playerActor.setFacingLeft(screenDx < 0)
-      }
-
-      this.playerActor.setAction('walk')
+      this.playerActor.applyTileVelocity(moved ? vtx : 0, moved ? vty : 0)
       const pos = tileToIso(this.playerTx, this.playerTy)
       this.playerActor.container.setPosition(pos.x, pos.y)
       this.playerActor.container.setDepth(depthFromFoot(this.playerTx, this.playerTy, 10))
       this.bridge.onPlayerTileChange?.(this.playerTx, this.playerTy)
     } else {
-      this.playerActor.setAction('idle')
+      this.playerActor.applyTileVelocity(0, 0)
     }
 
     this.playerActor.tick(dt)
@@ -872,9 +881,7 @@ export class IsometricVillageScene extends Phaser.Scene {
       }
 
       if (moved) {
-        const screenDx = dx - dy
-        if (Math.abs(screenDx) > 0.05) npc.actor.setFacingLeft(screenDx < 0)
-        npc.actor.setAction('walk')
+        npc.actor.applyTileVelocity(dx, dy)
         const pos = tileToIso(npc.tx, npc.ty)
         npc.actor.container.setPosition(pos.x, pos.y)
         npc.actor.container.setDepth(depthFromFoot(npc.tx, npc.ty, 5))
@@ -882,7 +889,7 @@ export class IsometricVillageScene extends Phaser.Scene {
         npc.isMoving = false
         npc.wpIndex = (npc.wpIndex + 1) % npc.def.waypoints.length
         npc.waitTimer = 1.2
-        npc.actor.setAction('idle')
+        npc.actor.applyTileVelocity(0, 0)
       }
       npc.actor.tick(dt)
     }
