@@ -31,6 +31,7 @@ import {
   type WeedingTuft,
 } from '../utils/weedingStore'
 import { setTutorialStatus, shouldAutoStartTutorial } from '../utils/tutorialStore'
+import { settleServerWorkSession, startServerWorkSession } from '../lib/economyClient'
 
 interface Props {
   onBack: () => void
@@ -487,7 +488,24 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
           settlingJobIdRef.current = nextJob.id
           const res = settleFormalJob(profileId, nextJob, bonusPct)
           if (res.newlySettled) {
-            g.addCoins(res.grandTotal)
+            if (g.serverEconomyActive) {
+              void settleServerWorkSession(profileId, {
+                workType: 'weeding',
+                roundId: nextJob.id,
+                txId: `weeding_settle_${nextJob.id}`,
+                expectedWage: res.grandTotal,
+                baseWage: res.baseTotal,
+                bonusPct,
+              }).then((sr) => {
+                if (sr.handledByServer && sr.ok && typeof sr.balance === 'number') {
+                  g.applyAuthoritativeBalance(sr.balance)
+                } else if (!sr.handledByServer) {
+                  g.addCoins(res.grandTotal)
+                }
+              })
+            } else {
+              g.addCoins(res.grandTotal)
+            }
             setStore(res.nextStore)
             sfx.victory()
             setSkipAnim(false)
@@ -632,6 +650,9 @@ export default function WeedingScreen({ onBack, onGoMap, onGoRoom }: Props) {
     setTutDoneModal(false)
     setFormalJob(res.job)
     setMode('formal')
+    if (g.serverEconomyActive) {
+      void startServerWorkSession('weeding', res.job.id, { startDate: res.job.startDate })
+    }
     setSettlement(null)
     setLastSettlement(null)
     setLeisureDone(false)

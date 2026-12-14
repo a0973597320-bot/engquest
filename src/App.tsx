@@ -232,6 +232,42 @@ function Shell() {
 
   return (
     <div className="relative flex h-full flex-col bg-rpg">
+      {/* Compact non-blocking Offline / Pending Economy Settlement / Notice Toast */}
+      {(g.economyNotice || (!g.isOnline && g.serverEconomyActive) || g.pendingTxCount > 0) && (
+        <div className="safe-t pointer-events-none fixed inset-x-0 top-0 z-[120] mx-auto max-w-md px-3 pt-1">
+          <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-2xl border-2 border-[#6B4E3D] bg-[#FFF8DC] px-3 py-1.5 text-[11px] font-black text-[#5C3A21] shadow-lg">
+            <span className="min-w-0 flex-1 leading-snug">
+              {g.economyNotice
+                ? g.economyNotice
+                : !g.isOnline
+                  ? '📡 目前離線：休閒玩法與英文學習可照常使用，正式報酬將於連線後確認'
+                  : `⏳ 有 ${g.pendingTxCount} 筆待確認報酬（+${g.pendingCoins}）尚未入帳`}
+            </span>
+            <div className="flex shrink-0 items-center gap-1">
+              {g.pendingTxCount > 0 && g.isOnline && (
+                <button
+                  type="button"
+                  onClick={() => void g.retryEconomySync()}
+                  className="rounded-lg border border-[#6B4E3D] bg-[#FFE082] px-2 py-0.5 text-[10px] font-black text-[#4A3728]"
+                >
+                  重試同步
+                </button>
+              )}
+              {g.economyNotice && (
+                <button
+                  type="button"
+                  onClick={g.clearEconomyNotice}
+                  aria-label="關閉提示"
+                  className="rounded-lg px-1.5 py-0.5 text-xs text-[#8C7A6B]"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Compact top-right Settings gear on non-village tabs (VillageScreen renders its own in sky HUD) */}
       {tab !== 'village' && (
         <button

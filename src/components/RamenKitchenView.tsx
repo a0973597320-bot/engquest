@@ -25,6 +25,7 @@ import {
   type RamenWorkRound,
 } from '../utils/ramenStore'
 import { setTutorialStatus } from '../utils/tutorialStore'
+import { settleServerWorkSession } from '../lib/economyClient'
 
 type DragToolId = 'raw_noodles' | 'strainer' | 'ladle' | 'chashu' | 'sprouts' | 'garlic' | 'greens' | 'serve_bowl'
 type DropZoneId = 'pot' | 'bowl' | 'serve' | null
@@ -382,7 +383,23 @@ export default function RamenKitchenView({
           const { result, store: nextStore } = settleRamenRound(profileId, doneRound)
           setStore(nextStore)
           if (result.newlySettled && result.totalWage > 0) {
-            g.addCoins(result.totalWage)
+            if (g.serverEconomyActive) {
+              void settleServerWorkSession(profileId, {
+                workType: 'ramen',
+                roundId: doneRound.id,
+                txId: `ramen_settle_${doneRound.id}`,
+                expectedWage: result.totalWage,
+                completedBowls: result.completedBowls,
+              }).then((sr) => {
+                if (sr.handledByServer && sr.ok && typeof sr.balance === 'number') {
+                  g.applyAuthoritativeBalance(sr.balance)
+                } else if (!sr.handledByServer) {
+                  g.addCoins(result.totalWage)
+                }
+              })
+            } else {
+              g.addCoins(result.totalWage)
+            }
           }
           sfx.victory()
           window.setTimeout(() => {

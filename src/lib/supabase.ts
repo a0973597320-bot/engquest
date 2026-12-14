@@ -275,35 +275,38 @@ export async function upsertPlayerSave(
   const bundle = buildCloudBundle(profileId, save)
 
   try {
+    const { data: authData } = await supabase.auth.getSession()
+    const ownerUserId = authData.session?.user?.id ?? null
+
+    const saveRow: Record<string, unknown> = {
+      sync_code: code,
+      nickname,
+      save_data: bundle,
+      updated_at: nowIso,
+    }
+    if (ownerUserId) saveRow.owner_user_id = ownerUserId
+
     const { error: saveErr } = await supabase
       .from('player_saves')
-      .upsert(
-        {
-          sync_code: code,
-          nickname,
-          save_data: bundle,
-          updated_at: nowIso,
-        },
-        { onConflict: 'sync_code' },
-      )
+      .upsert(saveRow, { onConflict: 'sync_code' })
     if (saveErr) return { ok: false, error: saveErr.message }
 
-    // Upsert leaderboard entry in parallel / right after
+    const lbRow: Record<string, unknown> = {
+      sync_code: code,
+      nickname,
+      avatar_character: avatarCharacter,
+      title: rank.title,
+      total_stars: stars,
+      words_mastered: wordsMastered,
+      coins: save.coins,
+      updated_at: nowIso,
+    }
+    if (ownerUserId) lbRow.owner_user_id = ownerUserId
+
+    // Upsert leaderboard entry right after
     await supabase
       .from('leaderboard_entries')
-      .upsert(
-        {
-          sync_code: code,
-          nickname,
-          avatar_character: avatarCharacter,
-          title: rank.title,
-          total_stars: stars,
-          words_mastered: wordsMastered,
-          coins: save.coins,
-          updated_at: nowIso,
-        },
-        { onConflict: 'sync_code' },
-      )
+      .upsert(lbRow, { onConflict: 'sync_code' })
 
     writeLastSyncedAt(profileId, nowIso)
     return { ok: true, syncedAt: nowIso }

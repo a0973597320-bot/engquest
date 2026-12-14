@@ -29,6 +29,7 @@ import {
   type ToppingLevel,
 } from '../utils/ramenStore'
 import { setTutorialStatus, shouldAutoStartTutorial } from '../utils/tutorialStore'
+import { spendServerEconomy, startServerWorkSession } from '../lib/economyClient'
 
 interface Props {
   onBack: () => void
@@ -209,6 +210,9 @@ export default function RamenScreen({ onBack }: Props) {
         setWorkMode('formal')
         setKitchenRound(res.round)
         setView('kitchen')
+        if (g.serverEconomyActive) {
+          void startServerWorkSession('ramen', res.round.id, { startDate: res.round.startDate })
+        }
         return
       }
       setWorkMode('practice')
@@ -286,6 +290,19 @@ export default function RamenScreen({ onBack }: Props) {
     setPendingTxId(null)
     setDiningStep('serving')
     sfx.coin()
+    if (g.serverEconomyActive) {
+      const extraToppings = (garlic === 'extra' ? 1 : 0) + (veggies === 'extra' ? 1 : 0) + (chashu === 'extra' ? 1 : 0)
+      void spendServerEconomy({
+        txId: receipt.txId,
+        txType: 'ramen_dining',
+        itemId: sizeId,
+        meta: { diners_count: receipt.diners.length, extra_toppings: extraToppings },
+      }).then((sr) => {
+        if (sr.handledByServer && sr.ok && typeof sr.balance === 'number') {
+          g.applyAuthoritativeBalance(sr.balance)
+        }
+      })
+    }
     payingRef.current = false
   }
 

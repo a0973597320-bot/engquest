@@ -16,6 +16,17 @@ import {
   supabaseEnabled,
   upsertPlayerSave,
 } from '../lib/supabase'
+import {
+  creditServerReward,
+  flushPendingEconomyQueue,
+  getPendingCoinsTotal,
+  initServerWallet,
+  isNavigatorOnline,
+  makeTxId,
+  readPendingEconomyQueue,
+  spendServerEconomy,
+  type EconomyRewardType,
+} from '../lib/economyClient'
 import { sfx } from '../utils/sfx'
 import { bgm } from '../utils/bgm'
 import { setSpeechEnabled, setSpeechRate } from '../utils/speech'
@@ -42,6 +53,14 @@ interface Ctx {
   syncCode: string
   lastSyncedAt: string | null
   syncState: 'local' | 'syncing' | 'synced' | 'error'
+  serverEconomyActive: boolean
+  isOnline: boolean
+  pendingTxCount: number
+  pendingCoins: number
+  economyNotice: string | null
+  clearEconomyNotice: () => void
+  retryEconomySync: () => Promise<void>
+  applyAuthoritativeBalance: (balance: number) => void
   uploadCloudSave: () => Promise<{ ok: boolean; error?: string }>
   loadCloudSaveByCode: (code: string) => Promise<{ ok: boolean; nickname?: string; error?: string }>
   update: (fn: (s: Save) => Save) => void
@@ -85,8 +104,66 @@ export function GameProvider({ profileId, cloudUserId, onLogout, children }: { p
   const syncCodeRef = useRef(syncCode)
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => readLastSyncedAt(profileId))
   const [syncState, setSyncState] = useState<Ctx['syncState']>(cloudUserId ? 'syncing' : supabaseEnabled ? 'synced' : 'local')
+  const [serverEconomyActive, setServerEconomyActive] = useState(false)
+  const serverEconomyRef = useRef(false)
+  const [isOnline, setIsOnline] = useState<boolean>(() => isNavigatorOnline())
+  const [pendingTxCount, setPendingTxCount] = useState<number>(() => readPendingEconomyQueue(profileId).length)
+  const [pendingCoins, setPendingCoins] = useState<number>(() => getPendingCoinsTotal(profileId))
+  const [economyNotice, setEconomyNotice] = useState<string | null>(null)
   const ready = useRef(!cloudUserId)
   const pushTimer = useRef<number | undefined>(undefined)
+
+  const refreshPendingSummary = useCallback(() => {
+    setPendingTxCount(readPendingEconomyQueue(profileId).length)
+    setPendingCoins(getPendingCoinsTotal(profileId))
+  }, [profileId])
+
+  const applyAuthoritativeBalance = useCallback(
+    (balance: number) => {
+      const safe = Math.max(0, Math.round(balance))
+      if (saveRef.current.coins === safe) return
+      const next = { ...saveRef.current, coins: safe, updatedAt: Date.now() }
+      saveRef.current = next
+      writeSave(profileId, next)
+      setSave(next)
+    },
+    [profileId],
+  )
+
+  const retryEconomySync = useCallback(async () => {
+    const snap = await initServerWallet(saveRef.current.coins, syncCodeRef.current)
+    if (snap?.active) {
+      serverEconomyRef.current = true
+      setServerEconomyActive(true)
+      applyAuthoritativeBalance(snap.balance)
+      const flushed = await flushPendingEconomyQueue(profileId)
+      if (typeof flushed.latestBalance === 'number') {
+        applyAuthoritativeBalance(flushed.latestBalance)
+      }
+      refreshPendingSummary()
+      if (flushed.flushedCount > 0) {
+        setEconomyNotice(`✅ 已自動補登 ${flushed.flushedCount} 筆離線待確認報酬！`)
+      }
+    }
+  }, [applyAuthoritativeBalance, profileId, refreshPendingSummary])
+
+  // Initialize server-authoritative wallet & listen to online/offline transitions
+  useEffect(() => {
+    void retryEconomySync()
+    const onOnline = () => {
+      setIsOnline(true)
+      void retryEconomySync()
+    }
+    const onOffline = () => {
+      setIsOnline(false)
+    }
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [retryEconomySync])
 
   const schedulePush = useCallback(() => {
     if (!supabaseEnabled && !cloudUserId) return
@@ -165,8 +242,41 @@ export function GameProvider({ profileId, cloudUserId, onLogout, children }: { p
 
   const content = useMemo(() => buildContent(save.custom.vocab, save.custom.chapters), [save.custom])
 
-  const addCoins = useCallback((n: number) => update((s) => ({ ...s, coins: Math.max(0, s.coins + n) })), [update])
+  const addCoins = useCallback(
+    (n: number, rewardType: EconomyRewardType = 'battle_reward') => {
+      if (n <= 0) return
+      if (serverEconomyRef.current) {
+        const txId = makeTxId(rewardType)
+        if (!isNavigatorOnline()) {
+          // Offline under server economy: queue as pending unverified reward (do NOT inflate spendable balance)
+          void creditServerReward(profileId, { txId, txType: rewardType, amount: n }).then((res) => {
+            refreshPendingSummary()
+            if (res.message) setEconomyNotice(res.message)
+          })
+          return
+        }
+        update((s) => ({ ...s, coins: Math.max(0, s.coins + n) }))
+        void creditServerReward(profileId, { txId, txType: rewardType, amount: n }).then((res) => {
+          refreshPendingSummary()
+          if (res.ok && typeof res.balance === 'number') {
+            applyAuthoritativeBalance(res.balance)
+          } else if (res.queued) {
+            // Roll back optimistic balance and show friendly pending notice
+            update((s) => ({ ...s, coins: Math.max(0, s.coins - n) }))
+            if (res.message) setEconomyNotice(res.message)
+          }
+        })
+        return
+      }
+      update((s) => ({ ...s, coins: Math.max(0, s.coins + n) }))
+    },
+    [applyAuthoritativeBalance, profileId, refreshPendingSummary, update],
+  )
   const spendCoins = (n: number) => {
+    if (serverEconomyRef.current && !isNavigatorOnline()) {
+      setEconomyNotice('目前為離線狀態，請連線後再進行報酬消費！')
+      return false
+    }
     if (saveRef.current.coins < n) return false
     update((s) => ({ ...s, coins: s.coins - n }))
     return true
@@ -177,11 +287,31 @@ export function GameProvider({ profileId, cloudUserId, onLogout, children }: { p
     return true
   }
   const buyItem = (k: ItemKey) => {
+    if (serverEconomyRef.current && !isNavigatorOnline()) {
+      setEconomyNotice('目前為離線狀態，請連線後再購買道具！')
+      return false
+    }
     const p = ITEM_INFO[k].price
     if (saveRef.current.coins < p) return false
     update((s) => ({ ...s, coins: s.coins - p, items: { ...s.items, [k]: s.items[k] + 1 } }))
     sfx.buy()
     sfx.playVoice('armor_shop')
+    if (serverEconomyRef.current) {
+      const txId = makeTxId(`item_${k}`)
+      void spendServerEconomy({ txId, txType: 'shop_item', itemId: k, quantity: 1 }).then((res) => {
+        if (res.handledByServer && res.ok && typeof res.balance === 'number') {
+          applyAuthoritativeBalance(res.balance)
+        } else if (res.handledByServer && !res.ok) {
+          // Roll back optimistic purchase if server rejected
+          update((s) => ({
+            ...s,
+            coins: typeof res.balance === 'number' ? res.balance : s.coins + p,
+            items: { ...s.items, [k]: Math.max(0, s.items[k] - 1) },
+          }))
+          if (res.error) setEconomyNotice(res.error)
+        }
+      })
+    }
     return true
   }
   const buyWeapon = (w: WeaponId) => {
@@ -191,11 +321,30 @@ export function GameProvider({ profileId, cloudUserId, onLogout, children }: { p
       sfx.click()
       return true
     }
+    if (serverEconomyRef.current && !isNavigatorOnline()) {
+      setEconomyNotice('目前為離線狀態，請連線後再購買裝備！')
+      return false
+    }
     const p = WEAPON_INFO[w].price
     if (saveRef.current.coins < p) return false
     update((s) => ({ ...s, coins: s.coins - p, weapons: [...(s.weapons ?? ['wood']), w], equippedWeapon: w }))
     sfx.buy()
     sfx.playVoice('armor_shop')
+    if (serverEconomyRef.current) {
+      const txId = makeTxId(`weapon_${w}`)
+      void spendServerEconomy({ txId, txType: 'shop_weapon', itemId: w }).then((res) => {
+        if (res.handledByServer && res.ok && typeof res.balance === 'number') {
+          applyAuthoritativeBalance(res.balance)
+        } else if (res.handledByServer && !res.ok) {
+          update((s) => ({
+            ...s,
+            coins: typeof res.balance === 'number' ? res.balance : s.coins + p,
+            weapons: (s.weapons ?? ['wood']).filter((x) => x !== w),
+          }))
+          if (res.error) setEconomyNotice(res.error)
+        }
+      })
+    }
     return true
   }
   const equipWeapon = (w: WeaponId) => {
@@ -230,6 +379,10 @@ export function GameProvider({ profileId, cloudUserId, onLogout, children }: { p
       selectCharacter(id)
       return true
     }
+    if (serverEconomyRef.current && !isNavigatorOnline()) {
+      setEconomyNotice('目前為離線狀態，請連線後再招募夥伴！')
+      return false
+    }
     const ch = getCharacter(id)
     if (saveRef.current.coins < ch.price) return false
     update((s) => ({
@@ -242,6 +395,21 @@ export function GameProvider({ profileId, cloudUserId, onLogout, children }: { p
     }))
     sfx.victory()
     sfx.playVoice('armor_shop')
+    if (serverEconomyRef.current) {
+      const txId = makeTxId(`char_${id}`)
+      void spendServerEconomy({ txId, txType: 'recruit_char', itemId: id }).then((res) => {
+        if (res.handledByServer && res.ok && typeof res.balance === 'number') {
+          applyAuthoritativeBalance(res.balance)
+        } else if (res.handledByServer && !res.ok) {
+          update((s) => ({
+            ...s,
+            coins: typeof res.balance === 'number' ? res.balance : s.coins + ch.price,
+            unlockedCharacters: (s.unlockedCharacters ?? STARTER_CHARACTERS).filter((x) => x !== id),
+          }))
+          if (res.error) setEconomyNotice(res.error)
+        }
+      })
+    }
     window.setTimeout(() => syncLeaderboard(), 200)
     return true
   }
@@ -365,7 +533,11 @@ export function GameProvider({ profileId, cloudUserId, onLogout, children }: { p
   }
 
   const value: Ctx = {
-    save, content, profileId, cloudUserId, syncCode, lastSyncedAt, syncState, uploadCloudSave, loadCloudSaveByCode,
+    save, content, profileId, cloudUserId, syncCode, lastSyncedAt, syncState,
+    serverEconomyActive, isOnline, pendingTxCount, pendingCoins, economyNotice,
+    clearEconomyNotice: () => setEconomyNotice(null),
+    retryEconomySync, applyAuthoritativeBalance,
+    uploadCloudSave, loadCloudSaveByCode,
     update, addCoins, spendCoins, useItem, buyItem, buyWeapon, equipWeapon, setHero, selectCharacter, recruitCharacter, unlockWord, setStars,
     recordMistake, recordRevengeCorrect, setMastered, touchStreak, setMode, setSettings, addCustom, replaceSave, resetProgress, syncLeaderboard, forcePush,
     logout: onLogout,

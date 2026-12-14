@@ -11,6 +11,7 @@ import { getCharacterVisualScale, hasDedicatedSleepSprite } from '../utils/compa
 import { TutorialModalGuide } from '../components/TutorialOverlay'
 import { SCENE_GUIDES } from '../data/tutorialGuides'
 import { setTutorialStatus, shouldAutoStartTutorial } from '../utils/tutorialStore'
+import { makeTxId, spendServerEconomy } from '../lib/economyClient'
 
 type RoomThemeId = 'wood' | 'sky' | 'pink' | 'pudding'
 type DrawerTab = 'theme' | 'visitors' | 'collection' | null
@@ -234,6 +235,20 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
       ownedThemes: [...prev.ownedThemes, t.id],
       activeTheme: t.id,
     }))
+    if (g.serverEconomyActive) {
+      void spendServerEconomy({ txId: makeTxId(`room_${t.id}`), txType: 'room_theme', itemId: t.id }).then((res) => {
+        if (res.handledByServer && res.ok && typeof res.balance === 'number') {
+          g.applyAuthoritativeBalance(res.balance)
+        } else if (res.handledByServer && !res.ok) {
+          updateRoom((prev) => ({
+            ...prev,
+            ownedThemes: prev.ownedThemes.filter((x) => x !== t.id),
+            activeTheme: prev.activeTheme === t.id ? 'wood' : prev.activeTheme,
+          }))
+          if (typeof res.balance === 'number') g.applyAuthoritativeBalance(res.balance)
+        }
+      })
+    }
   }
 
   const toggleVisitor = (id: CharacterId) => {
