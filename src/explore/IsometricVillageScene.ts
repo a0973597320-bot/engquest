@@ -31,6 +31,13 @@ import { IllustrationActor } from './IllustrationActor'
 
 export type CameraMode = 'follow' | 'free'
 
+export interface WorldLabelPos {
+  id: string
+  sx: number
+  sy: number
+  visible: boolean
+}
+
 export interface ExploreBridge {
   playerCharId: CharacterId
   playerNickname: string
@@ -43,6 +50,8 @@ export interface ExploreBridge {
   onRequestEnterLandmark?: (lm: LandmarkDef) => void
   onCameraModeChange?: (mode: CameraMode) => void
   onPlayerTileChange?: (tx: number, ty: number) => void
+  /** Direct DOM transform sync callback (zero React re-renders per frame!) */
+  onSyncLabels?: (positions: WorldLabelPos[]) => void
   onReady?: () => void
   /** Bound by scene for React UI controls */
   zoomBy?: (delta: number) => void
@@ -117,6 +126,8 @@ export class IsometricVillageScene extends Phaser.Scene {
   private lastLandmarkId: string | null = null
   private lastNpcId: string | null = null
   private lastZoom = 0.92
+  private buildingLabelAnchors: Array<{ id: string; wx: number; wy: number }> = []
+  private signpostLabelAnchors: Array<{ id: string; wx: number; wy: number }> = []
 
   constructor(bridge: ExploreBridge) {
     super({ key: 'IsometricVillageScene' })
@@ -379,27 +390,17 @@ export class IsometricVillageScene extends Phaser.Scene {
       g.strokeEllipse(x, y, 56, 28)
     }
 
+    this.signpostLabelAnchors = []
     for (const sign of FUTURE_SIGNPOSTS) {
       const { x, y } = tileToIso(sign.tx, sign.ty)
       g.fillStyle(0x8d5b34, 1)
       g.fillRect(x - 3, y - 28, 6, 28)
-      g.fillStyle(0xfff3d6, 1)
-      g.lineStyle(2, 0x6b4e3d, 1)
-      g.fillRoundedRect(x - 56, y - 48, 112, 22, 8)
-      g.strokeRoundedRect(x - 56, y - 48, 112, 22, 8)
-      this.add
-        .text(x, y - 37, sign.label, {
-          fontFamily: '"Zen Maru Gothic", "Noto Sans TC", sans-serif',
-          fontSize: '10px',
-          fontStyle: 'bold',
-          color: '#5C4D44',
-        })
-        .setOrigin(0.5)
-        .setDepth(depthFromFoot(sign.tx, sign.ty, 5))
+      this.signpostLabelAnchors.push({ id: `sign_${sign.id}`, wx: x, wy: y - 34 })
     }
   }
 
   private drawBuildingsLayer() {
+    this.buildingLabelAnchors = []
     for (const lm of VILLAGE_LANDMARKS) {
       const { tx0, ty0, tx1, ty1 } = lm.footprint
       const pTop = tileToIso(tx0, ty0)
@@ -474,21 +475,8 @@ export class IsometricVillageScene extends Phaser.Scene {
       g.fillPath()
       g.strokePath()
 
-      const signBg = this.add.graphics().setDepth(depth + 6)
-      signBg.fillStyle(0xfffdf6, 0.96)
-      signBg.lineStyle(2, 0x6b4e3d, 1)
-      signBg.fillRoundedRect(peakX - 58, peakY - 34, 116, 26, 13)
-      signBg.strokeRoundedRect(peakX - 58, peakY - 34, 116, 26, 13)
-
-      this.add
-        .text(peakX, peakY - 21, `${lm.badge} ${lm.name}`, {
-          fontFamily: '"Zen Maru Gothic", "Noto Sans TC", sans-serif',
-          fontSize: '12px',
-          fontStyle: 'bold',
-          color: '#4A3728',
-        })
-        .setOrigin(0.5)
-        .setDepth(depth + 7)
+      // Record world anchor above roof peak for Retina-crisp HTML/CSS signplate overlay
+      this.buildingLabelAnchors.push({ id: `lm_${lm.id}`, wx: peakX, wy: peakY - 14 })
     }
   }
 
@@ -540,7 +528,6 @@ export class IsometricVillageScene extends Phaser.Scene {
       y: pos.y,
       textureKey: `char_${this.bridge.playerCharId}`,
       characterId: this.bridge.playerCharId,
-      label: `${this.bridge.playerNickname} (你)`,
       isPlayer: true,
     })
     this.playerActor.container.setDepth(depthFromFoot(this.playerTx, this.playerTy, 10))
@@ -559,7 +546,6 @@ export class IsometricVillageScene extends Phaser.Scene {
         y: pos.y,
         textureKey: `char_${def.id}`,
         characterId: def.id,
-        label: def.name,
         isPlayer: false,
       })
       actor.container.setDepth(depthFromFoot(startWp.tx, startWp.ty, 5))
@@ -596,6 +582,58 @@ export class IsometricVillageScene extends Phaser.Scene {
       this.playerActor.setAction('interact')
       this.playerActor.tick(dt)
     }
+
+    this.syncOverlayLabels()
+  }
+
+  /** Projects all world anchors to exact CSS pixel positions for Retina-sharp HTML labels. */
+  private syncOverlayLabels() {
+    const cb = this.bridge.onSyncLabels
+    if (!cb) return
+    const cam = this.cameras.main
+    const wv = cam.worldView
+    const zoom = cam.zoom
+    const cw = this.scale.width
+    const ch = this.scale.height
+    const out: WorldLabelPos[] = []
+
+    const push = (id: string, wx: number, wy: number, extraScreenLift = 0) => {
+      const sx = (wx - wv.x) * zoom
+      const sy = (wy - wv.y) * zoom - extraScreenLift
+      const visible = sx >= -110 && sx <= cw + 110 && sy >= -60 && sy <= ch + 60
+      out.push({ id, sx, sy, visible })
+    }
+
+    // 1. Player nameplate
+    push(
+      'player',
+      this.playerActor.container.x,
+      this.playerActor.container.y - this.playerActor.getHeadOffsetPx(),
+    )
+
+    // 2. NPC nameplates (with clean screen-space anti-overlap lift when close to player)
+    for (const npc of this.npcs) {
+      const dist = Math.hypot(this.playerTx - npc.tx, this.playerTy - npc.ty)
+      const lift = dist < 1.35 ? 24 : 0
+      push(
+        `npc_${npc.def.id}`,
+        npc.actor.container.x,
+        npc.actor.container.y - npc.actor.getHeadOffsetPx(),
+        lift,
+      )
+    }
+
+    // 3. 6 Building signplates
+    for (const b of this.buildingLabelAnchors) {
+      push(b.id, b.wx, b.wy)
+    }
+
+    // 4. Future expansion signposts
+    for (const s of this.signpostLabelAnchors) {
+      push(s.id, s.wx, s.wy)
+    }
+
+    cb(out)
   }
 
   private drawRiverShimmer() {
@@ -696,9 +734,7 @@ export class IsometricVillageScene extends Phaser.Scene {
 
   private updateNpcs(dt: number) {
     for (const npc of this.npcs) {
-      // Nameplate anti-overlap when NPC stands close to player
       const distToPlayer = Math.hypot(this.playerTx - npc.tx, this.playerTy - npc.ty)
-      npc.actor.setNameplateLift(distToPlayer < 1.35 ? 18 : 0)
 
       if (distToPlayer < 1.6) {
         npc.actor.setAction('wave')

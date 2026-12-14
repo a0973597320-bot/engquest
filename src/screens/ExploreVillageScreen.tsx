@@ -13,9 +13,17 @@ import { sfx } from '../utils/sfx'
 import { TutorialModalGuide, type GuideStep } from '../components/TutorialOverlay'
 import ExploreAvatarPicker from '../components/ExploreAvatarPicker'
 import { setTutorialStatus, shouldAutoStartTutorial } from '../utils/tutorialStore'
-import { IsometricVillageScene, type CameraMode, type ExploreBridge } from '../explore/IsometricVillageScene'
-import { DEFAULT_SPAWN_TILE, type LandmarkAction, type LandmarkDef } from '../explore/villageMapData'
-import type { VillageNpcDef } from '../explore/npcData'
+import { IsometricVillageScene, type CameraMode, type ExploreBridge, type WorldLabelPos } from '../explore/IsometricVillageScene'
+import {
+  DEFAULT_SPAWN_TILE,
+  FUTURE_SIGNPOSTS,
+  VILLAGE_LANDMARKS,
+  type LandmarkAction,
+  type LandmarkDef,
+} from '../explore/villageMapData'
+import { VILLAGE_NPCS, type VillageNpcDef } from '../explore/npcData'
+
+const TC_FONT_STACK = '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif'
 
 interface Props {
   initialSpawn?: { tx: number; ty: number }
@@ -65,6 +73,7 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
 
   const hostRef = useRef<HTMLDivElement | null>(null)
   const gameRef = useRef<Phaser.Game | null>(null)
+  const labelRefs = useRef<Map<string, HTMLDivElement>>(new Map())
   const [sceneReady, setSceneReady] = useState(false)
   const [cameraMode, setCameraMode] = useState<CameraMode>('follow')
   const [nearbyLandmark, setNearbyLandmark] = useState<LandmarkDef | null>(null)
@@ -103,6 +112,25 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
       enterLandmarkRef.current(lm.id, lm.returnTile)
     },
     onCameraModeChange: (m) => setCameraMode(m),
+    onSyncLabels: (positions: WorldLabelPos[]) => {
+      const map = labelRefs.current
+      const seen = new Set<string>()
+      for (const p of positions) {
+        seen.add(p.id)
+        const el = map.get(p.id)
+        if (!el) continue
+        if (!p.visible) {
+          el.style.opacity = '0'
+        } else {
+          el.style.opacity = '1'
+          el.style.transform = `translate3d(${p.sx.toFixed(1)}px, ${p.sy.toFixed(1)}px, 0) translate(-50%, -100%)`
+        }
+      }
+      // Hide any label not active (e.g., NPC hidden because player chose that avatar)
+      for (const [id, el] of map.entries()) {
+        if (!seen.has(id)) el.style.opacity = '0'
+      }
+    },
     onReady: () => setSceneReady(true),
   })
 
@@ -257,6 +285,70 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
         className="absolute inset-0 h-full w-full"
         style={{ touchAction: 'none' }}
       />
+
+      {/* Retina-Crisp HTML/CSS World-Anchored Labels Layer (pointer-events-none, zero React re-renders per frame!) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
+        style={{ fontFamily: TC_FONT_STACK }}
+      >
+        {/* 6 Building Signplates (13.5px crisp bold TC) */}
+        {VILLAGE_LANDMARKS.map((lm) => (
+          <div
+            key={lm.id}
+            ref={(el) => {
+              if (el) labelRefs.current.set(`lm_${lm.id}`, el)
+              else labelRefs.current.delete(`lm_${lm.id}`)
+            }}
+            style={{ opacity: 0, willChange: 'transform' }}
+            className="absolute left-0 top-0 whitespace-nowrap rounded-full border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 px-2.5 py-0.5 text-[13.5px] font-bold leading-snug text-[#4A3728] shadow-md"
+          >
+            {lm.badge} {lm.name}
+          </div>
+        ))}
+
+        {/* Future Signposts */}
+        {FUTURE_SIGNPOSTS.map((sign) => (
+          <div
+            key={sign.id}
+            ref={(el) => {
+              if (el) labelRefs.current.set(`sign_${sign.id}`, el)
+              else labelRefs.current.delete(`sign_${sign.id}`)
+            }}
+            style={{ opacity: 0, willChange: 'transform' }}
+            className="absolute left-0 top-0 whitespace-nowrap rounded-lg border-[1.5px] border-[#6B4E3D] bg-[#FFF6DF]/95 px-2 py-0.5 text-[11.5px] font-bold leading-snug text-[#5C4D44] shadow-sm"
+          >
+            {sign.label}
+          </div>
+        ))}
+
+        {/* Autonomous NPC Nameplates (13px crisp bold TC) */}
+        {VILLAGE_NPCS.map((npc) => (
+          <div
+            key={npc.id}
+            ref={(el) => {
+              if (el) labelRefs.current.set(`npc_${npc.id}`, el)
+              else labelRefs.current.delete(`npc_${npc.id}`)
+            }}
+            style={{ opacity: 0, willChange: 'transform' }}
+            className="absolute left-0 top-0 whitespace-nowrap rounded-full border-[1.5px] border-[#8C6A52] bg-[#FFFDF6]/95 px-2.5 py-0.5 text-[13px] font-bold leading-tight text-[#4A3728] shadow-sm"
+          >
+            {npc.name}
+          </div>
+        ))}
+
+        {/* Player Nameplate (13.5px crisp bold TC with warm butter tint) */}
+        <div
+          ref={(el) => {
+            if (el) labelRefs.current.set('player', el)
+            else labelRefs.current.delete('player')
+          }}
+          style={{ opacity: 0, willChange: 'transform' }}
+          className="absolute left-0 top-0 whitespace-nowrap rounded-full border-2 border-[#6B4E3D] bg-[#FFF4CC] px-2.5 py-0.5 text-[13.5px] font-bold leading-tight text-[#4A3728] shadow-md"
+        >
+          {save.profile?.nickname ?? '除草新人'} (你)
+        </div>
+      </div>
 
       {/* Lightweight loading curtain while Phaser boots */}
       {!sceneReady && (

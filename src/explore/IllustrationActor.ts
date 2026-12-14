@@ -10,7 +10,6 @@ interface ActorOptions {
   y: number
   textureKey: string
   characterId: CharacterId
-  label: string
   isPlayer: boolean
 }
 
@@ -19,16 +18,14 @@ interface ActorOptions {
  * - Keeps original hand-drawn proportions (never stretches or distorts PNGs)
  * - Supports idle / walk / interact / happy / wave rhythmic motion
  * - Renders independent ground shadow & foot-anchored sprite (origin 0.5, 0.92)
- * - Supports dynamic nameplate anti-overlap offset when actors stand close together
+ * - Nameplate is rendered via Retina-crisp HTML/CSS overlay using getHeadAnchorWorldY()
  */
 export class IllustrationActor {
   public readonly container: Phaser.GameObjects.Container
   public readonly sprite: Phaser.GameObjects.Image
   public readonly shadow: Phaser.GameObjects.Ellipse
-  public readonly nameplate: Phaser.GameObjects.Text
 
   private baseSize: number
-  private baseLabelY: number
   private phase = Math.random() * Math.PI * 2
   private action: IllustrationAction = 'idle'
   private reducedMotion: boolean
@@ -36,7 +33,6 @@ export class IllustrationActor {
   constructor(opts: ActorOptions) {
     const scaleMult = getCharacterVisualScale(opts.characterId, 'daily')
     this.baseSize = Math.round((opts.isPlayer ? 78 : 70) * scaleMult)
-    this.baseLabelY = -(this.baseSize + 8)
     this.reducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -57,18 +53,11 @@ export class IllustrationActor {
       .setOrigin(0.5, 0.92)
       .setDisplaySize(this.baseSize, this.baseSize)
 
-    this.nameplate = opts.scene.add
-      .text(0, this.baseLabelY, opts.label, {
-        fontFamily: '"Zen Maru Gothic", "Noto Sans TC", sans-serif',
-        fontSize: opts.isPlayer ? '11px' : '10px',
-        fontStyle: 'bold',
-        color: opts.isPlayer ? '#4A3728' : '#5C4D44',
-        backgroundColor: opts.isPlayer ? '#FFFDF6' : '#FFF8E9',
-        padding: { left: 6, right: 6, top: 2, bottom: 2 },
-      })
-      .setOrigin(0.5)
+    this.container.add([this.shadow, this.sprite])
+  }
 
-    this.container.add([this.shadow, this.sprite, this.nameplate])
+  public getHeadOffsetPx(): number {
+    return this.baseSize + 10
   }
 
   public setAction(next: IllustrationAction) {
@@ -79,17 +68,10 @@ export class IllustrationActor {
     this.sprite.setFlipX(flipX)
   }
 
-  /** Shifts nameplate slightly upward if another character is standing very close. */
-  public setNameplateLift(extraPx: number) {
-    this.nameplate.setY(this.baseLabelY - extraPx)
-  }
-
   public updateTexture(textureKey: string, characterId: CharacterId, isPlayer: boolean) {
     const scaleMult = getCharacterVisualScale(characterId, 'daily')
     this.baseSize = Math.round((isPlayer ? 78 : 70) * scaleMult)
-    this.baseLabelY = -(this.baseSize + 8)
     this.sprite.setTexture(textureKey).setDisplaySize(this.baseSize, this.baseSize)
-    this.nameplate.setY(this.baseLabelY)
   }
 
   public tick(dt: number) {
@@ -103,7 +85,7 @@ export class IllustrationActor {
     if (this.action === 'walk') {
       this.phase += dt * 13
       const hop = Math.abs(Math.sin(this.phase))
-      const sway = Math.sin(this.phase) * 3.5 // gentle +-3.5 deg sway, zero distortion
+      const sway = Math.sin(this.phase) * 3.5
       this.sprite.setY(4 - hop * 7)
       this.sprite.setAngle(sway)
       this.shadow.setScale(1 - hop * 0.12, 1 - hop * 0.12)
@@ -127,7 +109,6 @@ export class IllustrationActor {
       return
     }
 
-    // Idle: very gentle rhythmic breath bob (zero stretching!)
     this.phase += dt * 2.4
     this.sprite.setY(4 - (Math.sin(this.phase) * 0.5 + 0.5) * 1.8)
     this.sprite.setAngle(0)
