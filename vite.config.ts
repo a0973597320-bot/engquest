@@ -45,6 +45,7 @@ export default defineConfig({
           '**/explore-village*.js',
           '**/assets/explore/**',
           '**/assets/characters/explore/**',
+          '**/assets/village/buildings/**',
         ],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         cleanupOutdatedCaches: true,
@@ -56,7 +57,8 @@ export default defineConfig({
             urlPattern: ({ url }) =>
               /\/assets\/(vendor-phaser|explore-village)-.*\.js$/.test(url.pathname) ||
               url.pathname.startsWith('/assets/explore/') ||
-              url.pathname.startsWith('/assets/characters/explore/'),
+              url.pathname.startsWith('/assets/characters/explore/') ||
+              url.pathname.startsWith('/assets/village/buildings/'),
             handler: 'CacheFirst',
             options: {
               cacheName: 'engquest-explore-runtime-v1',

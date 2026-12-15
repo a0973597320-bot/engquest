@@ -156,6 +156,13 @@ export class IsometricVillageScene extends Phaser.Scene {
     // Priority-load any ready 4-direction explore sprite sheets (player avatar first, lazy on-demand!).
     // Strictly NEVER load daily/ contextual illustrations into the 2.5D exploration world.
     this.animController.preloadReadySheets(this.bridge.playerCharId)
+
+    // Lazy-load the 7 official Batch 1 transparent PNG buildings & landmarks (cached by textureKey, zero duplicate downloads)
+    for (const lm of VILLAGE_LANDMARKS) {
+      if (!this.textures.exists(lm.sprite.textureKey)) {
+        this.load.image(lm.sprite.textureKey, lm.sprite.imageUrl)
+      }
+    }
   }
 
   create() {
@@ -434,10 +441,42 @@ export class IsometricVillageScene extends Phaser.Scene {
       const pBottom = tileToIso(tx1, ty1)
       const pLeft = tileToIso(tx0, ty1)
 
-      const wallH = 66
-      const roofPeakH = 44
       const center = { x: (pTop.x + pBottom.x) / 2, y: (pTop.y + pBottom.y) / 2 }
       const depth = depthFromFoot(lm.depthAnchor.tx, lm.depthAnchor.ty, 0)
+      const spec = lm.sprite
+
+      if (this.textures.exists(spec.textureKey)) {
+        // Subtle soft ground contact shadow under the building (depth below building & actors)
+        const shadowG = this.add.graphics().setDepth(Math.max(15, depth - 5))
+        shadowG.fillStyle(0x3a2a1d, 0.14)
+        shadowG.fillEllipse(
+          center.x,
+          pBottom.y - 10,
+          (pRight.x - pLeft.x) * 0.78,
+          (pBottom.y - pTop.y) * 0.72,
+        )
+
+        // Official 1024x1024 transparent PNG building anchored strictly by buildings_manifest.json
+        const img = this.add
+          .image(center.x, pBottom.y, spec.textureKey)
+          .setOrigin(spec.anchorX, spec.anchorY)
+          .setDisplaySize(spec.displayWidth, spec.displayWidth)
+          .setDepth(depth)
+
+        // Compute exact top edge of drawn roof/landmark content from manifest bbox for crisp signplate placement
+        const scale = spec.displayWidth / 1024
+        const visibleHeightAboveAnchor = (spec.anchorY * 1024 - spec.bbox[1]) * scale
+        this.buildingLabelAnchors.push({
+          id: `lm_${lm.id}`,
+          wx: img.x,
+          wy: img.y - visibleHeightAboveAnchor - 10,
+        })
+        continue
+      }
+
+      // Graceful vector fallback only if PNG fails to load
+      const wallH = 66
+      const roofPeakH = 44
       const g = this.add.graphics().setDepth(depth)
 
       g.fillStyle(0x3a2a1d, 0.16)
@@ -465,18 +504,6 @@ export class IsometricVillageScene extends Phaser.Scene {
       g.fillPath()
       g.strokePath()
 
-      const doorX = (pLeft.x + pBottom.x) / 2
-      const doorY = (pLeft.y + pBottom.y) / 2
-      g.fillStyle(0x7c5338, 1)
-      g.fillRoundedRect(doorX - 14, doorY - 36, 28, 36, { tl: 12, tr: 12, bl: 0, br: 0 })
-      g.strokeRoundedRect(doorX - 14, doorY - 36, 28, 36, { tl: 12, tr: 12, bl: 0, br: 0 })
-
-      const winX = (pBottom.x + pRight.x) / 2
-      const winY = (pBottom.y + pRight.y) / 2 - 28
-      g.fillStyle(0xfff59d, 1)
-      g.fillRoundedRect(winX - 13, winY - 12, 26, 22, 5)
-      g.strokeRoundedRect(winX - 13, winY - 12, 26, 22, 5)
-
       const peakX = center.x
       const peakY = center.y - wallH - roofPeakH
       const roofDark = Phaser.Display.Color.IntegerToColor(lm.roofColor).darken(12).color
@@ -501,7 +528,6 @@ export class IsometricVillageScene extends Phaser.Scene {
       g.fillPath()
       g.strokePath()
 
-      // Record world anchor above roof peak for Retina-crisp HTML/CSS signplate overlay
       this.buildingLabelAnchors.push({ id: `lm_${lm.id}`, wx: peakX, wy: peakY - 14 })
     }
   }

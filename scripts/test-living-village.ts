@@ -1,7 +1,40 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
 import { VILLAGE_NPCS } from '../src/explore/npcData'
-import { isPositionBlocked } from '../src/explore/villageMapData'
+import { VILLAGE_LANDMARKS, isPositionBlocked } from '../src/explore/villageMapData'
 
+// 1. Validate all 7 Batch 1 buildings & landmarks against buildings_manifest.json
+assert.equal(VILLAGE_LANDMARKS.length, 7, 'Must have all 7 Batch 1 buildings/landmarks')
+const manifestPath = path.resolve(process.cwd(), 'public/assets/village/buildings/buildings_manifest.json')
+assert.equal(fs.existsSync(manifestPath), true, 'buildings_manifest.json must exist')
+const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+const manifestByFile = new Map<string, { width: number; height: number; bbox: number[]; anchor: { x: number; y: number } }>(
+  manifest.buildings.map((b: { file: string; width: number; height: number; bbox: number[]; anchor: { x: number; y: number } }) => [b.file, b]),
+)
+
+for (const lm of VILLAGE_LANDMARKS) {
+  const fileName = path.basename(lm.sprite.imageUrl)
+  const m = manifestByFile.get(fileName)
+  assert.ok(m, `Manifest entry missing for ${fileName}`)
+  const diskPath = path.resolve(process.cwd(), 'public', lm.sprite.imageUrl.replace(/^\//, ''))
+  assert.equal(fs.existsSync(diskPath), true, `Building PNG missing: ${diskPath}`)
+  const buf = fs.readFileSync(diskPath)
+  assert.equal(buf.readUInt32BE(16), m.width, `${fileName} width must match manifest (1024)`)
+  assert.equal(buf.readUInt32BE(20), m.height, `${fileName} height must match manifest (1024)`)
+  assert.deepEqual(lm.sprite.bbox, m.bbox, `${fileName} bbox must strictly match manifest`)
+  assert.equal(lm.sprite.anchorX, m.anchor.x, `${fileName} anchorX must match manifest`)
+  assert.equal(lm.sprite.anchorY, m.anchor.y, `${fileName} anchorY must match manifest`)
+
+  // Collision check: building center is solid, entrance & returnTile are walkable!
+  const cx = (lm.footprint.tx0 + lm.footprint.tx1) / 2
+  const cy = (lm.footprint.ty0 + lm.footprint.ty1) / 2
+  assert.equal(isPositionBlocked(cx, cy, 0.34), true, `${lm.name} footprint center must be solid`)
+  assert.equal(isPositionBlocked(lm.entrance.tx, lm.entrance.ty, 0.34), false, `${lm.name} entrance must be walkable`)
+  assert.equal(isPositionBlocked(lm.returnTile.tx, lm.returnTile.ty, 0.34), false, `${lm.name} returnTile must be walkable`)
+}
+
+// 2. Validate all 9 Living Village NPCs (8 companions + Kabutomushi)
 assert.equal(VILLAGE_NPCS.length, 9, 'Must have all 8 companion NPCs + 1 Kabutomushi special NPC')
 assert.equal(new Set(VILLAGE_NPCS.map((n) => n.id)).size, 9, 'All 9 village NPC IDs must be unique')
 

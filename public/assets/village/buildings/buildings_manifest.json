@@ -1,0 +1,159 @@
+{
+  "batch": "village_buildings_batch1_v2",
+  "projection": "isometric_2_to_1",
+  "canvasSize": {
+    "width": 1024,
+    "height": 1024
+  },
+  "format": "PNG_RGBA",
+  "basePath": "/assets/village/buildings/",
+  "buildings": [
+    {
+      "file": "building_home.png",
+      "path": "public/assets/village/buildings/building_home.png",
+      "name": "01. 我的小屋（白色圓頂小屋）",
+      "width": 1024,
+      "height": 1024,
+      "mode": "RGBA",
+      "sizeKB": 447.3,
+      "transparentPct": 61.5,
+      "bbox": [
+        92,
+        139,
+        931,
+        919
+      ],
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8975
+      },
+      "borderClip": 0
+    },
+    {
+      "file": "building_hachiware_cave.png",
+      "path": "public/assets/village/buildings/building_hachiware_cave.png",
+      "name": "02. 小八貓的山洞",
+      "width": 1024,
+      "height": 1024,
+      "mode": "RGBA",
+      "sizeKB": 584.8,
+      "transparentPct": 66.2,
+      "bbox": [
+        92,
+        224,
+        931,
+        838
+      ],
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8184
+      },
+      "borderClip": 0
+    },
+    {
+      "file": "landmark_weeding.png",
+      "path": "public/assets/village/buildings/landmark_weeding.png",
+      "name": "03. 除草草原",
+      "width": 1024,
+      "height": 1024,
+      "mode": "RGBA",
+      "sizeKB": 471.9,
+      "transparentPct": 77.9,
+      "bbox": [
+        92,
+        276,
+        931,
+        787
+      ],
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7686
+      },
+      "borderClip": 0
+    },
+    {
+      "file": "building_work_hall.png",
+      "path": "public/assets/village/buildings/building_work_hall.png",
+      "name": "04. 勞動受理處",
+      "width": 1024,
+      "height": 1024,
+      "mode": "RGBA",
+      "sizeKB": 814.1,
+      "transparentPct": 54.4,
+      "bbox": [
+        111,
+        80,
+        911,
+        919
+      ],
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8975
+      },
+      "borderClip": 0
+    },
+    {
+      "file": "building_ramen.png",
+      "path": "public/assets/village/buildings/building_ramen.png",
+      "name": "05. 拉麵店「郎」",
+      "width": 1024,
+      "height": 1024,
+      "mode": "RGBA",
+      "sizeKB": 883.6,
+      "transparentPct": 54.4,
+      "bbox": [
+        94,
+        125,
+        929,
+        918
+      ],
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8965
+      },
+      "borderClip": 0
+    },
+    {
+      "file": "building_armor_shop.png",
+      "path": "public/assets/village/buildings/building_armor_shop.png",
+      "name": "06. 鎧甲小攤販",
+      "width": 1024,
+      "height": 1024,
+      "mode": "RGBA",
+      "sizeKB": 800.8,
+      "transparentPct": 56.6,
+      "bbox": [
+        92,
+        101,
+        929,
+        919
+      ],
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8975
+      },
+      "borderClip": 0
+    },
+    {
+      "file": "landmark_food_spring.png",
+      "path": "public/assets/village/buildings/landmark_food_spring.png",
+      "name": "07. 美食湧出地",
+      "width": 1024,
+      "height": 1024,
+      "mode": "RGBA",
+      "sizeKB": 587.3,
+      "transparentPct": 68.0,
+      "bbox": [
+        92,
+        192,
+        931,
+        871
+      ],
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8506
+      },
+      "borderClip": 0
+    }
+  ]
+}

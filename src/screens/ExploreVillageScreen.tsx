@@ -107,6 +107,7 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
   const [nearbyLandmark, setNearbyLandmark] = useState<LandmarkDef | null>(null)
   const [nearbyNpc, setNearbyNpc] = useState<VillageNpcDef | null>(null)
   const [activeChat, setActiveChat] = useState<{ npc: VillageNpcDef; line: NpcDialogueLine } | null>(null)
+  const [showCaveVisit, setShowCaveVisit] = useState(false)
   const [encounterToast, setEncounterToast] = useState<{ npc: VillageNpcDef; text: string } | null>(null)
   const [showAvatarPicker, setShowAvatarPicker] = useState(false)
   const [showGuide, setShowGuide] = useState(() => shouldAutoStartTutorial(profileId, 'explore_village'))
@@ -124,8 +125,16 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
 
   const openNpcChatRef = useRef(openNpcChat)
   openNpcChatRef.current = openNpcChat
-  const enterLandmarkRef = useRef(onEnterLandmark)
-  enterLandmarkRef.current = onEnterLandmark
+  const handleLandmarkTrigger = (lm: LandmarkDef) => {
+    sfx.click()
+    if (lm.id === 'hachiware_cave') {
+      setShowCaveVisit(true)
+      return
+    }
+    onEnterLandmark(lm.id, lm.returnTile)
+  }
+  const handleLandmarkTriggerRef = useRef(handleLandmarkTrigger)
+  handleLandmarkTriggerRef.current = handleLandmarkTrigger
 
   const bridgeRef = useRef<ExploreBridge>({
     playerCharId: avatarId,
@@ -136,10 +145,7 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
     onNearbyLandmark: (lm) => setNearbyLandmark(lm),
     onNearbyNpc: (npc) => setNearbyNpc(npc),
     onRequestChatNpc: (npc) => openNpcChatRef.current(npc),
-    onRequestEnterLandmark: (lm) => {
-      sfx.click()
-      enterLandmarkRef.current(lm.id, lm.returnTile)
-    },
+    onRequestEnterLandmark: (lm) => handleLandmarkTriggerRef.current(lm),
     onEncounter: (npc, text) => {
       window.clearTimeout(encounterTimerRef.current)
       setEncounterToast({ npc, text })
@@ -177,14 +183,14 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
     onReady: () => setSceneReady(true),
   })
 
-  // Pause movement cleanly while chat, avatar picker, or guide modal is open
+  // Pause movement cleanly while chat, cave visit, avatar picker, or guide modal is open
   useEffect(() => {
-    bridgeRef.current.paused = !!activeChat || showAvatarPicker || showGuide
+    bridgeRef.current.paused = !!activeChat || showCaveVisit || showAvatarPicker || showGuide
     if (bridgeRef.current.paused) {
       bridgeRef.current.joystick = { x: 0, y: 0 }
       setKnob({ x: 0, y: 0, active: false })
     }
-  }, [activeChat, showAvatarPicker, showGuide])
+  }, [activeChat, showCaveVisit, showAvatarPicker, showGuide])
 
   // Mount Phaser Game cleanly (StrictMode-safe, single instance, full teardown on unmount)
   useEffect(() => {
@@ -584,13 +590,10 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
             </button>
           )}
 
-          {nearbyLandmark && !activeChat && (
+          {nearbyLandmark && !activeChat && !showCaveVisit && (
             <button
               type="button"
-              onClick={() => {
-                sfx.click()
-                onEnterLandmark(nearbyLandmark.id, nearbyLandmark.returnTile)
-              }}
+              onClick={() => handleLandmarkTrigger(nearbyLandmark)}
               className="fade-in inline-flex min-h-[48px] items-center gap-1.5 rounded-full border-2 border-b-4 border-[#6B4E3D] bg-[#FFE082] px-4 py-2 text-xs font-black text-[#4A3728] shadow-xl active:translate-y-0.5 active:border-b-2"
             >
               <DoorOpen size={16} className="text-[#8B4C12]" />
@@ -599,6 +602,62 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
           )}
         </div>
       </div>
+
+      {/* Hachiware's Cave NPC Residence Visit Modal (reserved visit interaction, 0 economy changes) */}
+      {showCaveVisit && (
+        <div
+          className="fade-in fixed inset-0 z-[95] flex items-end justify-center p-4 pb-8"
+          style={{ backgroundColor: 'rgba(26, 20, 16, 0.34)' }}
+          onClick={() => {
+            sfx.click()
+            setShowCaveVisit(false)
+          }}
+        >
+          <div
+            className="voucher-slide-in safe-b w-full max-w-[360px] rounded-3xl border-2 border-[#6B4E3D] bg-[#FFFDF6] p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-[#C7DCEB] bg-[#EEF7FD] p-1">
+                <ExploreActorPortrait id="hachiware" name="小八貓" sizeClass="h-full w-full" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded-full bg-[#DCEFFC] px-2.5 py-0.5 text-xs font-black text-[#2D5B7A]">
+                    🪨 小八貓山洞
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="關閉山洞拜訪"
+                    onClick={() => {
+                      sfx.click()
+                      setShowCaveVisit(false)
+                    }}
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#DFC7AE] bg-white text-[#5C4D44]"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+                <p className="mt-1.5 text-sm font-bold leading-relaxed text-[#4A3728]">
+                  「歡迎來我的山洞看看！裡面正慢慢整理成能一起喝茶、看星星的秘密基地，以後一定要常來作客喔！」
+                </p>
+              </div>
+            </div>
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.click()
+                  setShowCaveVisit(false)
+                }}
+                className="min-h-[44px] w-full rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#FFE082] text-xs font-black text-[#4A3728] active:translate-y-0.5 active:border-b-2"
+              >
+                繼續在村莊散步 ▶
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* NPC Dialogue Overlay (explicit translucent dark tint so 2.5D village remains clearly visible!) */}
       {activeChat && (
