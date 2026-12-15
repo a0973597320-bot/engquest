@@ -77,6 +77,16 @@ for (const prop of VILLAGE_DECOR_PROPS) {
   }
 }
 
+// Verify river water collision has ZERO holes (only the 3 official bridges at ty=9, 13..14, 19..20 are walkable!)
+const bridgeRows = new Set([9, 13, 14, 19, 20])
+for (let ty = 2; ty <= 25; ty++) {
+  if (bridgeRows.has(ty)) {
+    assert.equal(isPositionBlocked(18.0, ty + 0.5, 0.34), false, `Bridge at ty=${ty} must be walkable`)
+  } else {
+    assert.equal(isPositionBlocked(18.0, ty + 0.5, 0.34), true, `River water at ty=${ty} must block player!`)
+  }
+}
+
 // 3. Validate all 9 Living Village NPCs (8 companions + Kabutomushi)
 assert.equal(VILLAGE_NPCS.length, 9, 'Must have all 8 companion NPCs + 1 Kabutomushi special NPC')
 assert.equal(new Set(VILLAGE_NPCS.map((n) => n.id)).size, 9, 'All 9 village NPC IDs must be unique')

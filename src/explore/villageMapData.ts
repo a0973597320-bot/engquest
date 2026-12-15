@@ -364,10 +364,12 @@ export function buildTerrainGrid(): TerrainType[][] {
         grid[ty][tx] = 'plaza'
       }
 
-      // 3 Walkable Wooden Bridges over the river (tx 17..18 at ty=9, ty=13..14, ty=19..20)
+      // River & 3 Walkable Wooden Bridges (applied AFTER roads so roads can NEVER punch a walkable hole in the river!)
       if (tx === 17 || tx === 18) {
         if (ty === 9 || ty === 13 || ty === 14 || ty === 19 || ty === 20) {
           grid[ty][tx] = 'bridge'
+        } else {
+          grid[ty][tx] = 'water'
         }
       }
     }

@@ -161,7 +161,7 @@ export class IsometricVillageScene extends Phaser.Scene {
     this.animController.ensureAllPlaceholders()
     this.animController.registerAllLoaded()
     this.cameras.main.setBackgroundColor('#a8d48e')
-    this.cameras.main.setBounds(140, 60, WORLD_WIDTH - 280, WORLD_HEIGHT - 140)
+    this.cameras.main.setBounds(520, 200, WORLD_WIDTH - 1040, WORLD_HEIGHT - 400)
 
     // Layer 1 & 2: Gridless Storybook Meadow, Organic Plaza, Seamless Roads, Winding Stream & Wooden Bridges
     this.drawTerrainLayer()
@@ -360,9 +360,9 @@ export class IsometricVillageScene extends Phaser.Scene {
     return x - Math.floor(x)
   }
 
-  /** Gentle S-curve stream centerline strictly inside the tx=17..18 water collision corridor */
+  /** Gentle S-curve stream centerline strictly aligned with the tx=17..18 water collision corridor */
   private streamCenterTx(ty: number): number {
-    return 18.0 + Math.sin(ty * 0.42) * 0.26
+    return 18.0 + Math.sin(ty * 0.42) * 0.14
   }
 
   private drawTerrainLayer() {
@@ -497,7 +497,7 @@ export class IsometricVillageScene extends Phaser.Scene {
   private drawStreamLayer() {
     const g = this.add.graphics().setDepth(8)
     const samples: number[] = []
-    for (let ty = -6; ty <= MAP_ROWS + 6; ty += 0.5) {
+    for (let ty = -24; ty <= MAP_ROWS + 24; ty += 0.5) {
       samples.push(ty)
     }
 
