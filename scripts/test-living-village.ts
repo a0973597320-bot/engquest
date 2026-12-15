@@ -2,7 +2,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { VILLAGE_NPCS } from '../src/explore/npcData'
-import { VILLAGE_DECOR_PROPS, VILLAGE_LANDMARKS, isPositionBlocked } from '../src/explore/villageMapData'
+import {
+  VILLAGE_DECOR_PROPS,
+  VILLAGE_LANDMARKS,
+  findNearbyLandmark,
+  isPositionBlocked,
+} from '../src/explore/villageMapData'
 import { ALL_ENV_ASSET_LIST, ENV_ASSETS, resolveRoadTileSprite } from '../src/explore/villageEnvAssets'
 
 // 1. Validate all 7 Batch 1 buildings & landmarks against buildings_manifest.json
@@ -84,6 +89,42 @@ for (let ty = 2; ty <= 25; ty++) {
     assert.equal(isPositionBlocked(18.0, ty + 0.5, 0.34), false, `Bridge at ty=${ty} must be walkable`)
   } else {
     assert.equal(isPositionBlocked(18.0, ty + 0.5, 0.34), true, `River water at ty=${ty} must block player!`)
+  }
+}
+
+// Exhaustive bidirectional & diagonal crossing check across ALL 3 bridges (North ty=9.5, Center ty=14.0, South ty=20.0)
+const threeBridges = [
+  { name: 'North Bridge', tyCenter: 9.5, diagAmp: 0.1 },
+  { name: 'Center Bridge', tyCenter: 14.0, diagAmp: 0.45 },
+  { name: 'South Bridge', tyCenter: 20.0, diagAmp: 0.45 },
+]
+for (const br of threeBridges) {
+  for (let tx = 16.0; tx <= 20.0; tx += 0.2) {
+    assert.equal(
+      isPositionBlocked(tx, br.tyCenter, 0.34),
+      false,
+      `${br.name} straight crossing blocked at (${tx.toFixed(1)}, ${br.tyCenter})`,
+    )
+    const diagTy = br.tyCenter + Math.sin(((tx - 16.0) / 4.0) * Math.PI) * br.diagAmp
+    assert.equal(
+      isPositionBlocked(tx, diagTy, 0.34),
+      false,
+      `${br.name} diagonal crossing blocked at (${tx.toFixed(1)}, ${diagTy.toFixed(2)})`,
+    )
+  }
+}
+
+// Exhaustive 7-landmark non-interference check (no two landmark trigger zones overlap at any entrance!)
+for (const lm of VILLAGE_LANDMARKS) {
+  const hit = findNearbyLandmark(lm.entrance.tx, lm.entrance.ty)
+  assert.equal(hit?.id, lm.id, `Entrance of ${lm.name} must trigger exclusively ${lm.id}`)
+  for (const other of VILLAGE_LANDMARKS) {
+    if (other.id === lm.id) continue
+    const dist = Math.hypot(lm.entrance.tx - other.entrance.tx, lm.entrance.ty - other.entrance.ty)
+    assert.ok(
+      dist > Math.max(lm.entrance.radius, other.entrance.radius),
+      `Entrance trigger overlap risk between ${lm.name} and ${other.name} (dist=${dist.toFixed(2)})`,
+    )
   }
 }
 
