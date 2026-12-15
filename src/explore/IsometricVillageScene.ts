@@ -23,7 +23,6 @@ import {
   findNearbyLandmark,
   isPositionBlocked,
   type LandmarkDef,
-  type TerrainType,
 } from './villageMapData'
 import {
   ALL_ENV_ASSET_LIST,
@@ -85,26 +84,6 @@ interface NpcRuntime {
 const MAX_MOVING_NPCS = 4
 const NPC_ENCOUNTER_COOLDOWN_MS = 20_000
 const GLOBAL_ENCOUNTER_COOLDOWN_MS = 8_000
-
-const TERRAIN_FILL: Record<TerrainType, number> = {
-  grass: 0xbce3a5,
-  meadow: 0xcbeeb3,
-  forest_floor: 0x9ac68b,
-  road: 0xf4e3c3,
-  plaza: 0xf7efe0,
-  water: 0x89cff0,
-  bridge: 0xd4a373,
-}
-
-const TERRAIN_STROKE: Record<TerrainType, number> = {
-  grass: 0xaad494,
-  meadow: 0xb9df9e,
-  forest_floor: 0x8ab57b,
-  road: 0xe3cda5,
-  plaza: 0xe2d5be,
-  water: 0x73bce0,
-  bridge: 0xa87648,
-}
 
 export class IsometricVillageScene extends Phaser.Scene {
   private bridge: ExploreBridge
@@ -181,19 +160,22 @@ export class IsometricVillageScene extends Phaser.Scene {
   create() {
     this.animController.ensureAllPlaceholders()
     this.animController.registerAllLoaded()
-    this.cameras.main.setBackgroundColor('#a6d89a')
-    this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT)
+    this.cameras.main.setBackgroundColor('#a8d48e')
+    this.cameras.main.setBounds(140, 60, WORLD_WIDTH - 280, WORLD_HEIGHT - 140)
 
-    // Layer 1 & 2: Ground, Roads, Plaza, River & Wooden Bridges
+    // Layer 1 & 2: Gridless Storybook Meadow, Organic Plaza, Seamless Roads, Winding Stream & Wooden Bridges
     this.drawTerrainLayer()
+    this.drawStreamLayer()
     this.waterOverlay = this.add.graphics().setDepth(12)
+    this.drawBridgesLayer()
 
-    // Layer 3: Ground Decorations (non-blocking flowers, entrance pads, future signposts)
+    // Layer 3: Ground Decorations (stepping stones, low flower beds, future signposts — zero orange circles!)
     this.drawGroundDecorLayer()
 
-    // Layer 4: 6 Official 2.5D Isometric Buildings, 12 Trees & 3 Benches (foot-anchor depth sorted)
+    // Layer 4: 7 Official 2.5D Buildings, Trees, Public Facilities & Natural Perimeter Woodland Belt
     this.drawBuildingsLayer()
     this.drawTreesAndBenchesLayer()
+    this.drawPerimeterWoodlandLayer()
 
     // Tap-to-walk target ring
     this.tapMarker = this.add.graphics().setDepth(25)
@@ -366,47 +348,95 @@ export class IsometricVillageScene extends Phaser.Scene {
     }
   }
 
-  private drawIsoDiamond(
-    g: Phaser.GameObjects.Graphics,
-    cx: number,
-    cy: number,
-    fill: number,
-    stroke: number,
-    alpha = 1,
-  ) {
-    const hw = TILE_W / 2
-    const hh = TILE_H / 2
-    g.fillStyle(fill, alpha)
-    g.lineStyle(1, stroke, 0.65)
-    g.beginPath()
-    g.moveTo(cx, cy - hh)
-    g.lineTo(cx + hw, cy)
-    g.lineTo(cx, cy + hh)
-    g.lineTo(cx - hw, cy)
-    g.closePath()
-    g.fillPath()
-    g.strokePath()
-  }
-
   private isRoadLikeTile(tx: number, ty: number): boolean {
     if (tx < 0 || ty < 0 || tx >= MAP_COLS || ty >= MAP_ROWS) return false
     const t = TERRAIN_GRID[ty][tx]
     return t === 'road' || t === 'bridge' || t === 'plaza'
   }
 
+  /** Smooth deterministic pseudo-random helper for organic grass tufts & meadow details */
+  private seededRand(seed: number): number {
+    const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453
+    return x - Math.floor(x)
+  }
+
+  /** Gentle S-curve stream centerline strictly inside the tx=17..18 water collision corridor */
+  private streamCenterTx(ty: number): number {
+    return 18.0 + Math.sin(ty * 0.42) * 0.26
+  }
+
   private drawTerrainLayer() {
     const g = this.add.graphics().setDepth(0)
     const hasPathTextures = this.textures.exists(ENV_ASSETS.path_crossroad.textureKey)
 
+    // 1. Continuous soft outer woodland & rolling hillside backdrop (eliminates raw diamond cut-off!)
+    g.fillStyle(0xa8d48e, 1)
+    g.fillRect(-500, -400, WORLD_WIDTH + 1000, WORLD_HEIGHT + 800)
+
+    // Soft outer pastel hill silhouettes framing the valley
+    g.fillStyle(0x9bc880, 0.55)
+    g.fillEllipse(WORLD_WIDTH * 0.5, WORLD_HEIGHT * 0.5, WORLD_WIDTH * 1.02, WORLD_HEIGHT * 0.94)
+    g.fillStyle(0xb9e29c, 1)
+    g.fillEllipse(WORLD_WIDTH * 0.5, WORLD_HEIGHT * 0.49, WORLD_WIDTH * 0.88, WORLD_HEIGHT * 0.82)
+
+    // 2. Soft watercolor-like meadow zones (zero grid lines!)
+    const meadowBlobs: Array<{ tx: number; ty: number; rx: number; ry: number; color: number; alpha: number }> = [
+      // Warm sunlit residential meadow (Chiikawa home & Hachiware cave)
+      { tx: 8.5, ty: 7.5, rx: 520, ry: 270, color: 0xc9eeab, alpha: 0.65 },
+      // Bright weeding meadow in northeast
+      { tx: 22.8, ty: 7.2, rx: 500, ry: 260, color: 0xd2f3b5, alpha: 0.72 },
+      // Soft central village lawn
+      { tx: 13.5, ty: 14.5, rx: 640, ry: 330, color: 0xc4ea9f, alpha: 0.55 },
+      // Warm commercial east lawn (Ramen & Food Spring)
+      { tx: 22.2, ty: 16.8, rx: 520, ry: 280, color: 0xc8edaa, alpha: 0.55 },
+      // Soft west shop lawn
+      { tx: 7.8, ty: 17.5, rx: 460, ry: 240, color: 0xc2e7a1, alpha: 0.55 },
+      // Gentle southern forest shade
+      { tx: 14.0, ty: 24.5, rx: 780, ry: 260, color: 0xa2cf89, alpha: 0.52 },
+      // Gentle northern woodland shade
+      { tx: 13.5, ty: 2.5, rx: 720, ry: 220, color: 0xa7d38d, alpha: 0.48 },
+    ]
+    for (const b of meadowBlobs) {
+      const p = tileToIso(b.tx, b.ty)
+      g.fillStyle(b.color, b.alpha)
+      g.fillEllipse(p.x, p.y, b.rx * 2, b.ry * 2)
+    }
+
+    // 3. Delicate storybook grass tufts & tiny wildflower speckles across open grass (organic, zero grid!)
+    for (let i = 0; i < 150; i++) {
+      const tx = 1.5 + this.seededRand(i * 3 + 1) * (MAP_COLS - 3)
+      const ty = 1.5 + this.seededRand(i * 3 + 2) * (MAP_ROWS - 3)
+      const gx = Math.floor(tx)
+      const gy = Math.floor(ty)
+      const t = TERRAIN_GRID[gy]?.[gx]
+      if (t !== 'grass' && t !== 'meadow' && t !== 'forest_floor') continue
+      const p = tileToIso(tx, ty)
+
+      // Tiny soft v-shaped hand-drawn grass tuft
+      g.lineStyle(1.8, 0x86b66f, 0.58)
+      g.beginPath()
+      g.moveTo(p.x - 4, p.y - 3)
+      g.lineTo(p.x - 1, p.y + 2)
+      g.lineTo(p.x + 2, p.y - 4)
+      g.strokePath()
+
+      // Occasional tiny pastel wildflower dot
+      if (i % 4 === 0) {
+        const flowerColors = [0xf9c8d9, 0xfff3a8, 0xffffff, 0xcce8ff]
+        g.fillStyle(flowerColors[i % flowerColors.length], 0.85)
+        g.fillCircle(p.x + 6, p.y - 1, 2.6)
+      }
+    }
+
+    // 4. Organic rounded storybook Central Plaza (replaces harsh square plaza grid!)
+    this.drawOrganicPlaza(g)
+
+    // 5. Seamless Batch 2 hand-drawn cream cobblestone roads (depth 5, smoothly blended into grass)
     for (let ty = 0; ty < MAP_ROWS; ty++) {
       for (let tx = 0; tx < MAP_COLS; tx++) {
-        const type = TERRAIN_GRID[ty][tx]
+        if (TERRAIN_GRID[ty][tx] !== 'road') continue
         const { x, y } = tileToIso(tx + 0.5, ty + 0.5)
-        // Draw base grass under road tiles so seamless path transparent margins blend cleanly
-        const baseType = type === 'road' && hasPathTextures ? 'grass' : type
-        this.drawIsoDiamond(g, x, y, TERRAIN_FILL[baseType], TERRAIN_STROKE[baseType])
-
-        if (type === 'road' && hasPathTextures) {
+        if (hasPathTextures) {
           const nw = this.isRoadLikeTile(tx - 1, ty)
           const ne = this.isRoadLikeTile(tx, ty - 1)
           const se = this.isRoadLikeTile(tx + 1, ty)
@@ -417,25 +447,251 @@ export class IsometricVillageScene extends Phaser.Scene {
             .setOrigin(0.5, 0.5)
             .setDisplaySize(PATH_TILE_DISPLAY_SIZE, PATH_TILE_DISPLAY_SIZE)
             .setFlip(picked.flipX, picked.flipY)
+            .setAlpha(0.97)
             .setDepth(5)
-        }
-
-        if (type === 'bridge') {
-          g.lineStyle(2, 0x8d5b34, 0.75)
-          g.beginPath()
-          g.moveTo(x - TILE_W * 0.28, y - TILE_H * 0.22)
-          g.lineTo(x + TILE_W * 0.28, y + TILE_H * 0.22)
-          g.strokePath()
-          g.fillStyle(0x7c4d28, 1)
-          g.fillCircle(x, y - TILE_H * 0.36, 3.5)
-          g.fillCircle(x, y + TILE_H * 0.36, 3.5)
+        } else {
+          g.fillStyle(0xf4e3c3, 0.92)
+          g.fillEllipse(x, y, TILE_W * 0.95, TILE_H * 0.95)
         }
       }
     }
+  }
 
-    const plazaCenter = tileToIso(13.5, 14.5)
-    g.lineStyle(3, 0xd8c3a5, 0.9)
-    g.strokeEllipse(plazaCenter.x, plazaCenter.y, 180, 90)
+  /** Soft rounded cream-pebble storybook plaza with organic irregular flagstones (zero square tile grid!) */
+  private drawOrganicPlaza(g: Phaser.GameObjects.Graphics) {
+    const c = tileToIso(13.5, 14.5)
+
+    // Soft grassy-sand blend halo
+    g.fillStyle(0xd8e0b2, 0.72)
+    g.fillEllipse(c.x, c.y, 670, 336)
+
+    // Warm cream storybook terrace base
+    g.fillStyle(0xf6ecd8, 0.98)
+    g.lineStyle(2.5, 0xd8c19e, 0.75)
+    g.fillEllipse(c.x, c.y, 616, 308)
+    g.strokeEllipse(c.x, c.y, 616, 308)
+
+    // Irregular soft pastel flagstones & cobbles scattered organically inside the plaza
+    const stoneColors = [0xefe1c4, 0xfaf3e4, 0xe8d7b8, 0xf3e7cf]
+    for (let i = 0; i < 42; i++) {
+      const ang = this.seededRand(i * 7 + 11) * Math.PI * 2
+      const rad = 0.14 + Math.sqrt(this.seededRand(i * 7 + 13)) * 0.76
+      const sx = c.x + Math.cos(ang) * 265 * rad
+      const sy = c.y + Math.sin(ang) * 130 * rad
+      const sw = 28 + this.seededRand(i * 7 + 17) * 34
+      const sh = sw * (0.44 + this.seededRand(i * 7 + 19) * 0.14)
+      g.fillStyle(stoneColors[i % stoneColors.length], 0.72)
+      g.lineStyle(1.2, 0xd6bfa0, 0.45)
+      g.fillEllipse(sx, sy, sw, sh)
+      g.strokeEllipse(sx, sy, sw, sh)
+    }
+
+    // Subtle decorative smooth pebble ring at the plaza heart
+    g.lineStyle(2.2, 0xd9c2a2, 0.65)
+    g.strokeEllipse(c.x, c.y, 176, 88)
+    g.fillStyle(0xfaf4e8, 0.65)
+    g.fillEllipse(c.x, c.y, 166, 82)
+  }
+
+  /** Soft winding hand-painted Chiikawa stream with layered banks, shallow rim, ripples & reeds */
+  private drawStreamLayer() {
+    const g = this.add.graphics().setDepth(8)
+    const samples: number[] = []
+    for (let ty = -6; ty <= MAP_ROWS + 6; ty += 0.5) {
+      samples.push(ty)
+    }
+
+    const drawBand = (halfWidthTiles: number, fill: number, alpha: number, stroke?: number, strokeW = 0) => {
+      const leftPts: Array<{ x: number; y: number }> = []
+      const rightPts: Array<{ x: number; y: number }> = []
+      for (const ty of samples) {
+        const cx = this.streamCenterTx(ty)
+        const wobble = Math.sin(ty * 0.95) * 0.08
+        leftPts.push(tileToIso(cx - halfWidthTiles + wobble, ty))
+        rightPts.push(tileToIso(cx + halfWidthTiles - wobble * 0.7, ty))
+      }
+      g.fillStyle(fill, alpha)
+      g.beginPath()
+      g.moveTo(leftPts[0].x, leftPts[0].y)
+      for (let i = 1; i < leftPts.length; i++) g.lineTo(leftPts[i].x, leftPts[i].y)
+      for (let i = rightPts.length - 1; i >= 0; i--) g.lineTo(rightPts[i].x, rightPts[i].y)
+      g.closePath()
+      g.fillPath()
+      if (stroke !== undefined && strokeW > 0) {
+        g.lineStyle(strokeW, stroke, 0.55)
+        g.strokePath()
+      }
+    }
+
+    // 1. Soft grassy-sand outer bank transition
+    drawBand(1.42, 0xd7dfb7, 0.78)
+    // 2. Warm creamy pebbled shore
+    drawBand(1.18, 0xeadac0, 0.92, 0xcab393, 2)
+    // 3. Shallow pastel turquoise water edge
+    drawBand(0.98, 0xb2e3f7, 0.98)
+    // 4. Dreamy sky-blue stream water
+    drawBand(0.84, 0x86cdf0, 1)
+    // 5. Gentle deeper center current
+    drawBand(0.42, 0x70bce6, 0.55)
+
+    // Delicate hand-drawn shore pebbles & riverside reeds along both banks (skip bridge tiles)
+    const bridgeTys = [9, 13, 14, 19, 20]
+    for (let ty = 1; ty < MAP_ROWS - 1; ty += 1.4) {
+      if (bridgeTys.some((bt) => Math.abs(ty - (bt + 0.5)) < 1.1)) continue
+      const cx = this.streamCenterTx(ty)
+      for (const side of [-1.22, 1.22]) {
+        const p = tileToIso(cx + side, ty)
+        g.fillStyle(0xd9ccb8, 0.85)
+        g.lineStyle(1.2, 0x9b8873, 0.55)
+        g.fillEllipse(p.x, p.y, 11, 6)
+        g.strokeEllipse(p.x, p.y, 11, 6)
+
+        if (Math.floor(ty * 2) % 2 === 0) {
+          g.lineStyle(2, 0x74aa63, 0.72)
+          g.beginPath()
+          g.moveTo(p.x + 5, p.y + 1)
+          g.lineTo(p.x + 3, p.y - 8)
+          g.moveTo(p.x + 8, p.y + 1)
+          g.lineTo(p.x + 11, p.y - 7)
+          g.strokePath()
+        }
+      }
+    }
+  }
+
+  /** Storybook hand-drawn arched wooden footbridges with planks, rounded posts & soft road ramps */
+  private drawBridgesLayer() {
+    const bridges: Array<{ ty0: number; ty1: number }> = [
+      { ty0: 9.05, ty1: 9.95 },
+      { ty0: 13.08, ty1: 14.92 },
+      { ty0: 19.08, ty1: 20.92 },
+    ]
+
+    for (const br of bridges) {
+      const midTy = (br.ty0 + br.ty1) / 2
+      const cx = this.streamCenterTx(midTy)
+      const txLeft = cx - 1.38
+      const txRight = cx + 1.38
+
+      const backG = this.add.graphics().setDepth(14)
+      const pTL = tileToIso(txLeft, br.ty0)
+      const pTR = tileToIso(txRight, br.ty0)
+      const pBR = tileToIso(txRight, br.ty1)
+      const pBL = tileToIso(txLeft, br.ty1)
+
+      // 1. Soft water shadow cast below bridge deck
+      backG.fillStyle(0x3a5f78, 0.24)
+      backG.beginPath()
+      backG.moveTo(pTL.x, pTL.y + 11)
+      backG.lineTo(pTR.x, pTR.y + 11)
+      backG.lineTo(pBR.x, pBR.y + 13)
+      backG.lineTo(pBL.x, pBL.y + 13)
+      backG.closePath()
+      backG.fillPath()
+
+      // 2. Soft sandy-cream ramp pads blending bridge ends smoothly into cobblestone roads
+      const leftPad = tileToIso(txLeft - 0.15, midTy)
+      const rightPad = tileToIso(txRight + 0.15, midTy)
+      const padH = (br.ty1 - br.ty0) * 34 + 14
+      backG.fillStyle(0xebd9bc, 0.9)
+      backG.fillEllipse(leftPad.x, leftPad.y, 44, padH)
+      backG.fillEllipse(rightPad.x, rightPad.y, 44, padH)
+
+      // 3. Individual slightly-arched honey-wood planks with warm-brown hand-drawn outlines
+      const plankCount = 9
+      for (let i = 0; i < plankCount; i++) {
+        const t0 = i / plankCount
+        const t1 = (i + 1) / plankCount
+        const tMid = (t0 + t1) / 2
+        const arch0 = Math.sin(t0 * Math.PI) * 9
+        const arch1 = Math.sin(t1 * Math.PI) * 9
+
+        const x0 = txLeft + (txRight - txLeft) * t0
+        const x1 = txLeft + (txRight - txLeft) * t1
+
+        const a = tileToIso(x0, br.ty0)
+        const b = tileToIso(x1, br.ty0)
+        const c = tileToIso(x1, br.ty1)
+        const d = tileToIso(x0, br.ty1)
+
+        // Subtle wooden side thickness on front edge
+        backG.fillStyle(0xa97243, 1)
+        backG.beginPath()
+        backG.moveTo(d.x, d.y - arch0)
+        backG.lineTo(c.x, c.y - arch1)
+        backG.lineTo(c.x, c.y - arch1 + 7)
+        backG.lineTo(d.x, d.y - arch0 + 7)
+        backG.closePath()
+        backG.fillPath()
+
+        // Top plank face
+        const plankColor = i % 2 === 0 ? 0xdda870 : 0xd39b62
+        backG.fillStyle(plankColor, 1)
+        backG.lineStyle(1.8, 0x6b4e3d, 0.85)
+        backG.beginPath()
+        backG.moveTo(a.x, a.y - arch0)
+        backG.lineTo(b.x, b.y - arch1)
+        backG.lineTo(c.x, c.y - arch1)
+        backG.lineTo(d.x, d.y - arch0)
+        backG.closePath()
+        backG.fillPath()
+        backG.strokePath()
+
+        // Cute tiny wood nail dots on edges
+        if (i % 2 === 0) {
+          const nailTop = tileToIso(txLeft + (txRight - txLeft) * tMid, br.ty0 + 0.14)
+          const nailBot = tileToIso(txLeft + (txRight - txLeft) * tMid, br.ty1 - 0.14)
+          const archM = Math.sin(tMid * Math.PI) * 9
+          backG.fillStyle(0x6b4e3d, 0.65)
+          backG.fillCircle(nailTop.x, nailTop.y - archM, 1.8)
+          backG.fillCircle(nailBot.x, nailBot.y - archM, 1.8)
+        }
+      }
+
+      // 4. Cute arched wooden handrail & round-topped posts on the back edge (behind crossing characters)
+      const railPosts = [0.06, 0.36, 0.64, 0.94]
+      const backTopPts: Array<{ x: number; y: number }> = []
+      for (const f of railPosts) {
+        const px = txLeft + (txRight - txLeft) * f
+        const arch = Math.sin(f * Math.PI) * 9
+        const base = tileToIso(px, br.ty0)
+        const topY = base.y - arch - 20
+        backTopPts.push({ x: base.x, y: topY })
+
+        backG.fillStyle(0xb97f4c, 1)
+        backG.lineStyle(2, 0x6b4e3d, 0.9)
+        backG.fillRoundedRect(base.x - 4, topY, 8, 22, 4)
+        backG.strokeRoundedRect(base.x - 4, topY, 8, 22, 4)
+        backG.fillStyle(0xe3b17c, 1)
+        backG.fillCircle(base.x, topY, 4.5)
+        backG.strokeCircle(base.x, topY, 4.5)
+      }
+      // Connecting curved wooden top rail
+      backG.lineStyle(4.5, 0x6b4e3d, 0.9)
+      backG.beginPath()
+      backG.moveTo(backTopPts[0].x, backTopPts[0].y + 4)
+      for (let i = 1; i < backTopPts.length; i++) backG.lineTo(backTopPts[i].x, backTopPts[i].y + 4)
+      backG.strokePath()
+      backG.lineStyle(2.5, 0xdba56e, 1)
+      backG.beginPath()
+      backG.moveTo(backTopPts[0].x, backTopPts[0].y + 4)
+      for (let i = 1; i < backTopPts.length; i++) backG.lineTo(backTopPts[i].x, backTopPts[i].y + 4)
+      backG.strokePath()
+
+      // 5. Low front corner wooden bollards (depth-sorted cleanly on front edge so characters walk behind them)
+      const frontG = this.add.graphics().setDepth(depthFromFoot(cx, br.ty1, 2))
+      for (const f of [0.06, 0.94]) {
+        const px = txLeft + (txRight - txLeft) * f
+        const base = tileToIso(px, br.ty1)
+        frontG.fillStyle(0xb97f4c, 1)
+        frontG.lineStyle(2, 0x6b4e3d, 0.9)
+        frontG.fillRoundedRect(base.x - 4, base.y - 16, 8, 18, 4)
+        frontG.strokeRoundedRect(base.x - 4, base.y - 16, 8, 18, 4)
+        frontG.fillStyle(0xe3b17c, 1)
+        frontG.fillCircle(base.x, base.y - 16, 4.5)
+        frontG.strokeCircle(base.x, base.y - 16, 4.5)
+      }
+    }
   }
 
   private drawGroundDecorLayer() {
@@ -456,13 +712,8 @@ export class IsometricVillageScene extends Phaser.Scene {
         .setDepth(18)
     }
 
-    for (const lm of VILLAGE_LANDMARKS) {
-      const { x, y } = tileToIso(lm.entrance.tx, lm.entrance.ty)
-      g.fillStyle(0xffe082, 0.32)
-      g.lineStyle(2, 0xd98a2b, 0.8)
-      g.fillEllipse(x, y, 54, 26)
-      g.strokeEllipse(x, y, 54, 26)
-    }
+    // NOTE: Orange MMO entrance circles removed! Interaction prompts appear naturally via
+    // bottom action pill + soft signplate highlight when the player approaches each building.
 
     this.signpostLabelAnchors = []
     for (const sign of FUTURE_SIGNPOSTS) {
@@ -645,6 +896,62 @@ export class IsometricVillageScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Natural storybook perimeter belt wrapping all 4 edges of the village outside the walkable bounds
+   * (trees, flowering bushes, garden rocks & soft hills so players never see a cut-off map void).
+   */
+  private drawPerimeterWoodlandLayer() {
+    const borderTrees: Array<{ tx: number; ty: number; kind: 'tree_round_green' | 'tree_round_pink' | 'tree_small_green' | 'bush_round' }> = []
+
+    // North & South outer woodland edges (skip stream corridor tx=16.5..19.5 & main N/S trails tx=11.5..14.5)
+    for (let tx = 1.0; tx <= 27.0; tx += 2.6) {
+      if ((tx > 11.4 && tx < 14.6) || (tx > 16.4 && tx < 19.6)) continue
+      const jitterN = (this.seededRand(tx * 11) - 0.5) * 0.7
+      const jitterS = (this.seededRand(tx * 17) - 0.5) * 0.7
+      borderTrees.push({
+        tx: tx + jitterN,
+        ty: 0.7 + this.seededRand(tx * 5) * 0.7,
+        kind: Math.floor(tx) % 5 === 0 ? 'tree_round_pink' : Math.floor(tx) % 3 === 0 ? 'tree_small_green' : 'tree_round_green',
+      })
+      borderTrees.push({
+        tx: tx + jitterS,
+        ty: 26.8 + this.seededRand(tx * 9) * 0.7,
+        kind: Math.floor(tx) % 4 === 0 ? 'tree_round_pink' : Math.floor(tx) % 3 === 0 ? 'bush_round' : 'tree_round_green',
+      })
+    }
+
+    // West & East outer woodland edges
+    for (let ty = 2.0; ty <= 26.0; ty += 2.7) {
+      const jitterW = (this.seededRand(ty * 13) - 0.5) * 0.6
+      const jitterE = (this.seededRand(ty * 19) - 0.5) * 0.6
+      borderTrees.push({
+        tx: 0.6 + this.seededRand(ty * 7) * 0.7,
+        ty: ty + jitterW,
+        kind: Math.floor(ty) % 5 === 0 ? 'tree_round_pink' : Math.floor(ty) % 2 === 0 ? 'tree_round_green' : 'bush_round',
+      })
+      borderTrees.push({
+        tx: 26.9 + this.seededRand(ty * 3) * 0.7,
+        ty: ty + jitterE,
+        kind: Math.floor(ty) % 4 === 0 ? 'tree_round_pink' : Math.floor(ty) % 3 === 0 ? 'tree_small_green' : 'tree_round_green',
+      })
+    }
+
+    for (const item of borderTrees) {
+      const spec = ENV_ASSETS[item.kind]
+      if (!this.textures.exists(spec.textureKey)) continue
+      const { x, y } = tileToIso(item.tx, item.ty)
+      const depth = depthFromFoot(item.tx, item.ty, 0)
+      const scale = item.kind === 'bush_round' ? 1.05 : 0.96 + this.seededRand(item.tx * 23 + item.ty) * 0.16
+      const sz = Math.round(spec.displaySize * scale)
+
+      this.add
+        .image(x, y, spec.textureKey)
+        .setOrigin(spec.anchorX, spec.anchorY)
+        .setDisplaySize(sz, sz)
+        .setDepth(depth)
+    }
+  }
+
   private createPlayer() {
     const pos = tileToIso(this.playerTx, this.playerTy)
     this.playerActor = new IllustrationActor({
@@ -783,15 +1090,24 @@ export class IsometricVillageScene extends Phaser.Scene {
 
   private drawRiverShimmer() {
     this.waterOverlay.clear()
-    this.waterOverlay.lineStyle(2, 0xffffff, 0.42)
-    for (let ty = 2; ty < MAP_ROWS - 2; ty += 3) {
-      if (TERRAIN_GRID[ty][17] !== 'water') continue
-      const { x, y } = tileToIso(17.9, ty + 0.5)
-      const shift = Math.sin(this.waterPhase + ty) * 8
+    for (let ty = -2; ty < MAP_ROWS + 2; ty += 2.2) {
+      const gy = Math.floor(ty)
+      if (gy >= 0 && gy < MAP_ROWS && TERRAIN_GRID[gy][17] !== 'water') continue
+      const cx = this.streamCenterTx(ty)
+      const { x, y } = tileToIso(cx, ty + 0.4)
+      const drift = Math.sin(this.waterPhase + ty * 0.9) * 7
+
+      // Soft curved white water ripple following the gentle stream current
+      this.waterOverlay.lineStyle(2.2, 0xffffff, 0.48)
       this.waterOverlay.beginPath()
-      this.waterOverlay.moveTo(x - 14 + shift, y)
-      this.waterOverlay.lineTo(x + 14 + shift, y)
+      this.waterOverlay.moveTo(x - 14 + drift, y - 5)
+      this.waterOverlay.lineTo(x + drift, y - 1)
+      this.waterOverlay.lineTo(x + 14 + drift, y + 4)
       this.waterOverlay.strokePath()
+
+      // Tiny sparkling highlight dot
+      this.waterOverlay.fillStyle(0xffffff, 0.55)
+      this.waterOverlay.fillCircle(x - 8 - drift * 0.6, y + 6, 2.1)
     }
   }
 

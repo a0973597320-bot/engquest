@@ -341,20 +341,27 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
         className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
         style={{ fontFamily: TC_FONT_STACK }}
       >
-        {/* 6 Building Signplates (13.5px crisp bold TC) */}
-        {VILLAGE_LANDMARKS.map((lm) => (
-          <div
-            key={lm.id}
-            ref={(el) => {
-              if (el) labelRefs.current.set(`lm_${lm.id}`, el)
-              else labelRefs.current.delete(`lm_${lm.id}`)
-            }}
-            style={{ opacity: 0, willChange: 'transform' }}
-            className="absolute left-0 top-0 whitespace-nowrap rounded-full border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 px-2.5 py-0.5 text-[13.5px] font-bold leading-snug text-[#4A3728] shadow-md"
-          >
-            {lm.badge} {lm.name}
-          </div>
-        ))}
+        {/* 7 Building Signplates (13.5px crisp bold TC; softly glows when player approaches entrance!) */}
+        {VILLAGE_LANDMARKS.map((lm) => {
+          const isNear = nearbyLandmark?.id === lm.id
+          return (
+            <div
+              key={lm.id}
+              ref={(el) => {
+                if (el) labelRefs.current.set(`lm_${lm.id}`, el)
+                else labelRefs.current.delete(`lm_${lm.id}`)
+              }}
+              style={{ opacity: 0, willChange: 'transform' }}
+              className={`absolute left-0 top-0 whitespace-nowrap rounded-full border-2 px-2.5 py-0.5 text-[13.5px] font-bold leading-snug transition-colors ${
+                isNear
+                  ? 'border-[#C87D28] bg-[#FFE89E] text-[#4A3728] shadow-lg ring-2 ring-[#FFF8E1]'
+                  : 'border-[#6B4E3D] bg-[#FFFDF6]/95 text-[#4A3728] shadow-md'
+              }`}
+            >
+              {lm.badge} {lm.name}
+            </div>
+          )
+        })}
 
         {/* Future Signposts */}
         {FUTURE_SIGNPOSTS.map((sign) => (
