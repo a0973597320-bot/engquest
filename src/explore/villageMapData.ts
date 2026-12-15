@@ -178,10 +178,10 @@ export const VILLAGE_LANDMARKS: LandmarkDef[] = [
     sprite: {
       textureKey: 'building_work_hall',
       imageUrl: '/assets/village/buildings/building_work_hall.png',
-      bbox: [111, 80, 911, 919],
+      bbox: [94, 101, 929, 918],
       anchorX: 0.5,
-      anchorY: 0.8975,
-      displayWidth: 345,
+      anchorY: 0.8965,
+      displayWidth: 330,
     },
     roofColor: 0xc58b59,
     wallColor: 0xfff3dd,
@@ -222,10 +222,10 @@ export const VILLAGE_LANDMARKS: LandmarkDef[] = [
     sprite: {
       textureKey: 'building_armor_shop',
       imageUrl: '/assets/village/buildings/building_armor_shop.png',
-      bbox: [92, 101, 929, 919],
+      bbox: [104, 83, 918, 918],
       anchorX: 0.5,
-      anchorY: 0.8975,
-      displayWidth: 310,
+      anchorY: 0.8965,
+      displayWidth: 315,
     },
     roofColor: 0xf6b2c6,
     wallColor: 0xfffdf6,
@@ -283,7 +283,7 @@ export const VILLAGE_DECOR_PROPS: VillageDecorProp[] = [
   // Streetlamps at key intersections & building approaches (compact pole collision)
   { id: 'lamp_plaza_nw', kind: 'streetlamp_warm', tx: 10.6, ty: 11.7, collisionRadius: 0.25 },
   { id: 'lamp_plaza_ne', kind: 'streetlamp_warm', tx: 15.6, ty: 11.7, collisionRadius: 0.25, flipX: true },
-  { id: 'lamp_res_lane', kind: 'streetlamp_wood', tx: 8.6, ty: 8.1, collisionRadius: 0.25 },
+  { id: 'lamp_res_lane', kind: 'streetlamp_wood', tx: 8.8, ty: 8.85, collisionRadius: 0.25 },
   { id: 'lamp_ramen', kind: 'streetlamp_warm', tx: 20.6, ty: 11.8, collisionRadius: 0.25, flipX: true },
   { id: 'lamp_shop', kind: 'streetlamp_wood', tx: 10.2, ty: 19.6, collisionRadius: 0.25 },
 

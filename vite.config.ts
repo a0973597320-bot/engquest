@@ -65,7 +65,7 @@ export default defineConfig({
               url.pathname.startsWith('/assets/village/environment/paths/'),
             handler: 'CacheFirst',
             options: {
-              cacheName: 'engquest-explore-runtime-v2',
+              cacheName: 'engquest-explore-runtime-v3',
               expiration: {
                 maxEntries: 90,
                 maxAgeSeconds: 14 * 24 * 60 * 60,

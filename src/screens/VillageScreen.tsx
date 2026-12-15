@@ -23,6 +23,7 @@ interface Props {
   onOpenSettings: () => void
   autoOpenFoodSpring?: boolean
   onFoodSpringHandled?: () => void
+  onFoodSpringClosed?: () => void
 }
 
 interface LandmarkNotice {
@@ -41,6 +42,7 @@ export default function VillageScreen({
   onOpenSettings,
   autoOpenFoodSpring = false,
   onFoodSpringHandled,
+  onFoodSpringClosed,
 }: Props) {
   const g = useGame()
   const { save, profileId } = g
@@ -211,7 +213,15 @@ export default function VillageScreen({
         />
       </div>
 
-      {springEvent && <FoodSpringModal event={springEvent} onClose={() => setSpringEvent(null)} />}
+      {springEvent && (
+        <FoodSpringModal
+          event={springEvent}
+          onClose={() => {
+            setSpringEvent(null)
+            onFoodSpringClosed?.()
+          }}
+        />
+      )}
       {showPartners && <CompanionSelector mode="village" onClose={() => setShowPartners(false)} />}
       {activeGuide && (
         <TutorialModalGuide
@@ -250,6 +260,7 @@ export default function VillageScreen({
               onClick={() => {
                 sfx.click()
                 setNotice(null)
+                onFoodSpringClosed?.()
               }}
               className="btn-3d btn-butter mt-4 min-h-[44px] w-full !rounded-full !border-2 !border-b-4 !border-[#6B4E3D] py-2 text-sm"
             >

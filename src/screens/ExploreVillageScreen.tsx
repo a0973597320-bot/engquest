@@ -14,7 +14,13 @@ import { speak } from '../utils/speech'
 import { TutorialModalGuide, type GuideStep } from '../components/TutorialOverlay'
 import ExploreAvatarPicker from '../components/ExploreAvatarPicker'
 import { setTutorialStatus, shouldAutoStartTutorial } from '../utils/tutorialStore'
-import { IsometricVillageScene, type CameraMode, type ExploreBridge, type WorldLabelPos } from '../explore/IsometricVillageScene'
+import {
+  IsometricVillageScene,
+  type CameraMode,
+  type ExploreBridge,
+  type ExploreReturnState,
+  type WorldLabelPos,
+} from '../explore/IsometricVillageScene'
 import {
   DEFAULT_SPAWN_TILE,
   FUTURE_SIGNPOSTS,
@@ -52,9 +58,9 @@ function ExploreActorPortrait({ id, name, sizeClass }: { id: ExploreActorId; nam
 const TC_FONT_STACK = '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif'
 
 interface Props {
-  initialSpawn?: { tx: number; ty: number }
+  initialState?: ExploreReturnState
   onExitQuickNav: () => void
-  onEnterLandmark: (action: LandmarkAction, returnTile: { tx: number; ty: number }) => void
+  onEnterLandmark: (action: LandmarkAction, returnState: ExploreReturnState) => void
 }
 
 const EXPLORE_TUTORIAL_STEPS: GuideStep[] = [
@@ -80,7 +86,7 @@ const EXPLORE_TUTORIAL_STEPS: GuideStep[] = [
 
 const JOYSTICK_MAX_RADIUS = 40
 
-export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onEnterLandmark }: Props) {
+export default function ExploreVillageScreen({ initialState, onExitQuickNav, onEnterLandmark }: Props) {
   const g = useGame()
   const { save, profileId } = g
   const unlockedChars = useMemo(
@@ -131,7 +137,16 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
       setShowCaveVisit(true)
       return
     }
-    onEnterLandmark(lm.id, lm.returnTile)
+    const captured: ExploreReturnState = bridgeRef.current.captureState?.() ?? {
+      tx: lm.returnTile.tx,
+      ty: lm.returnTile.ty,
+      dir: 'down',
+      zoom: bridgeRef.current.getZoom?.() ?? 0.9,
+      cameraScrollX: 0,
+      cameraScrollY: 0,
+      cameraMode: 'follow',
+    }
+    onEnterLandmark(lm.id, captured)
   }
   const handleLandmarkTriggerRef = useRef(handleLandmarkTrigger)
   handleLandmarkTriggerRef.current = handleLandmarkTrigger
@@ -139,7 +154,8 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
   const bridgeRef = useRef<ExploreBridge>({
     playerCharId: avatarId,
     playerNickname: save.profile?.nickname ?? '除草新人',
-    spawnTile: initialSpawn ?? DEFAULT_SPAWN_TILE,
+    spawnTile: initialState ? { tx: initialState.tx, ty: initialState.ty } : DEFAULT_SPAWN_TILE,
+    initialState,
     joystick: { x: 0, y: 0 },
     paused: false,
     onNearbyLandmark: (lm) => setNearbyLandmark(lm),
@@ -208,7 +224,10 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
       unlockedChars,
     )
     bridgeRef.current.playerNickname = save.profile?.nickname ?? '除草新人'
-    bridgeRef.current.spawnTile = initialSpawn ?? DEFAULT_SPAWN_TILE
+    bridgeRef.current.spawnTile = initialState
+      ? { tx: initialState.tx, ty: initialState.ty }
+      : DEFAULT_SPAWN_TILE
+    bridgeRef.current.initialState = initialState
 
     const scene = new IsometricVillageScene(bridgeRef.current)
     const game = new Phaser.Game({
@@ -262,7 +281,7 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
     }
     // Note: avatarId swaps live via bridgeRef.current.setPlayerAvatar without destroying Phaser!
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileId, initialSpawn, save.profile?.nickname])
+  }, [profileId, initialState, save.profile?.nickname])
 
   const handleConfirmAvatar = (nextId: CharacterId) => {
     setExploreAvatar(profileId, nextId)
@@ -659,7 +678,7 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
                 }}
                 className="min-h-[44px] w-full rounded-2xl border-2 border-b-4 border-[#6B4E3D] bg-[#FFE082] text-xs font-black text-[#4A3728] active:translate-y-0.5 active:border-b-2"
               >
-                繼續在村莊散步 ▶
+                ← 返回村莊・繼續散步
               </button>
             </div>
           </div>

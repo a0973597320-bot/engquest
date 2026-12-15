@@ -84,6 +84,15 @@ export class IllustrationActor {
     return this.dir
   }
 
+  /** Restores exact facing direction (e.g., when returning from a facility back into the 2.5D village). */
+  public setDirection(nextDir: CardinalDir) {
+    this.dir = nextDir
+    if (this.usingSheet) {
+      this.sprite.setFlipX(false)
+      this.animController.playOnSprite(this.sprite, this.characterId, 'idle', this.dir)
+    }
+  }
+
   public isUsingSpriteSheet(): boolean {
     return this.usingSheet
   }

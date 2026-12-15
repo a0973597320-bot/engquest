@@ -12,6 +12,7 @@ import MistakesScreen from './screens/MistakesScreen'
 import ShopScreen from './screens/ShopScreen'
 import SettingsScreen from './screens/SettingsScreen'
 import BattleScreen, { type BattleConfig } from './screens/BattleScreen'
+import type { ExploreReturnState } from './explore/IsometricVillageScene'
 import { getActive, listProfiles, saveProfiles, setActive } from './utils/storage'
 import { supabase } from './lib/supabase'
 import { initSpeech } from './utils/speech'
@@ -162,7 +163,7 @@ function Shell() {
   const [inRoom, setInRoom] = useState(false)
   const [inRamen, setInRamen] = useState(false)
   const [inExplore, setInExplore] = useState(false)
-  const [exploreReturnTile, setExploreReturnTile] = useState<{ tx: number; ty: number } | undefined>(undefined)
+  const [exploreReturnState, setExploreReturnState] = useState<ExploreReturnState | undefined>(undefined)
   const [returnToExploreAfterSub, setReturnToExploreAfterSub] = useState(false)
   const [triggerFoodSpring, setTriggerFoodSpring] = useState(false)
   const [battle, setBattle] = useState<{ cfg: BattleConfig; key: number } | null>(null)
@@ -298,28 +299,23 @@ function Shell() {
           }
         >
           <ExploreVillageScreen
-            initialSpawn={exploreReturnTile}
+            initialState={exploreReturnState}
             onExitQuickNav={() => setInExplore(false)}
-            onEnterLandmark={(action, returnTile) => {
-              setExploreReturnTile(returnTile)
+            onEnterLandmark={(action, returnState) => {
+              setExploreReturnState(returnState)
               setInExplore(false)
+              setReturnToExploreAfterSub(true)
               if (action === 'room') {
-                setReturnToExploreAfterSub(true)
                 setInRoom(true)
               } else if (action === 'weeding') {
-                setReturnToExploreAfterSub(true)
                 setInWeeding(true)
               } else if (action === 'ramen') {
-                setReturnToExploreAfterSub(true)
                 setInRamen(true)
               } else if (action === 'map') {
-                setReturnToExploreAfterSub(false)
                 setTab('map')
               } else if (action === 'shop') {
-                setReturnToExploreAfterSub(false)
                 setTab('shop')
               } else if (action === 'food_spring') {
-                setReturnToExploreAfterSub(false)
                 setTab('village')
                 setTriggerFoodSpring(true)
               }
@@ -391,18 +387,36 @@ function Shell() {
         </div>
       )}
 
-      {/* Compact top-right Settings gear on non-village tabs (VillageScreen renders its own in sky HUD) */}
+      {/* Unified Safe-Area Top Header Bar on non-village facility tabs (← 返回村莊 + Settings gear) */}
       {tab !== 'village' && (
-        <button
-          onClick={() => {
-            sfx.click()
-            setShowSettings(true)
-          }}
-          aria-label="設定與同步"
-          className="safe-top-pos absolute right-3 z-30 flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] text-[#5C4D44] shadow-md active:translate-y-0.5 active:border-b-2"
-        >
-          <Settings size={18} strokeWidth={2.4} />
-        </button>
+        <div className="safe-t flex shrink-0 items-center justify-between gap-2 bg-rpg px-3 pb-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              sfx.click()
+              if (returnToExploreAfterSub) {
+                setReturnToExploreAfterSub(false)
+                setInExplore(true)
+              } else {
+                setTab('village')
+              }
+            }}
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] px-3.5 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5 active:border-b-2"
+          >
+            <ArrowLeft size={15} /> 返回村莊
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              sfx.click()
+              setShowSettings(true)
+            }}
+            aria-label="設定與同步"
+            className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] text-[#5C4D44] shadow-md active:translate-y-0.5 active:border-b-2"
+          >
+            <Settings size={18} strokeWidth={2.4} />
+          </button>
+        </div>
       )}
 
       <div className="min-h-0 flex-1">
@@ -417,6 +431,12 @@ function Shell() {
             onOpenSettings={() => setShowSettings(true)}
             autoOpenFoodSpring={triggerFoodSpring}
             onFoodSpringHandled={() => setTriggerFoodSpring(false)}
+            onFoodSpringClosed={() => {
+              if (returnToExploreAfterSub) {
+                setReturnToExploreAfterSub(false)
+                setInExplore(true)
+              }
+            }}
           />
         )}
         {tab === 'map' && (

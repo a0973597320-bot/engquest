@@ -29,8 +29,19 @@ import {
 import { VILLAGE_NPCS, type NpcMoodIcon, type VillageNpcDef } from './npcData'
 import { IllustrationActor } from './IllustrationActor'
 import { ExploreAnimationController } from './ExploreAnimationController'
+import type { CardinalDir } from './exploreAnimMeta'
 
 export type CameraMode = 'follow' | 'free'
+
+export interface ExploreReturnState {
+  tx: number
+  ty: number
+  dir: CardinalDir
+  zoom: number
+  cameraScrollX: number
+  cameraScrollY: number
+  cameraMode: CameraMode
+}
 
 export interface WorldLabelPos {
   id: string
@@ -44,6 +55,8 @@ export interface ExploreBridge {
   playerCharId: CharacterId
   playerNickname: string
   spawnTile: { tx: number; ty: number }
+  /** Full preserved return snapshot (position, facing dir, camera zoom & scroll) when returning from any facility */
+  initialState?: ExploreReturnState
   joystick: { x: number; y: number }
   paused: boolean
   onNearbyLandmark: (lm: LandmarkDef | null) => void
@@ -60,6 +73,7 @@ export interface ExploreBridge {
   zoomBy?: (delta: number) => void
   recenter?: () => void
   getZoom?: () => number
+  captureState?: () => ExploreReturnState
   setPlayerAvatar?: (charId: CharacterId) => void
 }
 
@@ -252,15 +266,33 @@ export class IsometricVillageScene extends Phaser.Scene {
       this.dragState.dragged = false
     })
 
-    // Initial responsive camera zoom & smooth follow
-    const initialZoom = this.scale.width < 430 ? 0.88 : 0.98
+    // Initial responsive camera zoom & smooth follow (or exact restored snapshot when returning from a facility!)
+    const restored = this.bridge.initialState
+    const initialZoom = restored?.zoom ?? (this.scale.width < 430 ? 0.88 : 0.98)
     this.lastZoom = initialZoom
     this.cameras.main.setZoom(initialZoom)
-    this.cameras.main.startFollow(this.playerActor.container, true, 0.12, 0.12)
-    this.cameras.main.centerOn(this.playerActor.container.x, this.playerActor.container.y)
-    this.setCameraMode('follow')
+    if (restored?.dir) {
+      this.playerActor.setDirection(restored.dir)
+    }
+    if (restored?.cameraMode === 'free') {
+      this.cameras.main.setScroll(restored.cameraScrollX, restored.cameraScrollY)
+      this.setCameraMode('free')
+    } else {
+      this.cameras.main.startFollow(this.playerActor.container, true, 0.12, 0.12)
+      this.cameras.main.centerOn(this.playerActor.container.x, this.playerActor.container.y)
+      this.setCameraMode('follow')
+    }
 
-    // Bind camera & avatar control helpers for React HUD
+    // Bind camera & state-capture helpers for React HUD & facility navigation
+    this.bridge.captureState = (): ExploreReturnState => ({
+      tx: this.playerTx,
+      ty: this.playerTy,
+      dir: this.playerActor.getDirection(),
+      zoom: this.lastZoom,
+      cameraScrollX: this.cameras.main.scrollX,
+      cameraScrollY: this.cameras.main.scrollY,
+      cameraMode: this.cameraMode,
+    })
     this.bridge.zoomBy = (delta: number) => {
       const next = Phaser.Math.Clamp(Number((this.lastZoom + delta).toFixed(2)), 0.58, 1.45)
       this.lastZoom = next
@@ -541,27 +573,27 @@ export class IsometricVillageScene extends Phaser.Scene {
           { tx: 22.2, ty: 8.5 },
         ],
       },
-      // West Work Hall & Armor Shop curving loop
+      // West Work Hall curving lane (staggered Y-junction into the plaza, avoiding any X-crossroad)
       {
-        baseW: 0.88,
+        baseW: 0.86,
         pts: [
           { tx: 7.0, ty: 9.1 },
-          { tx: 7.3, ty: 11.4 },
-          { tx: 8.7, ty: 13.5 },
-          { tx: 11.0, ty: 14.0 },
-          { tx: 13.2, ty: 14.2 },
+          { tx: 7.4, ty: 11.4 },
+          { tx: 9.0, ty: 13.4 },
+          { tx: 11.6, ty: 13.8 },
+          { tx: 13.3, ty: 14.1 },
         ],
       },
-      // Southwest Armor Shop to South Bridge & Food Spring curving lane
+      // Southwest Armor Shop meandering loop (offset south fork connecting cleanly to South Bridge & Food Spring)
       {
-        baseW: 0.88,
+        baseW: 0.84,
         pts: [
-          { tx: 7.5, ty: 14.2 },
-          { tx: 7.2, ty: 16.4 },
-          { tx: 7.9, ty: 18.4 },
-          { tx: 10.6, ty: 19.1 },
-          { tx: 13.0, ty: 19.0 },
-          { tx: 15.4, ty: 19.6 },
+          { tx: 8.6, ty: 13.8 },
+          { tx: 7.4, ty: 16.0 },
+          { tx: 7.9, ty: 18.2 },
+          { tx: 10.4, ty: 19.3 },
+          { tx: 12.9, ty: 19.6 },
+          { tx: 15.3, ty: 19.9 },
           { tx: 17.0, ty: 20.0 },
           { tx: 19.8, ty: 20.1 },
           { tx: 20.4, ty: 20.2 },
@@ -650,71 +682,72 @@ export class IsometricVillageScene extends Phaser.Scene {
   }
 
   /**
-   * Soft, asymmetrical cream gathering clearing (Central Plaza).
-   * Zero summoning circles, zero rigid ellipse rings, zero polka-dot grids —
-   * just a cozy storybook clearing with irregular polygonal flagstones & soft grass edges.
+   * Soft, natural cream-earth & short-grass gathering clearing (Central Plaza V3).
+   * Zero RPG stone slabs, zero circular rings — just a gentle sunlit clearing where
+   * little characters chat and rest, accented by a few small scattered round pebbles & clover.
    */
   private drawOrganicPlaza(g: Phaser.GameObjects.Graphics) {
     const c = tileToIso(13.5, 14.5)
 
-    // Asymmetrical soft grass-to-cream transition clouds
+    // Soft grass-to-cream natural transition
     const haloBlobs = [
-      { ox: -32, oy: -12, rx: 280, ry: 142 },
-      { ox: 48, oy: 14, rx: 265, ry: 136 },
-      { ox: -10, oy: 26, rx: 240, ry: 118 },
-      { ox: 18, oy: -22, rx: 235, ry: 114 },
+      { ox: -34, oy: -12, rx: 270, ry: 136 },
+      { ox: 46, oy: 14, rx: 255, ry: 130 },
+      { ox: -12, oy: 24, rx: 230, ry: 114 },
+      { ox: 16, oy: -20, rx: 225, ry: 110 },
     ]
     for (const b of haloBlobs) {
-      g.fillStyle(0xd7e1b2, 0.58)
+      g.fillStyle(0xd6e1b2, 0.56)
       g.fillEllipse(c.x + b.ox, c.y + b.oy, b.rx * 2, b.ry * 2)
     }
 
-    // Main warm cream gathering ground (organic overlapping soft clouds, NO outer ring stroke!)
+    // Soft cream dirt gathering clearing (organic overlapping clouds, no hard edges)
     const coreBlobs = [
-      { ox: -24, oy: -10, rx: 238, ry: 120 },
-      { ox: 40, oy: 12, rx: 224, ry: 112 },
-      { ox: -8, oy: 20, rx: 200, ry: 98 },
-      { ox: 16, oy: -18, rx: 195, ry: 94 },
+      { ox: -22, oy: -8, rx: 225, ry: 112 },
+      { ox: 38, oy: 12, rx: 210, ry: 104 },
+      { ox: -8, oy: 18, rx: 188, ry: 92 },
+      { ox: 14, oy: -16, rx: 184, ry: 88 },
     ]
     for (const b of coreBlobs) {
-      g.fillStyle(0xf5ead5, 0.96)
+      g.fillStyle(0xf5ead5, 0.94)
       g.fillEllipse(c.x + b.ox, c.y + b.oy, b.rx * 2, b.ry * 2)
     }
 
     // Sunlit soft cream heart
-    g.fillStyle(0xfaf3e4, 0.62)
-    g.fillEllipse(c.x + 8, c.y - 2, 320, 155)
+    g.fillStyle(0xfaf3e4, 0.58)
+    g.fillEllipse(c.x + 6, c.y - 2, 290, 142)
 
-    // 18 hand-drawn irregular polygonal flat stepping stones (natural varied shapes, NO regular ovals!)
-    const stoneTints = [0xede0c5, 0xe8d7b8, 0xf2e6ce, 0xf9f1e0]
-    for (let i = 0; i < 18; i++) {
-      const ang = this.seededRand(i * 19 + 7) * Math.PI * 2
-      const dist = 0.16 + this.seededRand(i * 23 + 11) * 0.72
-      const sx = c.x + Math.cos(ang) * 205 * dist
-      const sy = c.y + Math.sin(ang) * 96 * dist
-      const rx = 18 + this.seededRand(i * 29 + 3) * 18
-      const ry = rx * (0.48 + this.seededRand(i * 31 + 5) * 0.14)
-      const sides = 5 + (i % 3)
+    // Only 7 small, softly rounded natural pebbles scattered loosely (NOT RPG paving!)
+    const pebbleSpots = [
+      { ox: -115, oy: -24, rx: 9, ry: 5 },
+      { ox: 102, oy: 28, rx: 8, ry: 4.5 },
+      { ox: -54, oy: 48, rx: 7, ry: 4 },
+      { ox: 66, oy: -42, rx: 8.5, ry: 4.5 },
+      { ox: -148, oy: 18, rx: 6.5, ry: 3.8 },
+      { ox: 136, oy: -10, rx: 7.5, ry: 4.2 },
+      { ox: 14, oy: 56, rx: 7, ry: 3.8 },
+    ]
+    pebbleSpots.forEach((p, idx) => {
       this.drawOrganicPolygon(
         g,
-        sx,
-        sy,
-        rx,
-        ry,
-        sides,
-        i * 41 + 17,
-        stoneTints[i % stoneTints.length],
-        0.78,
-        0xcfb897,
-        1.3,
+        c.x + p.ox,
+        c.y + p.oy,
+        p.rx,
+        p.ry,
+        6,
+        idx * 37 + 5,
+        idx % 2 === 0 ? 0xe7d8bc : 0xdfd0b4,
+        0.72,
+        0xc4ae8e,
+        1.1,
       )
-    }
+    })
 
-    // A few tiny tufts of grass & clover peeking gently at the clearing's fringe
-    for (let i = 0; i < 12; i++) {
-      const ang = (i / 12) * Math.PI * 2 + this.seededRand(i * 37) * 0.35
-      const gx = c.x + Math.cos(ang) * (228 + this.seededRand(i * 43) * 24)
-      const gy = c.y + Math.sin(ang) * (112 + this.seededRand(i * 47) * 14)
+    // Gentle grass wisps & tiny clover flowers peeking naturally around the clearing fringe
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2 + this.seededRand(i * 37) * 0.38
+      const gx = c.x + Math.cos(ang) * (212 + this.seededRand(i * 43) * 28)
+      const gy = c.y + Math.sin(ang) * (104 + this.seededRand(i * 47) * 16)
       g.lineStyle(1.6, 0x85b56d, 0.62)
       g.beginPath()
       g.moveTo(gx - 3, gy - 4)
@@ -723,7 +756,7 @@ export class IsometricVillageScene extends Phaser.Scene {
       g.strokePath()
       if (i % 3 === 0) {
         g.fillStyle(i % 2 === 0 ? 0xfac8da : 0xfff3a8, 0.88)
-        g.fillCircle(gx + 5, gy - 2, 2.4)
+        g.fillCircle(gx + 5, gy - 2, 2.3)
       }
     }
   }
@@ -1002,17 +1035,8 @@ export class IsometricVillageScene extends Phaser.Scene {
       const spec = lm.sprite
 
       if (this.textures.exists(spec.textureKey)) {
-        // Subtle soft ground contact shadow under the building (depth below building & actors)
-        const shadowG = this.add.graphics().setDepth(Math.max(15, depth - 5))
-        shadowG.fillStyle(0x3a2a1d, 0.14)
-        shadowG.fillEllipse(
-          center.x,
-          pBottom.y - 10,
-          (pRight.x - pLeft.x) * 0.78,
-          (pBottom.y - pTop.y) * 0.72,
-        )
-
         // Official 1024x1024 transparent PNG building anchored strictly by buildings_manifest.json
+        // (No artificial translucent oval added underneath — each PNG's native hand-drawn grass/stone base grounds it cleanly!)
         const img = this.add
           .image(center.x, pBottom.y, spec.textureKey)
           .setOrigin(spec.anchorX, spec.anchorY)
@@ -1395,24 +1419,25 @@ export class IsometricVillageScene extends Phaser.Scene {
 
   private drawRiverShimmer() {
     this.waterOverlay.clear()
-    for (let ty = -2; ty < MAP_ROWS + 2; ty += 2.2) {
+    for (let ty = -2; ty < MAP_ROWS + 2; ty += 2.0) {
       const gy = Math.floor(ty)
       if (gy >= 0 && gy < MAP_ROWS && TERRAIN_GRID[gy][17] !== 'water') continue
       const cx = this.streamCenterTx(ty)
       const { x, y } = tileToIso(cx, ty + 0.4)
-      const drift = Math.sin(this.waterPhase + ty * 0.9) * 7
+      const drift = Math.sin(this.waterPhase + ty * 0.85) * 6
 
-      // Soft curved white water ripple following the gentle stream current
-      this.waterOverlay.lineStyle(2.2, 0xffffff, 0.48)
+      // Gentle hand-drawn wavy water shimmer curve
+      this.waterOverlay.lineStyle(2.0, 0xffffff, 0.42)
       this.waterOverlay.beginPath()
-      this.waterOverlay.moveTo(x - 14 + drift, y - 5)
-      this.waterOverlay.lineTo(x + drift, y - 1)
-      this.waterOverlay.lineTo(x + 14 + drift, y + 4)
+      this.waterOverlay.moveTo(x - 16 + drift, y - 4)
+      this.waterOverlay.lineTo(x - 6 + drift, y - 6)
+      this.waterOverlay.lineTo(x + 4 + drift, y - 1)
+      this.waterOverlay.lineTo(x + 15 + drift, y - 3)
       this.waterOverlay.strokePath()
 
-      // Tiny sparkling highlight dot
-      this.waterOverlay.fillStyle(0xffffff, 0.55)
-      this.waterOverlay.fillCircle(x - 8 - drift * 0.6, y + 6, 2.1)
+      // Soft secondary water highlight sparkle
+      this.waterOverlay.fillStyle(0xffffff, 0.5)
+      this.waterOverlay.fillEllipse(x - 7 - drift * 0.5, y + 7, 7, 3)
     }
   }
 

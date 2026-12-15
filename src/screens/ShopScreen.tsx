@@ -17,7 +17,7 @@ export default function ShopScreen() {
   const equipped = g.save.equippedWeapon ?? 'wood'
 
   return (
-    <div className="scroll-y safe-t h-full bg-rpg px-3 pb-6">
+    <div className="scroll-y h-full bg-rpg px-3 pb-6 pt-1">
       {/* 頂部鎧甲小攤販招牌 */}
       <div className="card-paper mb-4 overflow-hidden">
         <img src="/assets/scenes/armor_shop.png" alt="鎧甲小攤販" className="h-32 w-full bg-white object-cover" />

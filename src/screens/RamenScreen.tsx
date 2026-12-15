@@ -414,17 +414,29 @@ export default function RamenScreen({ onBack }: Props) {
 
           {/* Top HUD */}
           <div className="safe-t relative z-20 flex shrink-0 items-center justify-between gap-2 px-3 pb-2">
-            <button
-              type="button"
-              onClick={() => {
-                sfx.click()
-                refreshStore()
-                setView('entrance')
-              }}
-              className="flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] px-3.5 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5"
-            >
-              <ArrowLeft size={15} /> 店內
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.click()
+                  refreshStore()
+                  setView('entrance')
+                }}
+                className="flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] px-3 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5"
+              >
+                <ArrowLeft size={14} /> 店內
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.click()
+                  onBack()
+                }}
+                className="flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF8E9] px-3 text-xs font-black text-[#5C3A21] shadow-md active:translate-y-0.5"
+              >
+                返回村莊
+              </button>
+            </div>
 
             <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9]/95 px-3.5 py-1.5 text-xs font-black text-[#5C3A21] shadow-md">
               🍜 聚餐時光
@@ -546,17 +558,29 @@ export default function RamenScreen({ onBack }: Props) {
 
         {/* Top HUD */}
         <div className="safe-t relative z-20 flex shrink-0 items-center justify-between gap-2 px-3 pb-2">
-          <button
-            type="button"
-            onClick={() => {
-              sfx.click()
-              refreshStore()
-              setView('entrance')
-            }}
-            className="flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] px-3.5 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5"
-          >
-            <ArrowLeft size={15} /> 店內
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                sfx.click()
+                refreshStore()
+                setView('entrance')
+              }}
+              className="flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] px-3 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5"
+            >
+              <ArrowLeft size={14} /> 店內
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sfx.click()
+                onBack()
+              }}
+              className="flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF8E9] px-3 text-xs font-black text-[#5C3A21] shadow-md active:translate-y-0.5"
+            >
+              返回村莊
+            </button>
+          </div>
 
           <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9]/95 px-3.5 py-1.5 text-xs font-black text-[#5C3A21] shadow-md">
             🍜 來吃拉麵
@@ -939,7 +963,7 @@ export default function RamenScreen({ onBack }: Props) {
           }}
           className="flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFFDF6] px-3.5 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5"
         >
-          <ArrowLeft size={15} /> 生活村
+          <ArrowLeft size={15} /> 返回村莊
         </button>
 
         <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9]/95 px-3.5 py-1.5 text-xs font-black text-[#5C3A21] shadow-md">

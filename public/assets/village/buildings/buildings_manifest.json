@@ -74,21 +74,21 @@
     {
       "file": "building_work_hall.png",
       "path": "public/assets/village/buildings/building_work_hall.png",
-      "name": "04. 勞動受理處",
+      "name": "04. 勞動受理處（日系工作受理小亭 V3）",
       "width": 1024,
       "height": 1024,
       "mode": "RGBA",
-      "sizeKB": 814.1,
-      "transparentPct": 54.4,
+      "sizeKB": 950.9,
+      "transparentPct": 53.5,
       "bbox": [
-        111,
-        80,
-        911,
-        919
+        94,
+        101,
+        929,
+        918
       ],
       "anchor": {
         "x": 0.5,
-        "y": 0.8975
+        "y": 0.8965
       },
       "borderClip": 0
     },
@@ -116,21 +116,21 @@
     {
       "file": "building_armor_shop.png",
       "path": "public/assets/village/buildings/building_armor_shop.png",
-      "name": "06. 鎧甲小攤販",
+      "name": "06. 鎧甲小攤販（手作雜貨包包小攤 V3）",
       "width": 1024,
       "height": 1024,
       "mode": "RGBA",
-      "sizeKB": 800.8,
-      "transparentPct": 56.6,
+      "sizeKB": 1048.8,
+      "transparentPct": 55.3,
       "bbox": [
-        92,
-        101,
-        929,
-        919
+        104,
+        83,
+        918,
+        918
       ],
       "anchor": {
         "x": 0.5,
-        "y": 0.8975
+        "y": 0.8965
       },
       "borderClip": 0
     },

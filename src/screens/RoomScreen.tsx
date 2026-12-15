@@ -355,7 +355,7 @@ export default function RoomScreen({ onBack }: { onBack: () => void }) {
           }}
           className="inline-flex min-h-[44px] items-center gap-1 rounded-full border-2 border-b-[3px] border-[#6B4E3D] bg-[#FFF8E9] px-3.5 py-1 text-xs font-black text-[#4A3728] shadow-md active:translate-y-0.5 active:border-b-2"
         >
-          <ArrowLeft size={15} /> 生活村
+          <ArrowLeft size={15} /> 返回村莊
         </button>
 
         <div className="rounded-full border-2 border-[#6B4E3D] bg-[#FFF8E9]/95 px-3.5 py-1.5 text-xs font-black text-[#4A3728] shadow-md">
