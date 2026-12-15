@@ -1,0 +1,682 @@
+{
+  "batch": "village_environment_batch2",
+  "version": "1.0.0",
+  "projection": "isometric_2_to_1",
+  "canvasSize": {
+    "width": 1024,
+    "height": 1024
+  },
+  "isometricTileSpec": {
+    "diamondWidthPx": 960,
+    "diamondHeightPx": 480,
+    "tileStepXPx": 480,
+    "tileStepYPx": 240,
+    "diamondVertices": {
+      "top": [
+        512,
+        272
+      ],
+      "right": [
+        992,
+        512
+      ],
+      "bottom": [
+        512,
+        752
+      ],
+      "left": [
+        32,
+        512
+      ]
+    }
+  },
+  "totalAssets": 19,
+  "assets": [
+    {
+      "fileName": "tree_round_green.png",
+      "nameZh": "圓形大綠樹",
+      "path": "public/assets/village/environment/trees/tree_round_green.png",
+      "category": "trees",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 731.1,
+      "transparentRatioPct": 58.7,
+      "boundingBox": {
+        "x": 121,
+        "y": 84,
+        "width": 781,
+        "height": 840,
+        "xMax": 901,
+        "yMax": 923
+      },
+      "anchor": {
+        "x": 0.499,
+        "y": 0.8975
+      },
+      "anchorPixels": {
+        "x": 511.0,
+        "y": 919.0
+      },
+      "recommendedGameDisplaySize": {
+        "width": 240,
+        "height": 260
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "tree_round_pink.png",
+      "nameZh": "圓形粉紅櫻花樹",
+      "path": "public/assets/village/environment/trees/tree_round_pink.png",
+      "category": "trees",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 603.6,
+      "transparentRatioPct": 58.7,
+      "boundingBox": {
+        "x": 121,
+        "y": 84,
+        "width": 781,
+        "height": 840,
+        "xMax": 901,
+        "yMax": 923
+      },
+      "anchor": {
+        "x": 0.499,
+        "y": 0.8975
+      },
+      "anchorPixels": {
+        "x": 511.0,
+        "y": 919.0
+      },
+      "recommendedGameDisplaySize": {
+        "width": 240,
+        "height": 260
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "tree_small_green.png",
+      "nameZh": "小型綠色樹木",
+      "path": "public/assets/village/environment/trees/tree_small_green.png",
+      "category": "trees",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 309.5,
+      "transparentRatioPct": 83.2,
+      "boundingBox": {
+        "x": 256,
+        "y": 404,
+        "width": 512,
+        "height": 520,
+        "xMax": 767,
+        "yMax": 923
+      },
+      "anchor": {
+        "x": 0.4995,
+        "y": 0.8975
+      },
+      "anchorPixels": {
+        "x": 511.5,
+        "y": 919.0
+      },
+      "recommendedGameDisplaySize": {
+        "width": 156,
+        "height": 162
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "streetlamp_wood.png",
+      "nameZh": "木質路燈（白天）",
+      "path": "public/assets/village/environment/props/streetlamp_wood.png",
+      "category": "props",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 217.9,
+      "transparentRatioPct": 91.9,
+      "boundingBox": {
+        "x": 369,
+        "y": 164,
+        "width": 294,
+        "height": 753,
+        "xMax": 662,
+        "yMax": 916
+      },
+      "anchor": {
+        "x": 0.439,
+        "y": 0.8906
+      },
+      "anchorPixels": {
+        "x": 449.5,
+        "y": 912.0
+      },
+      "recommendedGameDisplaySize": {
+        "width": 96,
+        "height": 210
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "streetlamp_warm.png",
+      "nameZh": "暖黃發光路燈",
+      "path": "public/assets/village/environment/props/streetlamp_warm.png",
+      "category": "props",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 210.2,
+      "transparentRatioPct": 91.9,
+      "boundingBox": {
+        "x": 369,
+        "y": 164,
+        "width": 294,
+        "height": 753,
+        "xMax": 662,
+        "yMax": 916
+      },
+      "anchor": {
+        "x": 0.439,
+        "y": 0.8906
+      },
+      "anchorPixels": {
+        "x": 449.5,
+        "y": 912.0
+      },
+      "recommendedGameDisplaySize": {
+        "width": 96,
+        "height": 210
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "bench_wood.png",
+      "nameZh": "木製公園長椅",
+      "path": "public/assets/village/environment/props/bench_wood.png",
+      "category": "props",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 345.7,
+      "transparentRatioPct": 84.8,
+      "boundingBox": {
+        "x": 244,
+        "y": 360,
+        "width": 535,
+        "height": 520,
+        "xMax": 778,
+        "yMax": 879
+      },
+      "anchor": {
+        "x": 0.499,
+        "y": 0.7167
+      },
+      "anchorPixels": {
+        "x": 511.0,
+        "y": 733.9
+      },
+      "recommendedGameDisplaySize": {
+        "width": 148,
+        "height": 144
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "flower_patch_pink.png",
+      "nameZh": "粉紅色小花叢",
+      "path": "public/assets/village/environment/props/flower_patch_pink.png",
+      "category": "props",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 396.3,
+      "transparentRatioPct": 84.8,
+      "boundingBox": {
+        "x": 182,
+        "y": 430,
+        "width": 660,
+        "height": 410,
+        "xMax": 841,
+        "yMax": 839
+      },
+      "anchor": {
+        "x": 0.4995,
+        "y": 0.7077
+      },
+      "anchorPixels": {
+        "x": 511.5,
+        "y": 724.7
+      },
+      "recommendedGameDisplaySize": {
+        "width": 136,
+        "height": 86
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "flower_patch_yellow.png",
+      "nameZh": "黃色小花叢",
+      "path": "public/assets/village/environment/props/flower_patch_yellow.png",
+      "category": "props",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 378.0,
+      "transparentRatioPct": 84.8,
+      "boundingBox": {
+        "x": 182,
+        "y": 430,
+        "width": 660,
+        "height": 410,
+        "xMax": 841,
+        "yMax": 839
+      },
+      "anchor": {
+        "x": 0.4995,
+        "y": 0.7077
+      },
+      "anchorPixels": {
+        "x": 511.5,
+        "y": 724.7
+      },
+      "recommendedGameDisplaySize": {
+        "width": 136,
+        "height": 86
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "flower_patch_white.png",
+      "nameZh": "白色小花叢",
+      "path": "public/assets/village/environment/props/flower_patch_white.png",
+      "category": "props",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 378.9,
+      "transparentRatioPct": 84.8,
+      "boundingBox": {
+        "x": 182,
+        "y": 430,
+        "width": 660,
+        "height": 410,
+        "xMax": 841,
+        "yMax": 839
+      },
+      "anchor": {
+        "x": 0.4995,
+        "y": 0.7077
+      },
+      "anchorPixels": {
+        "x": 511.5,
+        "y": 724.7
+      },
+      "recommendedGameDisplaySize": {
+        "width": 136,
+        "height": 86
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "bush_round.png",
+      "nameZh": "圓潤小綠灌木",
+      "path": "public/assets/village/environment/props/bush_round.png",
+      "category": "props",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 342.3,
+      "transparentRatioPct": 82.8,
+      "boundingBox": {
+        "x": 249,
+        "y": 410,
+        "width": 526,
+        "height": 450,
+        "xMax": 774,
+        "yMax": 859
+      },
+      "anchor": {
+        "x": 0.4995,
+        "y": 0.8311
+      },
+      "anchorPixels": {
+        "x": 511.5,
+        "y": 851.0
+      },
+      "recommendedGameDisplaySize": {
+        "width": 128,
+        "height": 110
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "rock_cluster.png",
+      "nameZh": "圓潤小石群",
+      "path": "public/assets/village/environment/props/rock_cluster.png",
+      "category": "props",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 344.9,
+      "transparentRatioPct": 83.7,
+      "boundingBox": {
+        "x": 216,
+        "y": 430,
+        "width": 591,
+        "height": 420,
+        "xMax": 806,
+        "yMax": 849
+      },
+      "anchor": {
+        "x": 0.499,
+        "y": 0.8213
+      },
+      "anchorPixels": {
+        "x": 511.0,
+        "y": 841.0
+      },
+      "recommendedGameDisplaySize": {
+        "width": 132,
+        "height": 96
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "signpost_direction.png",
+      "nameZh": "木製方向指標",
+      "path": "public/assets/village/environment/props/signpost_direction.png",
+      "category": "props",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 251.2,
+      "transparentRatioPct": 89.8,
+      "boundingBox": {
+        "x": 310,
+        "y": 270,
+        "width": 404,
+        "height": 640,
+        "xMax": 713,
+        "yMax": 909
+      },
+      "anchor": {
+        "x": 0.4976,
+        "y": 0.8828
+      },
+      "anchorPixels": {
+        "x": 509.5,
+        "y": 904.0
+      },
+      "recommendedGameDisplaySize": {
+        "width": 116,
+        "height": 176
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "notice_board.png",
+      "nameZh": "小型木製公告欄",
+      "path": "public/assets/village/environment/props/notice_board.png",
+      "category": "props",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 340.8,
+      "transparentRatioPct": 85.0,
+      "boundingBox": {
+        "x": 301,
+        "y": 250,
+        "width": 422,
+        "height": 660,
+        "xMax": 722,
+        "yMax": 909
+      },
+      "anchor": {
+        "x": 0.495,
+        "y": 0.845
+      },
+      "anchorPixels": {
+        "x": 507.0,
+        "y": 865.0
+      },
+      "recommendedGameDisplaySize": {
+        "width": 128,
+        "height": 184
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "fence_segment.png",
+      "nameZh": "短版木製圍欄",
+      "path": "public/assets/village/environment/props/fence_segment.png",
+      "category": "props",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 223.2,
+      "transparentRatioPct": 91.7,
+      "boundingBox": {
+        "x": 243,
+        "y": 390,
+        "width": 538,
+        "height": 480,
+        "xMax": 780,
+        "yMax": 869
+      },
+      "anchor": {
+        "x": 0.4995,
+        "y": 0.7179
+      },
+      "anchorPixels": {
+        "x": 511.5,
+        "y": 735.1
+      },
+      "recommendedGameDisplaySize": {
+        "width": 152,
+        "height": 136
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "stepping_stones.png",
+      "nameZh": "不規則踏腳石",
+      "path": "public/assets/village/environment/props/stepping_stones.png",
+      "category": "props",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 203.8,
+      "transparentRatioPct": 91.4,
+      "boundingBox": {
+        "x": 178,
+        "y": 390,
+        "width": 668,
+        "height": 460,
+        "xMax": 845,
+        "yMax": 849
+      },
+      "anchor": {
+        "x": 0.4995,
+        "y": 0.7038
+      },
+      "anchorPixels": {
+        "x": 511.5,
+        "y": 720.7
+      },
+      "recommendedGameDisplaySize": {
+        "width": 156,
+        "height": 108
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "path_straight.png",
+      "nameZh": "直線道路",
+      "path": "public/assets/village/environment/paths/path_straight.png",
+      "category": "paths",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 70.1,
+      "transparentRatioPct": 77.7,
+      "boundingBox": {
+        "x": 29,
+        "y": 271,
+        "width": 967,
+        "height": 483,
+        "xMax": 995,
+        "yMax": 753
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "anchorPixels": {
+        "x": 512.0,
+        "y": 512.0
+      },
+      "recommendedGameDisplaySize": {
+        "width": 256,
+        "height": 128
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "path_corner.png",
+      "nameZh": "90度轉角道路",
+      "path": "public/assets/village/environment/paths/path_corner.png",
+      "category": "paths",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 73.4,
+      "transparentRatioPct": 77.7,
+      "boundingBox": {
+        "x": 29,
+        "y": 271,
+        "width": 967,
+        "height": 483,
+        "xMax": 995,
+        "yMax": 753
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "anchorPixels": {
+        "x": 512.0,
+        "y": 512.0
+      },
+      "recommendedGameDisplaySize": {
+        "width": 256,
+        "height": 128
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "path_t_junction.png",
+      "nameZh": "T字交叉道路",
+      "path": "public/assets/village/environment/paths/path_t_junction.png",
+      "category": "paths",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 71.6,
+      "transparentRatioPct": 77.7,
+      "boundingBox": {
+        "x": 29,
+        "y": 271,
+        "width": 967,
+        "height": 483,
+        "xMax": 995,
+        "yMax": 753
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "anchorPixels": {
+        "x": 512.0,
+        "y": 512.0
+      },
+      "recommendedGameDisplaySize": {
+        "width": 256,
+        "height": 128
+      },
+      "borderClip": 0
+    },
+    {
+      "fileName": "path_crossroad.png",
+      "nameZh": "十字交叉道路",
+      "path": "public/assets/village/environment/paths/path_crossroad.png",
+      "category": "paths",
+      "width": 1024,
+      "height": 1024,
+      "colorMode": "RGBA",
+      "hasAlpha": true,
+      "cornersTransparent": true,
+      "fileSizeKB": 73.0,
+      "transparentRatioPct": 77.7,
+      "boundingBox": {
+        "x": 29,
+        "y": 271,
+        "width": 967,
+        "height": 483,
+        "xMax": 995,
+        "yMax": 753
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "anchorPixels": {
+        "x": 512.0,
+        "y": 512.0
+      },
+      "recommendedGameDisplaySize": {
+        "width": 256,
+        "height": 128
+      },
+      "borderClip": 0
+    }
+  ]
+}

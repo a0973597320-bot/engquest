@@ -17,7 +17,7 @@ import {
   FUTURE_SIGNPOSTS,
   TERRAIN_GRID,
   VILLAGE_BENCHES,
-  VILLAGE_FLOWERS,
+  VILLAGE_DECOR_PROPS,
   VILLAGE_LANDMARKS,
   VILLAGE_TREES,
   findNearbyLandmark,
@@ -25,6 +25,12 @@ import {
   type LandmarkDef,
   type TerrainType,
 } from './villageMapData'
+import {
+  ALL_ENV_ASSET_LIST,
+  ENV_ASSETS,
+  PATH_TILE_DISPLAY_SIZE,
+  resolveRoadTileSprite,
+} from './villageEnvAssets'
 import { VILLAGE_NPCS, type NpcMoodIcon, type VillageNpcDef } from './npcData'
 import { IllustrationActor } from './IllustrationActor'
 import { ExploreAnimationController } from './ExploreAnimationController'
@@ -161,6 +167,13 @@ export class IsometricVillageScene extends Phaser.Scene {
     for (const lm of VILLAGE_LANDMARKS) {
       if (!this.textures.exists(lm.sprite.textureKey)) {
         this.load.image(lm.sprite.textureKey, lm.sprite.imageUrl)
+      }
+    }
+
+    // Lazy-load the 19 official Batch 2 transparent PNG environment assets (trees, props, seamless paths; overview PNGs excluded!)
+    for (const env of ALL_ENV_ASSET_LIST) {
+      if (!this.textures.exists(env.textureKey)) {
+        this.load.image(env.textureKey, env.imageUrl)
       }
     }
   }
@@ -375,13 +388,37 @@ export class IsometricVillageScene extends Phaser.Scene {
     g.strokePath()
   }
 
+  private isRoadLikeTile(tx: number, ty: number): boolean {
+    if (tx < 0 || ty < 0 || tx >= MAP_COLS || ty >= MAP_ROWS) return false
+    const t = TERRAIN_GRID[ty][tx]
+    return t === 'road' || t === 'bridge' || t === 'plaza'
+  }
+
   private drawTerrainLayer() {
     const g = this.add.graphics().setDepth(0)
+    const hasPathTextures = this.textures.exists(ENV_ASSETS.path_crossroad.textureKey)
+
     for (let ty = 0; ty < MAP_ROWS; ty++) {
       for (let tx = 0; tx < MAP_COLS; tx++) {
         const type = TERRAIN_GRID[ty][tx]
         const { x, y } = tileToIso(tx + 0.5, ty + 0.5)
-        this.drawIsoDiamond(g, x, y, TERRAIN_FILL[type], TERRAIN_STROKE[type])
+        // Draw base grass under road tiles so seamless path transparent margins blend cleanly
+        const baseType = type === 'road' && hasPathTextures ? 'grass' : type
+        this.drawIsoDiamond(g, x, y, TERRAIN_FILL[baseType], TERRAIN_STROKE[baseType])
+
+        if (type === 'road' && hasPathTextures) {
+          const nw = this.isRoadLikeTile(tx - 1, ty)
+          const ne = this.isRoadLikeTile(tx, ty - 1)
+          const se = this.isRoadLikeTile(tx + 1, ty)
+          const sw = this.isRoadLikeTile(tx, ty + 1)
+          const picked = resolveRoadTileSprite(nw, ne, se, sw)
+          this.add
+            .image(x, y, picked.textureKey)
+            .setOrigin(0.5, 0.5)
+            .setDisplaySize(PATH_TILE_DISPLAY_SIZE, PATH_TILE_DISPLAY_SIZE)
+            .setFlip(picked.flipX, picked.flipY)
+            .setDepth(5)
+        }
 
         if (type === 'bridge') {
           g.lineStyle(2, 0x8d5b34, 0.75)
@@ -404,23 +441,27 @@ export class IsometricVillageScene extends Phaser.Scene {
   private drawGroundDecorLayer() {
     const g = this.add.graphics().setDepth(20)
 
-    for (const fl of VILLAGE_FLOWERS) {
-      const { x, y } = tileToIso(fl.tx, fl.ty)
-      g.fillStyle(0x66aa5e, 0.85)
-      g.fillEllipse(x, y + 3, 14, 7)
-      g.fillStyle(fl.color, 1)
-      g.fillCircle(x - 4, y - 2, 4)
-      g.fillCircle(x + 4, y - 1, 3.5)
-      g.fillStyle(0xfff9c4, 1)
-      g.fillCircle(x - 4, y - 2, 1.5)
+    // Render flat ground-level Batch 2 natural decor (stepping stones & low flower beds) strictly below actors
+    for (const prop of VILLAGE_DECOR_PROPS) {
+      if (!prop.groundLayer) continue
+      const spec = ENV_ASSETS[prop.kind]
+      if (!this.textures.exists(spec.textureKey)) continue
+      const { x, y } = tileToIso(prop.tx, prop.ty)
+      const sz = Math.round(spec.displaySize * (prop.scale ?? 1))
+      this.add
+        .image(x, y, spec.textureKey)
+        .setOrigin(spec.anchorX, spec.anchorY)
+        .setDisplaySize(sz, sz)
+        .setFlipX(!!prop.flipX)
+        .setDepth(18)
     }
 
     for (const lm of VILLAGE_LANDMARKS) {
       const { x, y } = tileToIso(lm.entrance.tx, lm.entrance.ty)
-      g.fillStyle(0xffe082, 0.38)
-      g.lineStyle(2, 0xd98a2b, 0.85)
-      g.fillEllipse(x, y, 56, 28)
-      g.strokeEllipse(x, y, 56, 28)
+      g.fillStyle(0xffe082, 0.32)
+      g.lineStyle(2, 0xd98a2b, 0.8)
+      g.fillEllipse(x, y, 54, 26)
+      g.strokeEllipse(x, y, 54, 26)
     }
 
     this.signpostLabelAnchors = []
@@ -533,42 +574,74 @@ export class IsometricVillageScene extends Phaser.Scene {
   }
 
   private drawTreesAndBenchesLayer() {
+    // 1. Official Batch 2 Trees (3 variants anchored strictly by environment_manifest.json)
     for (const tr of VILLAGE_TREES) {
       const { x, y } = tileToIso(tr.tx, tr.ty)
       const depth = depthFromFoot(tr.tx, tr.ty, 0)
+      const spec =
+        tr.variant === 'round_pink'
+          ? ENV_ASSETS.tree_round_pink
+          : tr.variant === 'small_green'
+            ? ENV_ASSETS.tree_small_green
+            : ENV_ASSETS.tree_round_green
+
+      if (this.textures.exists(spec.textureKey)) {
+        const shadowW = tr.variant === 'small_green' ? 54 : 84
+        const shadowH = tr.variant === 'small_green' ? 24 : 36
+        const shadowG = this.add.graphics().setDepth(Math.max(15, depth - 3))
+        shadowG.fillStyle(0x3a2a1d, 0.16)
+        shadowG.fillEllipse(x, y + 2, shadowW, shadowH)
+
+        this.add
+          .image(x, y, spec.textureKey)
+          .setOrigin(spec.anchorX, spec.anchorY)
+          .setDisplaySize(spec.displaySize, spec.displaySize)
+          .setDepth(depth)
+        continue
+      }
+
+      // Minimal vector fallback only if PNG fails to load
       const g = this.add.graphics().setDepth(depth)
-
-      g.fillStyle(0x3a2a1d, 0.18)
-      g.fillEllipse(x, y + 2, 46, 20)
       g.fillStyle(0x8d5b34, 1)
-      g.lineStyle(2, 0x5c3a21, 1)
       g.fillRoundedRect(x - 7, y - 30, 14, 32, 4)
-      g.strokeRoundedRect(x - 7, y - 30, 14, 32, 4)
-
-      const canopyColor = tr.variant === 'sakura' ? 0xf8bbd0 : tr.variant === 'pine' ? 0x6ea86e : 0x81c784
-      const canopyDark = Phaser.Display.Color.IntegerToColor(canopyColor).darken(10).color
-      g.fillStyle(canopyDark, 1)
-      g.fillCircle(x - 14, y - 42, 22)
-      g.fillCircle(x + 14, y - 42, 22)
-      g.fillStyle(canopyColor, 1)
-      g.fillCircle(x, y - 54, 26)
-      g.lineStyle(2, 0x5c4d44, 0.85)
-      g.strokeCircle(x, y - 54, 26)
+      g.fillStyle(tr.variant === 'round_pink' ? 0xf8bbd0 : 0x81c784, 1)
+      g.fillCircle(x, y - 50, 26)
     }
 
+    // 2. Official Batch 2 Wooden Benches (anchored by environment_manifest.json)
+    const benchSpec = ENV_ASSETS.bench_wood
     for (const bn of VILLAGE_BENCHES) {
       const { x, y } = tileToIso(bn.tx, bn.ty)
       const depth = depthFromFoot(bn.tx, bn.ty, 0)
-      const g = this.add.graphics().setDepth(depth)
-      g.fillStyle(0x3a2a1d, 0.18)
-      g.fillEllipse(x, y + 3, 44, 16)
-      g.fillStyle(0xc88d55, 1)
-      g.lineStyle(2, 0x6b4e3d, 1)
-      g.fillRoundedRect(x - 20, y - 16, 40, 12, 4)
-      g.strokeRoundedRect(x - 20, y - 16, 40, 12, 4)
-      g.fillStyle(0x8d5b34, 1)
-      g.fillRect(x - 16, y - 4, 5, 8)
-      g.fillRect(x + 11, y - 4, 5, 8)
+      if (this.textures.exists(benchSpec.textureKey)) {
+        const shadowG = this.add.graphics().setDepth(Math.max(15, depth - 3))
+        shadowG.fillStyle(0x3a2a1d, 0.14)
+        shadowG.fillEllipse(x, y + 6, 56, 22)
+
+        this.add
+          .image(x, y, benchSpec.textureKey)
+          .setOrigin(benchSpec.anchorX, benchSpec.anchorY)
+          .setDisplaySize(benchSpec.displaySize, benchSpec.displaySize)
+          .setFlipX(!!bn.flipX)
+          .setDepth(depth)
+      }
+    }
+
+    // 3. Standing Batch 2 Public Facilities & Natural Decor (streetlamps, notice board, signpost, fences, bushes, rocks)
+    for (const prop of VILLAGE_DECOR_PROPS) {
+      if (prop.groundLayer) continue
+      const spec = ENV_ASSETS[prop.kind]
+      if (!this.textures.exists(spec.textureKey)) continue
+      const { x, y } = tileToIso(prop.tx, prop.ty)
+      const depth = depthFromFoot(prop.tx, prop.ty, 0)
+      const sz = Math.round(spec.displaySize * (prop.scale ?? 1))
+
+      this.add
+        .image(x, y, spec.textureKey)
+        .setOrigin(spec.anchorX, spec.anchorY)
+        .setDisplaySize(sz, sz)
+        .setFlipX(!!prop.flipX)
+        .setDepth(depth)
     }
   }
 

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { VILLAGE_NPCS } from '../src/explore/npcData'
-import { VILLAGE_LANDMARKS, isPositionBlocked } from '../src/explore/villageMapData'
+import { VILLAGE_DECOR_PROPS, VILLAGE_LANDMARKS, isPositionBlocked } from '../src/explore/villageMapData'
+import { ALL_ENV_ASSET_LIST, ENV_ASSETS, resolveRoadTileSprite } from '../src/explore/villageEnvAssets'
 
 // 1. Validate all 7 Batch 1 buildings & landmarks against buildings_manifest.json
 assert.equal(VILLAGE_LANDMARKS.length, 7, 'Must have all 7 Batch 1 buildings/landmarks')
@@ -34,7 +35,49 @@ for (const lm of VILLAGE_LANDMARKS) {
   assert.equal(isPositionBlocked(lm.returnTile.tx, lm.returnTile.ty, 0.34), false, `${lm.name} returnTile must be walkable`)
 }
 
-// 2. Validate all 9 Living Village NPCs (8 companions + Kabutomushi)
+// 2. Validate all 19 Batch 2 environment PNGs against environment_manifest.json & road stitching logic
+assert.equal(ALL_ENV_ASSET_LIST.length, 19, 'Must register all 19 Batch 2 environment assets')
+const envManifestPath = path.resolve(process.cwd(), 'public/assets/village/environment/environment_manifest.json')
+assert.equal(fs.existsSync(envManifestPath), true, 'environment_manifest.json must exist')
+const envManifest = JSON.parse(fs.readFileSync(envManifestPath, 'utf8'))
+const envByFile = new Map<string, { width: number; height: number; anchor: { x: number; y: number } }>(
+  envManifest.assets.map((a: { fileName: string; width: number; height: number; anchor: { x: number; y: number } }) => [a.fileName, a]),
+)
+for (const env of ALL_ENV_ASSET_LIST) {
+  const m = envByFile.get(env.fileName)
+  assert.ok(m, `environment_manifest.json entry missing for ${env.fileName}`)
+  const diskPath = path.resolve(process.cwd(), 'public', env.imageUrl.replace(/^\//, ''))
+  assert.equal(fs.existsSync(diskPath), true, `Environment PNG missing: ${diskPath}`)
+  const buf = fs.readFileSync(diskPath)
+  assert.equal(buf.readUInt32BE(16), m.width, `${env.fileName} width must be 1024`)
+  assert.equal(buf.readUInt32BE(20), m.height, `${env.fileName} height must be 1024`)
+  assert.equal(env.anchorX, m.anchor.x, `${env.fileName} anchorX must match manifest`)
+  assert.equal(env.anchorY, m.anchor.y, `${env.fileName} anchorY must match manifest`)
+}
+
+// Verify road stitching resolver (accounts for verified pixel contents of the 4 path PNGs)
+assert.equal(resolveRoadTileSprite(true, false, true, false).textureKey, ENV_ASSETS.path_crossroad.textureKey)
+assert.equal(resolveRoadTileSprite(false, true, false, true).flipX, true)
+assert.equal(resolveRoadTileSprite(true, true, true, true).textureKey, ENV_ASSETS.path_straight.textureKey)
+assert.equal(resolveRoadTileSprite(true, false, true, true).textureKey, ENV_ASSETS.path_corner.textureKey)
+assert.equal(resolveRoadTileSprite(true, false, false, true).textureKey, ENV_ASSETS.path_t_junction.textureKey)
+
+// Verify natural decor has 0 collision and solid facilities block cleanly
+for (const prop of VILLAGE_DECOR_PROPS) {
+  if (
+    prop.kind.startsWith('flower_patch_') ||
+    prop.kind === 'bush_round' ||
+    prop.kind === 'rock_cluster' ||
+    prop.kind === 'stepping_stones'
+  ) {
+    assert.equal(prop.collisionRadius, 0, `${prop.id} natural decor must not block player`)
+  } else {
+    assert.ok(prop.collisionRadius > 0, `${prop.id} public facility must have ground collision`)
+    assert.equal(isPositionBlocked(prop.tx, prop.ty, 0.34), true, `${prop.id} center must be solid`)
+  }
+}
+
+// 3. Validate all 9 Living Village NPCs (8 companions + Kabutomushi)
 assert.equal(VILLAGE_NPCS.length, 9, 'Must have all 8 companion NPCs + 1 Kabutomushi special NPC')
 assert.equal(new Set(VILLAGE_NPCS.map((n) => n.id)).size, 9, 'All 9 village NPC IDs must be unique')
 

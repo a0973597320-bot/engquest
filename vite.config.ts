@@ -46,6 +46,7 @@ export default defineConfig({
           '**/assets/explore/**',
           '**/assets/characters/explore/**',
           '**/assets/village/buildings/**',
+          '**/assets/village/environment/**',
         ],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         cleanupOutdatedCaches: true,
@@ -53,18 +54,21 @@ export default defineConfig({
         skipWaiting: true,
         runtimeCaching: [
           {
-            // On-demand cache for 2.5D village engine chunks & exploration assets only (never caches auth/API/transactions)
+            // On-demand cache for 2.5D village engine chunks & exploration assets only (never caches auth/API/transactions or dev overview PNGs)
             urlPattern: ({ url }) =>
               /\/assets\/(vendor-phaser|explore-village)-.*\.js$/.test(url.pathname) ||
               url.pathname.startsWith('/assets/explore/') ||
               url.pathname.startsWith('/assets/characters/explore/') ||
-              url.pathname.startsWith('/assets/village/buildings/'),
+              url.pathname.startsWith('/assets/village/buildings/') ||
+              url.pathname.startsWith('/assets/village/environment/trees/') ||
+              url.pathname.startsWith('/assets/village/environment/props/') ||
+              url.pathname.startsWith('/assets/village/environment/paths/'),
             handler: 'CacheFirst',
             options: {
-              cacheName: 'engquest-explore-runtime-v1',
+              cacheName: 'engquest-explore-runtime-v2',
               expiration: {
-                maxEntries: 60,
-                maxAgeSeconds: 7 * 24 * 60 * 60,
+                maxEntries: 90,
+                maxAgeSeconds: 14 * 24 * 60 * 60,
               },
               cacheableResponse: {
                 statuses: [0, 200],

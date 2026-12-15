@@ -52,7 +52,7 @@ export interface TreeProp {
   tx: number
   ty: number
   radius: number // trunk ground collision radius (smaller than visual canopy!)
-  variant: 'round' | 'pine' | 'sakura'
+  variant: 'round_green' | 'round_pink' | 'small_green'
 }
 
 export interface BenchProp {
@@ -60,12 +60,33 @@ export interface BenchProp {
   tx: number
   ty: number
   radius: number
+  flipX?: boolean
 }
 
-export interface FlowerProp {
+export type VillagePropKind =
+  | 'streetlamp_wood'
+  | 'streetlamp_warm'
+  | 'flower_patch_pink'
+  | 'flower_patch_yellow'
+  | 'flower_patch_white'
+  | 'bush_round'
+  | 'rock_cluster'
+  | 'signpost_direction'
+  | 'notice_board'
+  | 'fence_segment'
+  | 'stepping_stones'
+
+export interface VillageDecorProp {
+  id: string
+  kind: VillagePropKind
   tx: number
   ty: number
-  color: number
+  /** Compact ground collision radius in tiles (0 = walkable natural decor, never blocks player!) */
+  collisionRadius: number
+  /** True for flat ground-level overlays like stepping stones & low flower beds */
+  groundLayer?: boolean
+  flipX?: boolean
+  scale?: number
 }
 
 export interface FutureSignpost {
@@ -236,35 +257,67 @@ export const VILLAGE_LANDMARKS: LandmarkDef[] = [
 ]
 
 export const VILLAGE_TREES: TreeProp[] = [
-  { id: 'tr1', tx: 3.2, ty: 4.5, radius: 0.42, variant: 'sakura' },
-  { id: 'tr2', tx: 8.8, ty: 3.8, radius: 0.42, variant: 'round' },
-  { id: 'tr3', tx: 15.2, ty: 4.8, radius: 0.42, variant: 'pine' },
-  { id: 'tr4', tx: 25.4, ty: 4.8, radius: 0.42, variant: 'round' },
-  { id: 'tr5', tx: 3.2, ty: 10.2, radius: 0.42, variant: 'round' },
-  { id: 'tr6', tx: 3.2, ty: 17.2, radius: 0.42, variant: 'sakura' },
-  { id: 'tr7', tx: 4.2, ty: 23.0, radius: 0.42, variant: 'pine' },
-  { id: 'tr8', tx: 10.6, ty: 23.4, radius: 0.42, variant: 'round' },
-  { id: 'tr9', tx: 15.4, ty: 22.8, radius: 0.42, variant: 'sakura' },
-  { id: 'tr10', tx: 25.5, ty: 10.2, radius: 0.42, variant: 'pine' },
-  { id: 'tr11', tx: 25.4, ty: 17.4, radius: 0.42, variant: 'round' },
-  { id: 'tr12', tx: 25.2, ty: 23.2, radius: 0.42, variant: 'sakura' },
+  { id: 'tr1', tx: 3.2, ty: 4.5, radius: 0.42, variant: 'round_pink' },
+  { id: 'tr2', tx: 8.6, ty: 3.8, radius: 0.36, variant: 'small_green' },
+  { id: 'tr3', tx: 15.2, ty: 4.8, radius: 0.42, variant: 'round_green' },
+  { id: 'tr4', tx: 25.4, ty: 4.8, radius: 0.42, variant: 'round_green' },
+  { id: 'tr5', tx: 3.2, ty: 10.2, radius: 0.42, variant: 'round_pink' },
+  { id: 'tr6', tx: 3.2, ty: 17.2, radius: 0.36, variant: 'small_green' },
+  { id: 'tr7', tx: 4.2, ty: 23.0, radius: 0.42, variant: 'round_green' },
+  { id: 'tr8', tx: 10.6, ty: 23.4, radius: 0.42, variant: 'round_pink' },
+  { id: 'tr9', tx: 15.4, ty: 22.8, radius: 0.36, variant: 'small_green' },
+  { id: 'tr10', tx: 25.5, ty: 10.2, radius: 0.36, variant: 'small_green' },
+  { id: 'tr11', tx: 25.4, ty: 17.4, radius: 0.42, variant: 'round_green' },
+  { id: 'tr12', tx: 25.2, ty: 23.2, radius: 0.42, variant: 'round_pink' },
 ]
 
 export const VILLAGE_BENCHES: BenchProp[] = [
-  { id: 'bn1', tx: 11.4, ty: 11.8, radius: 0.45 },
-  { id: 'bn2', tx: 14.8, ty: 11.8, radius: 0.45 },
-  { id: 'bn3', tx: 13.0, ty: 17.0, radius: 0.45 },
+  { id: 'bn1', tx: 11.4, ty: 11.7, radius: 0.42 },
+  { id: 'bn2', tx: 14.8, ty: 11.7, radius: 0.42, flipX: true },
+  { id: 'bn3', tx: 13.0, ty: 17.3, radius: 0.42 },
+  { id: 'bn4', tx: 16.2, ty: 10.7, radius: 0.42, flipX: true },
 ]
 
-export const VILLAGE_FLOWERS: FlowerProp[] = [
-  { tx: 10.2, ty: 10.2, color: 0xf8bbd0 },
-  { tx: 15.8, ty: 10.4, color: 0xffe082 },
-  { tx: 10.4, ty: 16.4, color: 0xb3e5fc },
-  { tx: 15.6, ty: 16.2, color: 0xf8bbd0 },
-  { tx: 20.6, ty: 9.8, color: 0xffe082 },
-  { tx: 24.4, ty: 9.6, color: 0xf8bbd0 },
-  { tx: 11.8, ty: 6.4, color: 0xfff59d },
-  { tx: 14.4, ty: 20.2, color: 0xf8bbd0 },
+/** Curated Batch 2 public facilities & natural decor (kept breathable, zero road/waypoint obstruction) */
+export const VILLAGE_DECOR_PROPS: VillageDecorProp[] = [
+  // Streetlamps at key intersections & building approaches (compact pole collision)
+  { id: 'lamp_plaza_nw', kind: 'streetlamp_warm', tx: 10.6, ty: 11.7, collisionRadius: 0.25 },
+  { id: 'lamp_plaza_ne', kind: 'streetlamp_warm', tx: 15.6, ty: 11.7, collisionRadius: 0.25, flipX: true },
+  { id: 'lamp_res_lane', kind: 'streetlamp_wood', tx: 8.6, ty: 8.1, collisionRadius: 0.25 },
+  { id: 'lamp_ramen', kind: 'streetlamp_warm', tx: 20.6, ty: 11.8, collisionRadius: 0.25, flipX: true },
+  { id: 'lamp_shop', kind: 'streetlamp_wood', tx: 10.2, ty: 19.6, collisionRadius: 0.25 },
+
+  // Notice board in public plaza & blank wooden directional signpost at crossroads
+  { id: 'board_plaza', kind: 'notice_board', tx: 10.4, ty: 12.7, collisionRadius: 0.32 },
+  { id: 'sign_cross', kind: 'signpost_direction', tx: 14.4, ty: 8.2, collisionRadius: 0.26 },
+
+  // Tasteful wooden fence segments bordering residential & meadow garden edges
+  { id: 'fence_res_1', kind: 'fence_segment', tx: 4.3, ty: 7.4, collisionRadius: 0.34 },
+  { id: 'fence_res_2', kind: 'fence_segment', tx: 4.3, ty: 8.5, collisionRadius: 0.34 },
+  { id: 'fence_meadow_1', kind: 'fence_segment', tx: 20.4, ty: 7.6, collisionRadius: 0.34, flipX: true },
+
+  // Natural flower patches (walkable, 0 collision!)
+  { id: 'fl_res_pink', kind: 'flower_patch_pink', tx: 5.2, ty: 8.4, collisionRadius: 0, groundLayer: true },
+  { id: 'fl_cave_white', kind: 'flower_patch_white', tx: 11.7, ty: 7.7, collisionRadius: 0, groundLayer: true },
+  { id: 'fl_plaza_yellow', kind: 'flower_patch_yellow', tx: 16.1, ty: 15.5, collisionRadius: 0, groundLayer: true },
+  { id: 'fl_south_pink', kind: 'flower_patch_pink', tx: 10.6, ty: 17.5, collisionRadius: 0, groundLayer: true },
+  { id: 'fl_meadow_yellow', kind: 'flower_patch_yellow', tx: 24.4, ty: 9.2, collisionRadius: 0, groundLayer: true },
+  { id: 'fl_spring_white', kind: 'flower_patch_white', tx: 24.2, ty: 21.8, collisionRadius: 0, groundLayer: true },
+
+  // Round bushes along grass edges (0 collision)
+  { id: 'bush_1', kind: 'bush_round', tx: 4.4, ty: 11.4, collisionRadius: 0 },
+  { id: 'bush_2', kind: 'bush_round', tx: 15.4, ty: 7.6, collisionRadius: 0 },
+  { id: 'bush_3', kind: 'bush_round', tx: 24.4, ty: 16.0, collisionRadius: 0 },
+
+  // Riverbank rock clusters (0 collision)
+  { id: 'rock_river_n', kind: 'rock_cluster', tx: 16.4, ty: 7.6, collisionRadius: 0 },
+  { id: 'rock_river_m', kind: 'rock_cluster', tx: 16.4, ty: 16.4, collisionRadius: 0 },
+  { id: 'rock_river_s', kind: 'rock_cluster', tx: 19.3, ty: 17.6, collisionRadius: 0 },
+
+  // Stepping stones leading gently to entrances & riverside (flat ground layer, 0 collision)
+  { id: 'step_home', kind: 'stepping_stones', tx: 7.0, ty: 8.1, collisionRadius: 0, groundLayer: true },
+  { id: 'step_cave', kind: 'stepping_stones', tx: 10.3, ty: 8.1, collisionRadius: 0, groundLayer: true },
+  { id: 'step_spring', kind: 'stepping_stones', tx: 20.5, ty: 20.2, collisionRadius: 0, groundLayer: true, flipX: true },
 ]
 
 export const FUTURE_SIGNPOSTS: FutureSignpost[] = [
@@ -365,6 +418,12 @@ export function isPositionBlocked(tx: number, ty: number, actorRadius = 0.34): b
   // 5. Bench collision
   for (const bn of VILLAGE_BENCHES) {
     if (Math.hypot(tx - bn.tx, ty - bn.ty) < bn.radius + actorRadius) return true
+  }
+
+  // 6. Solid public facilities (streetlamps, notice board, signpost, fences; natural decor has collisionRadius = 0)
+  for (const prop of VILLAGE_DECOR_PROPS) {
+    if (prop.collisionRadius <= 0) continue
+    if (Math.hypot(tx - prop.tx, ty - prop.ty) < prop.collisionRadius + actorRadius) return true
   }
 
   return false
