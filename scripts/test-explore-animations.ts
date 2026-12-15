@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { CharacterId } from '../src/types'
+import { CHARACTERS } from '../src/data/characters'
 import {
   EXPLORE_CHAR_ANIMS,
   EXPLORE_ROW_SPECS,
   EXPLORE_SHEET_GRID,
   getAnimKey,
   resolveCardinalDir,
+  type ExploreActorId,
 } from '../src/explore/exploreAnimMeta'
 
 // 1. Grid math check (128x128, 4 cols x 8 rows = 512x1024)
@@ -15,14 +16,23 @@ assert.equal(EXPLORE_SHEET_GRID.frameWidth * EXPLORE_SHEET_GRID.columns, EXPLORE
 assert.equal(EXPLORE_SHEET_GRID.frameHeight * EXPLORE_SHEET_GRID.rows, EXPLORE_SHEET_GRID.sheetHeight)
 assert.equal(EXPLORE_ROW_SPECS.length, 8)
 
-// 2. Verify all 8 characters & JSON metadata sync
+// 2. Verify recruitable companions remain strictly 8 (Kabutomushi is Special NPC only)
+assert.equal(CHARACTERS.length, 8, 'Recruitable companions must remain strictly 8')
+assert.equal(
+  CHARACTERS.some((c) => (c.id as string) === 'kabutomushi'),
+  false,
+  'Kabutomushi must NEVER be added to recruitable CHARACTERS list',
+)
+
+// 3. Verify all 9 explore actors (8 companions + Kabutomushi) & JSON metadata sync
 const jsonPath = path.resolve(process.cwd(), 'public/assets/characters/explore/explore-animations.json')
 assert.equal(fs.existsSync(jsonPath), true, 'explore-animations.json must exist')
 const json = JSON.parse(fs.readFileSync(jsonPath, 'utf8'))
 
-const ids = Object.keys(EXPLORE_CHAR_ANIMS) as CharacterId[]
-assert.equal(ids.length, 8)
+const ids = Object.keys(EXPLORE_CHAR_ANIMS) as ExploreActorId[]
+assert.equal(ids.length, 9, 'Explore animation registry must contain 9 actors (8 companions + kabutomushi)')
 const animKeys = new Set<string>()
+let totalValidFrames = 0
 for (const id of ids) {
   const cfg = EXPLORE_CHAR_ANIMS[id]
   assert.equal(json.characters[id].sheetUrl, cfg.sheetUrl)
@@ -32,10 +42,12 @@ for (const id of ids) {
   for (const row of EXPLORE_ROW_SPECS) {
     assert.equal(row.startFrame, row.row * 4)
     assert.equal(row.frameCount, row.kind === 'idle' ? 2 : 4)
+    totalValidFrames += row.frameCount
     animKeys.add(getAnimKey(id, row.kind, row.dir))
   }
 }
-assert.equal(animKeys.size, 64, '8 characters x 8 directional clips = 64 unique keys')
+assert.equal(animKeys.size, 72, '9 actors x 8 directional clips = 72 unique keys')
+assert.equal(totalValidFrames, 216, '9 actors x 24 valid frames = 216 valid frames')
 
 // 3. Isometric 4-direction resolver & hysteresis checks
 assert.deepEqual(resolveCardinalDir(0, 0, 'down'), { moving: false, dir: 'down' })
@@ -84,4 +96,4 @@ for (const id of ids) {
   assert.equal(buf.readUInt32BE(20), 1024, `${id}: PNG height must be 1024`)
 }
 
-console.log('ALL EXPLORE ANIMATION, ANTI-DAILY FALLBACK & NEUTRAL PLACEHOLDER TESTS PASSED!')
+console.log('ALL 9-ACTOR (72 CLIPS / 216 FRAMES), ANTI-DAILY FALLBACK & KABUTOMUSHI TESTS PASSED!')

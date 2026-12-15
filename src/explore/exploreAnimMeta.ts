@@ -1,5 +1,11 @@
 import type { CharacterId } from '../types'
 
+/** Special village-only NPCs (NOT part of the 8 recruitable companions or player avatar list) */
+export type SpecialNpcId = 'kabutomushi'
+
+/** All 9 actors supported by the 2.5D Explore Walking Sprite Sheet system */
+export type ExploreActorId = CharacterId | SpecialNpcId
+
 export type CardinalDir = 'down' | 'up' | 'left' | 'right'
 export type MoveAnimKind = 'idle' | 'walk'
 
@@ -13,8 +19,10 @@ export interface ExploreSheetGridSpec {
 }
 
 export interface ExploreCharAnimConfig {
-  id: CharacterId
+  id: ExploreActorId
   name: string
+  jpName?: string
+  role: 'companion' | 'special_npc'
   sheetUrl: string
   textureKey: string
   idleFps: number
@@ -59,10 +67,11 @@ export const EXPLORE_ROW_SPECS: RowAnimSpec[] = [
   { kind: 'walk', dir: 'right', row: 7, startFrame: 28, frameCount: 4, repeat: -1 },
 ]
 
-export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
+export const EXPLORE_CHAR_ANIMS: Record<ExploreActorId, ExploreCharAnimConfig> = {
   chiikawa: {
     id: 'chiikawa',
     name: '吉伊卡哇',
+    role: 'companion',
     sheetUrl: '/assets/characters/explore/chiikawa_spritesheet.png',
     textureKey: 'explore_sheet_chiikawa',
     idleFps: 2.4,
@@ -76,6 +85,7 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
   hachiware: {
     id: 'hachiware',
     name: '小八貓',
+    role: 'companion',
     sheetUrl: '/assets/characters/explore/hachiware_spritesheet.png',
     textureKey: 'explore_sheet_hachiware',
     idleFps: 2.6,
@@ -89,6 +99,7 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
   usagi: {
     id: 'usagi',
     name: '烏薩奇',
+    role: 'companion',
     sheetUrl: '/assets/characters/explore/usagi_spritesheet.png',
     textureKey: 'explore_sheet_usagi',
     idleFps: 3.0,
@@ -102,6 +113,7 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
   shisa: {
     id: 'shisa',
     name: '獅薩',
+    role: 'companion',
     sheetUrl: '/assets/characters/explore/shisa_spritesheet.png',
     textureKey: 'explore_sheet_shisa',
     idleFps: 2.5,
@@ -115,6 +127,7 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
   kurimanju: {
     id: 'kurimanju',
     name: '栗子饅頭',
+    role: 'companion',
     sheetUrl: '/assets/characters/explore/kurimanju_spritesheet.png',
     textureKey: 'explore_sheet_kurimanju',
     idleFps: 2.0,
@@ -128,6 +141,7 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
   furuhonya: {
     id: 'furuhonya',
     name: '古本屋',
+    role: 'companion',
     sheetUrl: '/assets/characters/explore/furuhonya_spritesheet.png',
     textureKey: 'explore_sheet_furuhonya',
     idleFps: 2.2,
@@ -141,6 +155,7 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
   momonga: {
     id: 'momonga',
     name: '小桃',
+    role: 'companion',
     sheetUrl: '/assets/characters/explore/momonga_spritesheet.png',
     textureKey: 'explore_sheet_momonga',
     idleFps: 2.8,
@@ -154,6 +169,7 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
   rakko: {
     id: 'rakko',
     name: '海獺師父',
+    role: 'companion',
     sheetUrl: '/assets/characters/explore/rakko_spritesheet.png',
     textureKey: 'explore_sheet_rakko',
     idleFps: 2.2,
@@ -164,13 +180,28 @@ export const EXPLORE_CHAR_ANIMS: Record<CharacterId, ExploreCharAnimConfig> = {
     placeholderAccent: '#B39DDB',
     sheetReady: true,
   },
+  kabutomushi: {
+    id: 'kabutomushi',
+    name: '小甲蟲',
+    jpName: 'カブトムシ',
+    role: 'special_npc',
+    sheetUrl: '/assets/characters/explore/kabutomushi_spritesheet.png',
+    textureKey: 'explore_sheet_kabutomushi',
+    idleFps: 2.6,
+    walkFps: 8.0,
+    originX: 0.5,
+    originY: 0.94,
+    placeholderColor: '#F5EAE2',
+    placeholderAccent: '#A67856',
+    sheetReady: true,
+  },
 }
 
-export function isExploreSheetReady(id: CharacterId): boolean {
+export function isExploreSheetReady(id: ExploreActorId): boolean {
   return EXPLORE_CHAR_ANIMS[id].sheetReady
 }
 
-export function getAnimKey(id: CharacterId, kind: MoveAnimKind, dir: CardinalDir): string {
+export function getAnimKey(id: ExploreActorId, kind: MoveAnimKind, dir: CardinalDir): string {
   return `${id}_${kind}_${dir}`
 }
 

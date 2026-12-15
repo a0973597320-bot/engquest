@@ -1,6 +1,6 @@
-import type { CharacterId } from '../types'
+import type { ExploreActorId } from './exploreAnimMeta'
 
-export type NpcMoodIcon = '💭 思考中' | '📖 看書' | '🍜 吃東西' | '✨ 開心' | '💤 休息'
+export type NpcMoodIcon = '💭 思考中' | '📖 看書' | '🍜 吃東西' | '✨ 開心' | '💤 休息' | '🎵 哼歌'
 
 export interface NpcDialogueLine {
   text: string
@@ -10,8 +10,13 @@ export interface NpcDialogueLine {
 }
 
 export interface VillageNpcDef {
-  id: CharacterId
+  id: ExploreActorId
   name: string
+  jpName?: string
+  /** True for village-only special residents like Kabutomushi (NOT recruitable, NOT in avatar picker) */
+  isSpecialNpc?: boolean
+  /** Custom nearby action button text (defaults to "向 {name} 打招呼") */
+  interactPrompt?: string
   homeZone: string
   /** Patrol waypoints along verified obstacle-free roads, plaza & paths */
   waypoints: Array<{ tx: number; ty: number }>
@@ -253,6 +258,38 @@ export const VILLAGE_NPCS: VillageNpcDef[] = [
       { text: '答錯題目並不可恥，願意回頭複習並克服弱點才是真正的強者。', en: 'Never give up on learning.', enZh: '永遠不要放棄學習。' },
       { text: '戰鬥之餘也要懂得照顧自己，吃頓好飯、睡個好覺同樣重要。' },
       { text: '你最近的進步我都看在眼裡，繼續保持這份專注吧！' },
+    ],
+  },
+  {
+    id: 'kabutomushi',
+    name: '小甲蟲',
+    jpName: 'カブトムシ',
+    isSpecialNpc: true,
+    interactPrompt: '和小甲蟲聊天',
+    homeZone: '廣場南側草地與花叢小徑',
+    waypoints: [
+      { tx: 10.8, ty: 15.6 },
+      { tx: 13.4, ty: 16.2 },
+      { tx: 15.2, ty: 16.0 },
+      { tx: 12.2, ty: 16.8 },
+    ],
+    speed: 1.3,
+    restMinSec: 2.0,
+    restMaxSec: 4.2,
+    moodBubbles: ['🎵 哼歌', '✨ 開心', '💤 休息'],
+    encounterChance: 0.65,
+    encounterReaction: 'happy',
+    encounterLines: [
+      '「♪～」小甲蟲開心地晃了晃小角！',
+      '小甲蟲好奇地轉過頭望著你！',
+    ],
+    dialogues: [
+      { text: '「♪～」（開心地晃了晃小角。）' },
+      { text: '（好奇地望著你，圓圓的眼睛眨了眨。）' },
+      { text: '（在陽光暖暖的草地上輕快地蹦蹦跳跳。）' },
+      { text: '（似乎很喜歡開在路邊的小花，湊過去聞了聞。）' },
+      { text: '（開心地舉起短短的小手向你打招呼！）' },
+      { text: '（微微偏著頭，發出舒服滿足的小聲音。）' },
     ],
   },
 ]

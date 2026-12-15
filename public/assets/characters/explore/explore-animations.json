@@ -79,10 +79,21 @@
     },
     "rakko": {
       "name": "海獺師父",
+      "role": "companion",
       "sheetUrl": "/assets/characters/explore/rakko_spritesheet.png",
       "idleFps": 2.2,
       "walkFps": 7.6,
       "origin": { "x": 0.5, "y": 0.92 },
+      "ready": true
+    },
+    "kabutomushi": {
+      "name": "小甲蟲",
+      "jpName": "カブトムシ",
+      "role": "special_npc",
+      "sheetUrl": "/assets/characters/explore/kabutomushi_spritesheet.png",
+      "idleFps": 2.6,
+      "walkFps": 8.0,
+      "origin": { "x": 0.5, "y": 0.94 },
       "ready": true
     }
   }

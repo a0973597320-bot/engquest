@@ -562,9 +562,15 @@ export class IsometricVillageScene extends Phaser.Scene {
   private rebuildNpcs() {
     for (const n of this.npcs) n.actor.destroy()
     this.npcs = []
+    const spawnedIds = new Set<string>()
     for (const def of VILLAGE_NPCS) {
       if (def.id === this.bridge.playerCharId) continue
-      const startWp = def.waypoints[0]
+      if (spawnedIds.has(def.id)) continue
+      spawnedIds.add(def.id)
+
+      // Special NPCs (like Kabutomushi) pick a safe natural meadow waypoint on entry
+      const startIdx = def.isSpecialNpc ? Math.floor(Math.random() * def.waypoints.length) : 0
+      const startWp = def.waypoints[startIdx]
       const pos = tileToIso(startWp.tx, startWp.ty)
       const actor = new IllustrationActor({
         scene: this,
@@ -580,7 +586,7 @@ export class IsometricVillageScene extends Phaser.Scene {
         def,
         tx: startWp.tx,
         ty: startWp.ty,
-        wpIndex: 1 % def.waypoints.length,
+        wpIndex: (startIdx + 1) % def.waypoints.length,
         waitTimer: def.restMinSec * 0.5 + Math.random() * def.restMaxSec,
         isMoving: false,
         mood: null,

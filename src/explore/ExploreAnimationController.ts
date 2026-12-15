@@ -1,11 +1,11 @@
 import type Phaser from 'phaser'
-import type { CharacterId } from '../types'
 import {
   EXPLORE_CHAR_ANIMS,
   EXPLORE_ROW_SPECS,
   EXPLORE_SHEET_GRID,
   getAnimKey,
   type CardinalDir,
+  type ExploreActorId,
   type MoveAnimKind,
 } from './exploreAnimMeta'
 
@@ -24,15 +24,15 @@ import {
  */
 export class ExploreAnimationController {
   private scene: Phaser.Scene
-  private registered = new Set<CharacterId>()
-  private loading = new Set<CharacterId>()
-  private failed = new Set<CharacterId>()
+  private registered = new Set<ExploreActorId>()
+  private loading = new Set<ExploreActorId>()
+  private failed = new Set<ExploreActorId>()
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene
   }
 
-  public getPlaceholderTextureKey(id: CharacterId): string {
+  public getPlaceholderTextureKey(id: ExploreActorId): string {
     return `explore_placeholder_${id}`
   }
 
@@ -40,7 +40,7 @@ export class ExploreAnimationController {
    * Generates a clean, neutral hand-drawn standing placeholder standee (128x128 transparent Canvas)
    * with the character's soft pastel palette and zero contextual props (no books/pillows/food).
    */
-  public ensurePlaceholderTexture(id: CharacterId): string {
+  public ensurePlaceholderTexture(id: ExploreActorId): string {
     const key = this.getPlaceholderTextureKey(id)
     if (this.scene.textures.exists(key)) return key
 
@@ -130,18 +130,18 @@ export class ExploreAnimationController {
     return key
   }
 
-  /** Pre-creates neutral standing placeholder textures for all 8 characters (zero network requests). */
+  /** Pre-creates neutral standing placeholder textures for all 9 actors (zero network requests). */
   public ensureAllPlaceholders() {
-    for (const id of Object.keys(EXPLORE_CHAR_ANIMS) as CharacterId[]) {
+    for (const id of Object.keys(EXPLORE_CHAR_ANIMS) as ExploreActorId[]) {
       this.ensurePlaceholderTexture(id)
     }
   }
 
   /** Pre-queues any sprite sheets marked ready in metadata (prioritizing player avatar first). */
-  public preloadReadySheets(priorityCharId: CharacterId) {
-    const ordered: CharacterId[] = [
+  public preloadReadySheets(priorityCharId: ExploreActorId) {
+    const ordered: ExploreActorId[] = [
       priorityCharId,
-      ...(Object.keys(EXPLORE_CHAR_ANIMS) as CharacterId[]).filter((id) => id !== priorityCharId),
+      ...(Object.keys(EXPLORE_CHAR_ANIMS) as ExploreActorId[]).filter((id) => id !== priorityCharId),
     ]
     for (const id of ordered) {
       const cfg = EXPLORE_CHAR_ANIMS[id]
@@ -152,10 +152,19 @@ export class ExploreAnimationController {
         frameHeight: EXPLORE_SHEET_GRID.frameHeight,
       })
     }
+    this.scene.load.on('loaderror', (file: { key?: string; url?: string }) => {
+      for (const id of Object.keys(EXPLORE_CHAR_ANIMS) as ExploreActorId[]) {
+        const cfg = EXPLORE_CHAR_ANIMS[id]
+        if (file?.key === cfg.textureKey) {
+          this.failed.add(id)
+          console.warn(`[ExploreAnimationController] Failed to load sprite sheet for ${id}: ${cfg.sheetUrl}`)
+        }
+      }
+    })
   }
 
-  /** Dynamically loads a single character's sprite sheet at runtime (e.g., on hot avatar switch). */
-  public ensureSheetLoaded(id: CharacterId, onLoaded?: () => void) {
+  /** Dynamically loads a single actor's sprite sheet at runtime (e.g., on hot avatar switch). */
+  public ensureSheetLoaded(id: ExploreActorId, onLoaded?: () => void) {
     const cfg = EXPLORE_CHAR_ANIMS[id]
     if (!cfg.sheetReady || this.failed.has(id)) return
     if (this.scene.textures.exists(cfg.textureKey)) {
@@ -179,13 +188,14 @@ export class ExploreAnimationController {
       if (file?.key === cfg.textureKey) {
         this.loading.delete(id)
         this.failed.add(id)
+        console.warn(`[ExploreAnimationController] Runtime sprite sheet load failed for ${id}: ${cfg.sheetUrl}`)
       }
     })
     this.scene.load.start()
   }
 
   /** Registers all 8 directional animations (idle_down/up/left/right + walk_down/up/left/right) for a loaded sheet. */
-  public registerAnimations(id: CharacterId): boolean {
+  public registerAnimations(id: ExploreActorId): boolean {
     const cfg = EXPLORE_CHAR_ANIMS[id]
     if (!this.scene.textures.exists(cfg.textureKey)) return false
     if (this.registered.has(id)) return true
@@ -207,23 +217,23 @@ export class ExploreAnimationController {
     return true
   }
 
-  /** Registers animations for all characters whose sprite sheets are already in the texture cache. */
+  /** Registers animations for all actors whose sprite sheets are already in the texture cache. */
   public registerAllLoaded() {
-    for (const id of Object.keys(EXPLORE_CHAR_ANIMS) as CharacterId[]) {
+    for (const id of Object.keys(EXPLORE_CHAR_ANIMS) as ExploreActorId[]) {
       if (EXPLORE_CHAR_ANIMS[id].sheetReady) {
         this.registerAnimations(id)
       }
     }
   }
 
-  public hasSpriteSheet(id: CharacterId): boolean {
+  public hasSpriteSheet(id: ExploreActorId): boolean {
     const cfg = EXPLORE_CHAR_ANIMS[id]
-    return cfg.sheetReady && this.scene.textures.exists(cfg.textureKey) && this.registerAnimations(id)
+    return cfg.sheetReady && !this.failed.has(id) && this.scene.textures.exists(cfg.textureKey) && this.registerAnimations(id)
   }
 
   public playOnSprite(
     sprite: Phaser.GameObjects.Sprite,
-    id: CharacterId,
+    id: ExploreActorId,
     kind: MoveAnimKind,
     dir: CardinalDir,
   ) {

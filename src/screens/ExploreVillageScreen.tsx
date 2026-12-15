@@ -23,7 +23,31 @@ import {
   type LandmarkDef,
 } from '../explore/villageMapData'
 import { VILLAGE_NPCS, type NpcDialogueLine, type VillageNpcDef } from '../explore/npcData'
-import { isExploreSheetReady } from '../explore/exploreAnimMeta'
+import { EXPLORE_CHAR_ANIMS, isExploreSheetReady, type ExploreActorId } from '../explore/exploreAnimMeta'
+
+/**
+ * Renders the front-facing Idle Frame 0 of an actor's official 4x8 Walking Sprite Sheet
+ * (used for Special NPCs like Kabutomushi in dialogue & encounter toast without generating extra assets).
+ */
+function ExploreActorPortrait({ id, name, sizeClass }: { id: ExploreActorId; name: string; sizeClass: string }) {
+  const cfg = EXPLORE_CHAR_ANIMS[id]
+  if (cfg.role === 'special_npc' || !(id in DAILY_CHAR_IMG)) {
+    return (
+      <div
+        role="img"
+        aria-label={name}
+        className={`${sizeClass} shrink-0`}
+        style={{
+          backgroundImage: `url(${cfg.sheetUrl})`,
+          backgroundSize: '400% 800%',
+          backgroundPosition: '0% 0%',
+          backgroundRepeat: 'no-repeat',
+        }}
+      />
+    )
+  }
+  return <img src={DAILY_CHAR_IMG[id as CharacterId]} alt={name} className={`${sizeClass} shrink-0 object-contain`} />
+}
 
 const TC_FONT_STACK = '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif'
 
@@ -457,10 +481,10 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
             onClick={() => openNpcChat(encounterToast.npc)}
             className="pointer-events-auto fade-in flex max-w-[330px] items-center gap-2 rounded-full border-2 border-[#6B4E3D] bg-[#FFFDF6]/95 py-1 pl-1.5 pr-3.5 text-left shadow-lg active:scale-95"
           >
-            <img
-              src={DAILY_CHAR_IMG[encounterToast.npc.id]}
-              alt={encounterToast.npc.name}
-              className="h-7 w-7 shrink-0 object-contain"
+            <ExploreActorPortrait
+              id={encounterToast.npc.id}
+              name={encounterToast.npc.name}
+              sizeClass="h-7 w-7"
             />
             <span className="text-xs font-bold text-[#4A3728]">{encounterToast.text}</span>
           </button>
@@ -556,7 +580,7 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
               className="fade-in inline-flex min-h-[46px] items-center gap-1.5 rounded-full border-2 border-b-4 border-[#6B4E3D] bg-[#FFFDF6] px-4 py-2 text-xs font-black text-[#4A3728] shadow-xl active:translate-y-0.5 active:border-b-2"
             >
               <MessageCircle size={16} className="text-[#D96B27]" />
-              向 {nearbyNpc.name} 打招呼
+              {nearbyNpc.interactPrompt ?? `向 ${nearbyNpc.name} 打招呼`}
             </button>
           )}
 
@@ -592,10 +616,10 @@ export default function ExploreVillageScreen({ initialSpawn, onExitQuickNav, onE
           >
             <div className="flex items-start gap-3">
               <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-[#E6D5C3] bg-[#FFF6E5] p-1">
-                <img
-                  src={DAILY_CHAR_IMG[activeChat.npc.id]}
-                  alt={activeChat.npc.name}
-                  className="h-full w-full object-contain"
+                <ExploreActorPortrait
+                  id={activeChat.npc.id}
+                  name={activeChat.npc.name}
+                  sizeClass="h-full w-full"
                 />
               </div>
               <div className="min-w-0 flex-1">

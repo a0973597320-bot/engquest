@@ -1,6 +1,5 @@
 import Phaser from 'phaser'
-import type { CharacterId } from '../types'
-import { EXPLORE_CHAR_ANIMS, resolveCardinalDir, type CardinalDir } from './exploreAnimMeta'
+import { EXPLORE_CHAR_ANIMS, resolveCardinalDir, type CardinalDir, type ExploreActorId } from './exploreAnimMeta'
 import type { ExploreAnimationController } from './ExploreAnimationController'
 
 export type IllustrationAction = 'idle' | 'walk' | 'interact' | 'happy' | 'wave'
@@ -9,7 +8,7 @@ interface ActorOptions {
   scene: Phaser.Scene
   x: number
   y: number
-  characterId: CharacterId
+  characterId: ExploreActorId
   isPlayer: boolean
   animController: ExploreAnimationController
 }
@@ -27,7 +26,7 @@ export class IllustrationActor {
   public readonly sprite: Phaser.GameObjects.Sprite
   public readonly shadow: Phaser.GameObjects.Ellipse
 
-  private characterId: CharacterId
+  private characterId: ExploreActorId
   private isPlayer: boolean
   private animController: ExploreAnimationController
   private usingSheet = false
@@ -125,7 +124,7 @@ export class IllustrationActor {
   }
 
   /** Upgrades or switches character texture seamlessly (supports live hot-swap without restarting Phaser). */
-  public updateCharacter(characterId: CharacterId) {
+  public updateCharacter(characterId: ExploreActorId) {
     this.characterId = characterId
     this.baseSize = this.isPlayer ? 76 : 68
 
